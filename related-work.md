@@ -91,6 +91,15 @@ python3 -B outputs/mqsim-soml-read-wl178-no-cache-intensity/run_missing_factors.
 python3 -B outputs/mqsim-soml-read-wl178-no-cache-intensity/report_missing_factors.py
 ```
 
+### P/E 300 的七倍率对照
+
+`Micron_B47R_TLC_40C_PE300_WL256.xlsx` 的 256 个标定值作为 `Wordline_Program_Latencies`。沿用七倍率实验的模拟器和 trace 文件，在同一设备配置下比较 Baseline、LEPA、PACS-NoWL 和 PACS-Full，共 448 组。报告以逐 trace 的同倍率 LEPA 延迟为分母，取相对变化的中位数。
+
+```bash
+python3 -B outputs/mqsim-soml-read-wl178-no-cache-intensity/run_pe300.py --jobs 20
+python3 -B outputs/mqsim-soml-read-wl178-no-cache-intensity/report_pe300.py
+```
+
 ### 50× 门槛扫描与串行回放
 
 门槛扫描使用 `1612_2`、`src2_2`、`hm_0` 和 `web_0` 的 50× trace。PACS-Full 的关键页筛选系数固定为 1，每笔请求的搜索预算为 256，跨通道接受门槛 β 取 0、0.05、0.1、0.25、0.5 和 1。β=1 的控制组逐样本核对上一轮 50× 实验。

@@ -1,0 +1,51 @@
+{
+  "requests_completed": 1133570,
+  "reads": 691854,
+  "writes": 441716,
+  "single_page_writes": 281281,
+  "multi_page_writes": 160435,
+  "latency": {
+    "average_write_latency_ms": 1.738751257529725,
+    "average_read_latency_ms": 0.2134128820762762,
+    "p95_write_latency_ms": 2.973599,
+    "p99_write_latency_ms": 3.639113,
+    "p999_write_latency_ms": 4.268507,
+    "read_p99_latency_ms": 0.520992,
+    "single_page_write_p99_ms": 2.252092,
+    "single_page_write_p999_ms": 2.917776,
+    "multi_page_write_p99_ms": 3.902452,
+    "multi_page_write_p999_ms": 4.867768
+  },
+  "simulated_duration_ns": 179629734721981,
+  "replay_throughput_mib_s": 0.1423208016820288,
+  "gc_executions": 0,
+  "gc_moved_pages": 0,
+  "host_write_page_transactions": 842029,
+  "page_programs": 842029,
+  "page_program_amplification": 1.0,
+  "mean_write_transaction_wait_us": 154,
+  "multiplane_commands": {
+    "Issued_Flash_Multiplane_Read_CMD": 0,
+    "Issued_Flash_Multiplane_Program_CMD": 0,
+    "Issued_Flash_Multiplane_Erase_CMD": 0,
+    "Issued_Flash_Multiplane_Copyback_Program_CMD": 0,
+    "Issued_Flash_Interleaved_Multiplane_Program_CMD": 0,
+    "Issued_Flash_Interleaved_Multiplane_Erase_CMD": 0
+  },
+  "policy_counters": {
+    "Independent_Wordline_Multiplane": "false",
+    "Read_Unit_ns": "130000",
+    "Write_Time_Ratio": "11",
+    "Erase_Time_Ratio": "77",
+    "Write_Selections": "842029",
+    "Die_Redirections": "20448",
+    "Outstanding_Reads": "0",
+    "Outstanding_Writes": "0",
+    "Outstanding_Erases": "0"
+  },
+  "result_xml": "run/1614_6-lepa/w_1614_6_setsize4_reply_1.xml",
+  "log": "run/1614_6-lepa/run.log",
+  "latency_samples": "run/1614_6-lepa/1614_6",
+  "simulator_binary": "MQSim",
+  "wall_seconds": 14.538127269595861
+}

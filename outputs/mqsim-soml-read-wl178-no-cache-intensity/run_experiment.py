@@ -69,12 +69,12 @@ def setup(simulator):
     return pilot, runners, manifest, traces['traces']
 
 
-def device_template(workdir, mode, policy, options):
+def device_template(workdir, mode, policy, options, reference_template=TEMPLATE):
     directory = Path(workdir) / mode
     directory.mkdir()
     for name in ('MQSim', 'workload.xml'):
-        (directory / name).symlink_to(TEMPLATE / name)
-    device = (TEMPLATE / 'ssdconfig.xml').read_text()
+        (directory / name).symlink_to(reference_template / name)
+    device = (reference_template / 'ssdconfig.xml').read_text()
     marker = f'<{policy or "PACS"}_Enabled>false</{policy or "PACS"}_Enabled>'
     assert device.count(marker) == 1 and all(f'<{tag}>' not in device for tag in options)
     tags = ''.join(f'\n\t\t<{tag}>{value}</{tag}>' for tag, value in options.items())
@@ -140,12 +140,13 @@ def archive_samples(folder, trace):
     subprocess.run(['pigz', '-t', '-p', '1', '--', *archives], check=True)
 
 
-def verify_case(case, runner, trace, factor, mode, timing, prior, pilot, manifest, artifact_root=OUTPUT):
+def verify_case(case, runner, trace, factor, mode, timing, prior, pilot, manifest,
+                artifact_root=OUTPUT, reference_template=TEMPLATE):
     folder = runner.EXPERIMENT
     result_path = folder / case['result_xml']
     actual = ET.parse(result_path).find('./SSDDevice')
     actual_cfg = ET.parse(result_path.parent / 'ssdconfig.xml')
-    ref_cfg = ET.parse(TEMPLATE / 'ssdconfig.xml')
+    ref_cfg = ET.parse(reference_template / 'ssdconfig.xml')
     for tag, value in manifest['policy_options'][mode].items():
         assert actual_cfg.findtext('.//' + tag) == value, (trace, factor, mode, tag)
     assert actual_cfg.findtext('.//Wordline_Program_Latencies').split() == ref_cfg.findtext('.//Wordline_Program_Latencies').split()

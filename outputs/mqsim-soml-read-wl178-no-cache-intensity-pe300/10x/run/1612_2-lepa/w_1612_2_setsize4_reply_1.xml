@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<MQSim_Results>
+	<Host>
+		<Host.IO_Flow>
+				 <Name>Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-wl178-no-cache-intensity/scaled/10x/sortedTrace/1612_2.csv</Name>
+				 <Repaly_count>1</Repaly_count>
+				 <Sys_Total_Generate_Requests>3402545</Sys_Total_Generate_Requests>
+				 <Sys_Total_Serviced_Requests>3402545</Sys_Total_Serviced_Requests>
+				 <Total_Serviced_Read_Requests>2449506</Total_Serviced_Read_Requests>
+				 <Total_Serviced_Write_Requests>953039</Total_Serviced_Write_Requests>
+				 <online_read_count>2609599</online_read_count>
+				 <IOPS>100.423381</IOPS>
+				 <Device_Response_Time>695</Device_Response_Time>
+				 <Total_Device_Response_Time>2367571802407</Total_Device_Response_Time>
+				 <Device_Response_Time_READ>222</Device_Response_Time_READ>
+				 <Min_Device_Response_Time_READ>93</Min_Device_Response_Time_READ>
+				 <Max_Device_Response_Time_READ>5251</Max_Device_Response_Time_READ>
+				 <Device_Response_Time_WRITE>1911</Device_Response_Time_WRITE>
+				 <Min_Device_Response_Time_WRITE>1229</Min_Device_Response_Time_WRITE>
+				 <Max_Device_Response_Time_WRITE>19609</Max_Device_Response_Time_WRITE>
+				 <End_to_End_Request_Delay>695</End_to_End_Request_Delay>
+				 <write_transaction_count>1766328</write_transaction_count>
+				 <write_transaction_wait>5834341</write_transaction_wait>
+				 <write_transaction_avg_wait>3.303090</write_transaction_avg_wait>
+				 <Loss_read_count_sector>8806</Loss_read_count_sector>
+				 <total_read_count_sector>28948</total_read_count_sector>
+				 <read_loss_ratio>0.304201</read_loss_ratio>
+		</Host.IO_Flow>
+	</Host>
+	<SSDDevice>
+		<SSDDevice.HostInterface>
+				 <Name>SSDDevice.HostInterface</Name>
+			<SSDDevice.IO_Stream>
+					 <Stream_ID>0</Stream_ID>
+					 <Average_Read_Transaction_Turnaround_Time>255</Average_Read_Transaction_Turnaround_Time>
+					 <Average_Read_Transaction_Execution_Time>147</Average_Read_Transaction_Execution_Time>
+					 <Average_Read_Transaction_Transfer_Time>51</Average_Read_Transaction_Transfer_Time>
+					 <Average_Read_Transaction_Waiting_Time>56</Average_Read_Transaction_Waiting_Time>
+					 <Average_Write_Transaction_Turnaround_Time>2072</Average_Write_Transaction_Turnaround_Time>
+					 <Average_Write_Transaction_Execution_Time>1458</Average_Write_Transaction_Execution_Time>
+					 <Average_Write_Transaction_Transfer_Time>39</Average_Write_Transaction_Transfer_Time>
+					 <Average_Write_Transaction_Waiting_Time>573</Average_Write_Transaction_Waiting_Time>
+					 <Total_Transactions>7163516</Total_Transactions>
+					 <Total_Read_Transactions>5397188</Total_Read_Transactions>
+					 <Total_Write_Transactions>1766328</Total_Write_Transactions>
+			</SSDDevice.IO_Stream>
+		</SSDDevice.HostInterface>
+		<SSDDevice.FTL Issued_Flash_Read_CMD="6141881" Issued_Flash_Interleaved_Read_CMD="0" Issued_Flash_Multiplane_Read_CMD="0" Issued_Flash_Copyback_Read_CMD="0" Issued_Flash_Multiplane_Copyback_Read_CMD="0" Issued_Flash_Program_CMD="1766328" Issued_Flash_Interleaved_Program_CMD="0" Issued_Flash_Multiplane_Program_CMD="0" Issued_Flash_Interleaved_Multiplane_Program_CMD="0" Issued_Flash_Copyback_Program_CMD="0" Issued_Flash_Multiplane_Copyback_Program_CMD="0" Issued_Flash_Erase_CMD="0" Issued_Flash_Interleaved_Erase_CMD="0" Issued_Flash_Multiplane_Erase_CMD="0" Issued_Flash_Interleaved_Multiplane_Erase_CMD="0" Issued_Flash_Suspend_Program_CMD="0" Issued_Flash_Suspend_Erase_CMD="0" Issued_Flash_Read_CMD_For_Mapping="0" Issued_Flash_Program_CMD_For_Mapping="0" CMT_Hits="7163516" CMT_Hits_For_Read="5397188" CMT_Hits_For_Write="1766328" CMT_Misses="0" CMT_Misses_For_Read="0" CMT_Misses_For_Write="0" Total_CMT_Queries="7163516" Total_CMT_Queries_For_Reads="5397188" Total_CMT_Queries_For_Writes="1766328" CMT_hit_ratio="1.000000" Total_GC_Executions="0" Average_Page_Movement_For_GC="-nan" Total_WL_Executions="0" Average_Page_Movement_For_WL="-nan" CMT_size="0" stage1_end="0" stage2_end="0"/>
+		<SSDDevice.TSU>
+		</SSDDevice.TSU>
+		<Workload_Intensity>
+				 <Observed_Time_ns>33882691033059</Observed_Time_ns>
+			<Die>
+					 <Channel>0</Channel>
+					 <Chip>0</Chip>
+					 <Die_Index>0</Die_Index>
+					 <NAND_Execution_ns>471387609195</NAND_Execution_ns>
+					 <Queue_Integral_ns>192670161408.000000</Queue_Integral_ns>
+					 <User_Write_Queue_Integral_ns>154671220447.000000</User_Write_Queue_Integral_ns>
+					 <Dispatched_Transactions>1049731</Dispatched_Transactions>
+					 <Dispatched_User_Writes>252563</Dispatched_User_Writes>
+					 <Queued_At_End>0</Queued_At_End>
+			</Die>
+			<Die>
+					 <Channel>0</Channel>
+					 <Chip>1</Chip>
+					 <Die_Index>0</Die_Index>
+					 <NAND_Execution_ns>473806530666</NAND_Execution_ns>
+					 <Queue_Integral_ns>178170144065.000000</Queue_Integral_ns>
+					 <User_Write_Queue_Integral_ns>139423865158.000000</User_Write_Queue_Integral_ns>
+					 <Dispatched_Transactions>1051877</Dispatched_Transactions>
+					 <Dispatched_User_Writes>253891</Dispatched_User_Writes>
+					 <Queued_At_End>0</Queued_At_End>
+			</Die>
+			<Die>
+					 <Channel>1</Channel>
+					 <Chip>0</Chip>
+					 <Die_Index>0</Die_Index>
+					 <NAND_Execution_ns>427184649936</NAND_Execution_ns>
+					 <Queue_Integral_ns>162496285614.000000</Queue_Integral_ns>
+					 <User_Write_Queue_Integral_ns>127851765167.000000</User_Write_Queue_Integral_ns>
+					 <Dispatched_Transactions>996720</Dispatched_Transactions>
+					 <Dispatched_User_Writes>224517</Dispatched_User_Writes>
+					 <Queued_At_End>0</Queued_At_End>
+			</Die>
+			<Die>
+					 <Channel>1</Channel>
+					 <Chip>1</Chip>
+					 <Die_Index>0</Die_Index>
+					 <NAND_Execution_ns>444074629061</NAND_Execution_ns>
+					 <Queue_Integral_ns>161773181946.000000</Queue_Integral_ns>
+					 <User_Write_Queue_Integral_ns>125523857875.000000</User_Write_Queue_Integral_ns>
+					 <Dispatched_Transactions>1016121</Dispatched_Transactions>
+					 <Dispatched_User_Writes>234845</Dispatched_User_Writes>
+					 <Queued_At_End>0</Queued_At_End>
+			</Die>
+			<Die>
+					 <Channel>2</Channel>
+					 <Chip>0</Chip>
+					 <Die_Index>0</Die_Index>
+					 <NAND_Execution_ns>377991691681</NAND_Execution_ns>
+					 <Queue_Integral_ns>151340388636.000000</Queue_Integral_ns>
+					 <User_Write_Queue_Integral_ns>120036211002.000000</User_Write_Queue_Integral_ns>
+					 <Dispatched_Transactions>940855</Dispatched_Transactions>
+					 <Dispatched_User_Writes>192516</Dispatched_User_Writes>
+					 <Queued_At_End>0</Queued_At_End>
+			</Die>
+			<Die>
+					 <Channel>2</Channel>
+					 <Chip>1</Chip>
+					 <Die_Index>0</Die_Index>
+					 <NAND_Execution_ns>386251570012</NAND_Execution_ns>
+					 <Queue_Integral_ns>147620338567.000000</Queue_Integral_ns>
+					 <User_Write_Queue_Integral_ns>116826495334.000000</User_Write_Queue_Integral_ns>
+					 <Dispatched_Transactions>948021</Dispatched_Transactions>
+					 <Dispatched_User_Writes>198128</Dispatched_User_Writes>
+					 <Queued_At_End>0</Queued_At_End>
+			</Die>
+			<Die>
+					 <Channel>3</Channel>
+					 <Chip>0</Chip>
+					 <Die_Index>0</Die_Index>
+					 <NAND_Execution_ns>403525558709</NAND_Execution_ns>
+					 <Queue_Integral_ns>153045473560.000000</Queue_Integral_ns>
+					 <User_Write_Queue_Integral_ns>118447151280.000000</User_Write_Queue_Integral_ns>
+					 <Dispatched_Transactions>966249</Dispatched_Transactions>
+					 <Dispatched_User_Writes>209490</Dispatched_User_Writes>
+					 <Queued_At_End>0</Queued_At_End>
+			</Die>
+			<Die>
+					 <Channel>3</Channel>
+					 <Chip>1</Chip>
+					 <Die_Index>0</Die_Index>
+					 <NAND_Execution_ns>387949022902</NAND_Execution_ns>
+					 <Queue_Integral_ns>140116093042.000000</Queue_Integral_ns>
+					 <User_Write_Queue_Integral_ns>110623628972.000000</User_Write_Queue_Integral_ns>
+					 <Dispatched_Transactions>938635</Dispatched_Transactions>
+					 <Dispatched_User_Writes>200378</Dispatched_User_Writes>
+					 <Queued_At_End>0</Queued_At_End>
+			</Die>
+			<Single_Page_Write>
+					 <Observed_Requests>591895</Observed_Requests>
+					 <All_Candidate_Dies_Idle_Requests>388163</All_Candidate_Dies_Idle_Requests>
+					 <Die_Load_Gap_Below_460us_Requests>413160</Die_Load_Gap_Below_460us_Requests>
+					 <Placed_Requests>591895</Placed_Requests>
+					 <Placed_Pages>591895</Placed_Pages>
+					 <Cross_Channel_Requests>48145</Cross_Channel_Requests>
+					 <Cross_Channel_Pages>48145</Cross_Channel_Pages>
+			</Single_Page_Write>
+			<Multipage_Write>
+					 <Observed_Requests>361144</Observed_Requests>
+					 <All_Candidate_Dies_Idle_Requests>203922</All_Candidate_Dies_Idle_Requests>
+					 <Die_Load_Gap_Below_460us_Requests>218614</Die_Load_Gap_Below_460us_Requests>
+					 <Placed_Requests>361144</Placed_Requests>
+					 <Placed_Pages>1174433</Placed_Pages>
+					 <Cross_Channel_Requests>85647</Cross_Channel_Requests>
+					 <Cross_Channel_Pages>155640</Cross_Channel_Pages>
+			</Multipage_Write>
+		</Workload_Intensity>
+		<LEPA>
+				 <Independent_Wordline_Multiplane>false</Independent_Wordline_Multiplane>
+				 <Read_Unit_ns>130000</Read_Unit_ns>
+				 <Write_Time_Ratio>11</Write_Time_Ratio>
+				 <Erase_Time_Ratio>77</Erase_Time_Ratio>
+				 <Write_Selections>1766328</Write_Selections>
+				 <Die_Redirections>253426</Die_Redirections>
+				 <Outstanding_Reads>0</Outstanding_Reads>
+				 <Outstanding_Writes>0</Outstanding_Writes>
+				 <Outstanding_Erases>0</Outstanding_Erases>
+		</LEPA>
+		<channel_erase_count channel_0_erase_count_is_="0.000000"/>
+		<channel_erase_count channel_1_erase_count_is_="0.000000"/>
+		<channel_erase_count channel_2_erase_count_is_="0.000000"/>
+		<channel_erase_count channel_3_erase_count_is_="0.000000"/>
+		<channel_erase_count channel_4_erase_count_is_="0.000000"/>
+		<channel_ori_write channel_0_origin_write_is_="1158721"/>
+		<channel_ori_write channel_1_origin_write_is_="1111783"/>
+		<channel_ori_write channel_2_origin_write_is_="1043118"/>
+		<channel_ori_write channel_3_origin_write_is_="1062305"/>
+		<channel_tol_write channel_0_total_write_is_="1158721"/>
+		<channel_tol_write channel_1_total_write_is_="1111783"/>
+		<channel_tol_write channel_2_total_write_is_="1043118"/>
+		<channel_tol_write channel_3_total_write_is_="1062305"/>
+	</SSDDevice>
+</MQSim_Results>

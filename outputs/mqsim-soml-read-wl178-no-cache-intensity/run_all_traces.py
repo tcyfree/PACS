@@ -64,7 +64,8 @@ def summarize(cases, manifest, traces, output=OUTPUT):
                 'latency_change_vs_1x_percent': {mode: compare(case, cases[trace, 1, mode])
                                                 for mode, case in policies.items()},
                 'latency_change_percent': {f'{method}_vs_{reference}': compare(policies[method], policies[reference])
-                                          for method, reference in COMPARISONS},
+                                          for method, reference in COMPARISONS
+                                          if method in policies and reference in policies},
             }
         report[trace] = {
             'zero_interval_pairs': timing['1']['zero_interval_pairs'],
@@ -88,34 +89,35 @@ def summarize(cases, manifest, traces, output=OUTPUT):
     })
 
 
-def replay_missing(cases, manifest, traces, output, jobs):
+def replay_missing(cases, manifest, traces, output, jobs, template=intensity.TEMPLATE):
     pilot = intensity.load_module('wl_reference', intensity.PILOT / 'run_experiment.py')
-    prior = json.loads((intensity.PILOT / 'metrics.json').read_text())['per_trace']
-    assert set(pilot.MODES) == set(manifest['policy_options'])
+    prior = json.loads((intensity.PILOT / 'metrics.json').read_text())['per_trace'] if template == intensity.TEMPLATE else {}
+    modes = {mode: pilot.MODES[mode] for mode in pilot.MODES if mode in manifest['policy_options']}
+    assert set(modes) == set(manifest['policy_options'])
     factors = manifest['factors']
     order = sorted(traces, key=lambda name: -(traces[name]['1']['reads'] + traces[name]['1']['writes']))
-    tasks = [(trace, factor, mode) for trace in order for mode in reversed(pilot.MODES) for factor in reversed(factors)
+    tasks = [(trace, factor, mode) for trace in order for mode in reversed(modes) for factor in reversed(factors)
              if (trace, factor, mode) not in cases]
     runners = {}
     for factor in sorted({factor for _, factor, _ in tasks}):
         runner = intensity.load_module(f'replay_all_{factor}x', intensity.RELATED / 'run_experiment.py')
         runner.EXPERIMENT = output / f'{factor}x'
-        runner.MODES = pilot.MODES
-        runner.verify_inputs(intensity.TEMPLATE)
+        runner.MODES = modes
+        runner.verify_inputs(template)
         runners[factor] = runner
     count = len(tasks) + len(cases)
     print(f'{len(cases)} archived cases, {len(tasks)} replays to verify with {jobs} workers', flush=True)
     failures = []
     with TemporaryDirectory(prefix='mqsim-intensity-all-') as work:
-        templates = {mode: intensity.device_template(work, mode, policy, manifest['policy_options'][mode])
-                     for mode, policy in pilot.MODES.items()}
+        templates = {mode: intensity.device_template(work, mode, policy, manifest['policy_options'][mode], template)
+                     for mode, policy in modes.items()}
 
         def replay(trace, factor, mode):
             runner = runners[factor]
             timing = traces[trace][str(factor)]
             case = runner.run_case(templates[mode], 'MQSim', trace, mode, timing)
             older = prior.get(trace, {}).get('policies', {}).get(mode) if factor == 1 else None
-            return intensity.verify_case(case, runner, trace, factor, mode, timing, older, pilot, manifest, output)
+            return intensity.verify_case(case, runner, trace, factor, mode, timing, older, pilot, manifest, output, template)
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             pending = {pool.submit(replay, *key): key for key in tasks}
