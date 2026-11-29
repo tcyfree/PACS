@@ -1608,11 +1608,13 @@ namespace SSD_Components
 								continue;
 							}
 							for (unsigned int w = 0; w < domain.Chip_no; ++w) {
-								for (unsigned int p = 0; p < domain.Plane_no; ++p) {
-									const Physical_Page_Address address(channel, domain.Chip_ids[w], local_address.DieID, domain.Plane_ids[p]);
-									if (!blocked[plane_index(address)]) {
-										const double program = phy->Estimate_pacs_page_program(address, page_after_prefix(address, i), use_average);
-										critical.candidates.push_back({address, candidate_time(address, program), true});
+								for (unsigned int d = 0; d < domain.Die_no; ++d) {
+									for (unsigned int p = 0; p < domain.Plane_no; ++p) {
+										const Physical_Page_Address address(channel, domain.Chip_ids[w], domain.Die_ids[d], domain.Plane_ids[p]);
+										if (!blocked[plane_index(address)]) {
+											const double program = phy->Estimate_pacs_page_program(address, page_after_prefix(address, i), use_average);
+											critical.candidates.push_back({address, candidate_time(address, program), true});
+										}
 									}
 								}
 							}
@@ -1745,20 +1747,26 @@ namespace SSD_Components
 			// Use the CWDP prefix for every candidate so the measured gap has a
 			// common write frontier even when the two optimizers diverge.
 			for (unsigned int ci = 0; ci < domain.Channel_no; ++ci) {
+				const auto channel = domain.Channel_ids[ci];
+				const bool vary_die = cross_channel && channel != a.ChannelID;
+				const auto die_options = vary_die ? domain.Die_no : 1U;
 				for (unsigned int wi = 0; wi < domain.Chip_no; ++wi) {
-					for (unsigned int pi = 0; pi < domain.Plane_no; ++pi) {
-						const Physical_Page_Address candidate(domain.Channel_ids[ci], domain.Chip_ids[wi], a.DieID, domain.Plane_ids[pi]);
-						const auto lane = plane_index(candidate);
-						if (blocked[lane]) {
-							continue;
+					for (unsigned int di = 0; di < die_options; ++di) {
+						const auto die = vary_die ? domain.Die_ids[di] : a.DieID;
+						for (unsigned int pi = 0; pi < domain.Plane_no; ++pi) {
+							const Physical_Page_Address candidate(channel, domain.Chip_ids[wi], die, domain.Plane_ids[pi]);
+							const auto lane = plane_index(candidate);
+							if (blocked[lane]) {
+								continue;
+							}
+							const auto page_id = original_slots[lane] % pages_no_per_block;
+							const double program = phy->Estimate_pacs_page_program(candidate, page_id, false);
+							const double load = std::max(initial_channel_ready[candidate.ChannelID], configured_die_ready[die_index(candidate)]);
+							min_program = std::min(min_program, program);
+							max_program = std::max(max_program, program);
+							min_load = std::min(min_load, load);
+							max_load = std::max(max_load, load);
 						}
-						const auto page_id = original_slots[lane] % pages_no_per_block;
-						const double program = phy->Estimate_pacs_page_program(candidate, page_id, false);
-						const double load = std::max(initial_channel_ready[candidate.ChannelID], configured_die_ready[die_index(candidate)]);
-						min_program = std::min(min_program, program);
-						max_program = std::max(max_program, program);
-						min_load = std::min(min_load, load);
-						max_load = std::max(max_load, load);
 					}
 				}
 			}

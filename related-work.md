@@ -45,7 +45,7 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 <PACS_Cross_Channel_Search_Budget>256</PACS_Cross_Channel_Search_Budget>
 ```
 
-单页写和跨页写都使用请求级预测。先在原通道搜索各个可写 Plane，预计整笔请求能提前完成时才调整地址。以 β 乘以同通道方案中最晚完成页的预计编程时延作为最低收益门槛 θ，把超过目标时间 `T_local - θ` 的页纳入联合搜索。β 为 0 时从并列最晚的页开始搜索。每个关键页可沿用原方案，也可尝试其他通道中各个可写 Plane。整笔请求预计完成时间缩短且收益达到 θ 时才采用跨通道方案。预计完成时间相同时优先选跨通道页数较少的方案。
+单页写和跨页写都使用请求级预测。先在原通道搜索各个可写 Plane，预计整笔请求能提前完成时才调整地址。以 β 乘以同通道方案中最晚完成页的预计编程时延作为最低收益门槛 θ，把超过目标时间 `T_local - θ` 的页纳入联合搜索。β 为 0 时从并列最晚的页开始搜索。每个关键页可沿用原方案，也可尝试该 I/O 流在其他通道上可用的 Chip、Die 和可写 Plane。目标地址允许使用不同的 DieID。整笔请求预计完成时间缩短且收益达到 θ 时才采用跨通道方案。预计完成时间相同时优先选跨通道页数较少的方案。
 
 可用 `PACS_Cross_Channel_Screening_Beta` 为关键页筛选设置独立系数。显式配置后，筛选目标为 `T_local - Screening_Beta × tPROG_critical`，并列最晚的页始终纳入搜索。省略时筛选系数沿用收益门槛的 β。
 
@@ -65,7 +65,7 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 
 负载实验沿用无缓存的 16 KiB TLC 设备和逐 WL NAND 时延表。预处理仅将 trace 第一个字段变换为 `t0 + k × (t − t0)`，其中 `k` 为 1、2、5、10、20 或 50。相同时间戳和其余四列按原顺序复制。每个倍率回放 Baseline、LEPA、WL-aware LEPA、PACS-NoWL 和 PACS-Full。
 
-实验配置启用 `Workload_Intensity_Stats_Enabled`。Die 利用率取 NAND 阵列执行时间占完整回放时间的比例。平均队列长度取 TSU 中等待派发的事务数的时间平均值。写排队时延从提交 TSU 算至派发 NAND 命令。候选 Die 空闲率及负载差在完整主机写请求进入 FTL 的地址分配前采样。各策略使用共同的可写候选 Die 池。空闲条件为 Die 无活跃命令且队列为空，负载差取候选 Die 预计就绪时间的最大值减最小值。跨通道比例以实际置页相对 CWDP 的通道变化计算。WL 决策改变率取 PACS-Full 的同快照对照。
+实验配置启用 `Workload_Intensity_Stats_Enabled`。Die 利用率取 NAND 阵列执行时间占完整回放时间的比例。平均队列长度取 TSU 中等待派发的事务数的时间平均值。写排队时延从提交 TSU 算至派发 NAND 命令。候选 Die 空闲率及负载差在完整主机写请求进入 FTL 的地址分配前采样。各策略以当前请求在 CWDP 下涉及的 DieID 作为共同参照，并要求候选 Die 至少有一个可写 Plane。空闲条件为 Die 无活跃命令且队列为空，负载差取候选 Die 预计就绪时间的最大值减最小值。跨通道比例以实际置页相对 CWDP 的通道变化计算。WL 决策改变率取 PACS-Full 的同快照对照。
 
 在 MQSim 目录可生成 trace 并回放该批实验。首次回放使用当前已编译的 MQSim，或以 `--simulator` 指定二进制。延迟样本按 gzip 无损保存，脚本用 `pigz` 压缩并校验。
 
