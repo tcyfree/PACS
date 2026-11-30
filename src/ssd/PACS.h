@@ -23,6 +23,7 @@ namespace SSD_Components
 		sim_time_type average_program_latency = 0;
 		double read_parallelism_weight = 0;
 		sim_time_type average_read_latency = 0;
+		double read_write_interference_weight = 0;
 		double Effective_screening_beta() const { return screening_beta < 0 ? gain_beta : screening_beta; }
 	};
 
@@ -62,6 +63,10 @@ namespace SSD_Components
 		void Record_request_plan(std::size_t redirected_pages, std::size_t crossed_pages, std::size_t changed_planes);
 		void Record_adaptive_search(std::size_t critical_pages, unsigned int evaluations, bool budget_exhausted);
 		void Record_read_parallelism(double original_cost, double selected_cost);
+		static constexpr sim_time_type read_activity_decay_ns = 10000000;
+		void Observe_host_read(const NVM::FlashMemory::Physical_Page_Address& address, sim_time_type now);
+		double Recent_host_read_activity(const NVM::FlashMemory::Physical_Page_Address& address, sim_time_type now) const;
+		void Record_read_write_interference(double original_cost, double selected_cost);
 		void Record_wl_decision(const PACS_Decision_Comparison& comparison);
 		void Record_wl_candidates(bool multipage, double program_gap, double load_gap,
 			double original_program, double selected_program);
@@ -86,6 +91,8 @@ namespace SSD_Components
 		struct Die {
 			std::array<Profile, max_page_types> profiles;
 			unsigned int outstanding_programs = 0;
+			double recent_host_reads = 0;
+			sim_time_type last_host_read = 0;
 		};
 		struct Request_Prediction {
 			std::size_t pending_pages;
@@ -154,6 +161,8 @@ namespace SSD_Components
 		uint64_t search_budget_exhaustions = 0;
 		Time_Summary original_read_cost, selected_read_cost;
 		uint64_t read_cost_reduced = 0, read_cost_increased = 0;
+		Time_Summary original_interference, selected_interference;
+		uint64_t observed_host_read_pages = 0, interference_reduced = 0, interference_increased = 0;
 		std::unordered_map<const User_Request*, Request_Prediction> request_predictions;
 		Prediction_Error prediction_error, cross_channel_prediction_error;
 		std::array<WL_Decisions, 2> wl_decisions;

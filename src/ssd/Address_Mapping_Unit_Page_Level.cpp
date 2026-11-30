@@ -1401,6 +1401,8 @@ namespace SSD_Components
 		};
 		const auto die_count = std::size_t(channel_count) * chip_no_per_channel * die_no_per_chip;
 		const auto read_weight = adaptive.read_parallelism_weight;
+		const auto interference_weight = adaptive.read_write_interference_weight;
+		const bool interference_aware = interference_weight > 0;
 		std::vector<LPA_type> read_stripe_starts;
 		std::vector<std::size_t> read_stripes;
 		std::vector<unsigned int> resident_read_pages, planned_read_pages;
@@ -1453,16 +1455,22 @@ namespace SSD_Components
 			}
 			return time / read_stripe_starts.size();
 		};
-		const auto objective = [&](double write_finish, const std::vector<Physical_Page_Address>& plan) -> long double {
-			return read_weight > 0 ? write_finish + static_cast<long double>(read_weight) * estimate_read_cost(plan) : write_finish;
+		const auto objective = [&](double write_finish, const std::vector<Physical_Page_Address>& plan, double interference) {
+			auto score = write_finish + static_cast<long double>(interference_weight) * interference;
+			if (read_weight > 0) {
+				score += static_cast<long double>(read_weight) * estimate_read_cost(plan);
+			}
+			return score;
 		};
 		const bool need_average = adaptive.use_average_program_latency || adaptive.record_wl_decisions;
 		const bool need_configured = !adaptive.use_average_program_latency || adaptive.record_wl_decisions;
 		std::vector<double> configured_die_ready(need_configured ? die_count : 0);
 		std::vector<double> average_die_ready(need_average ? die_count : 0);
 		std::vector<double> initial_channel_ready(channel_count);
+		std::vector<double> read_activity(interference_aware ? die_count : 0);
 		std::vector<flash_page_ID_type> initial_frontier(die_count * plane_no_per_die);
 		std::vector<bool> blocked(initial_frontier.size());
+		const auto now = Simulator->Time();
 		for (unsigned int channel = 0; channel < channel_count; ++channel) {
 			initial_channel_ready[channel] = phy->Estimate_pacs_channel_ready(channel);
 			for (unsigned int chip = 0; chip < chip_no_per_channel; ++chip) {
@@ -1473,6 +1481,9 @@ namespace SSD_Components
 					}
 					if (need_average) {
 						average_die_ready[die_index(address)] = phy->Estimate_pacs_die_ready(address, true);
+					}
+					if (interference_aware) {
+						read_activity[die_index(address)] = pacs->Recent_host_read_activity(address, now);
 					}
 					for (unsigned int plane = 0; plane < plane_no_per_die; ++plane) {
 						address.PlaneID = plane;
@@ -1576,11 +1587,32 @@ namespace SSD_Components
 		};
 
 		std::vector<double> finish(pages.size());
+		const auto program_read_wait = [&](const Physical_Page_Address& address, double start, double duration) {
+			const auto activity = read_activity[die_index(address)];
+			if (activity == 0) {
+				return 0.0;
+			}
+			const double decay = PACS::read_activity_decay_ns;
+			// Integrate the remaining program time against the decaying arrival rate.
+			const auto residual = duration + decay * std::expm1(-duration / decay);
+			return activity * std::exp(-start / decay) * std::max(0.0, residual);
+		};
+		const auto plan_read_wait = [&](const std::vector<Physical_Page_Address>& plan) {
+			double expected_wait = 0;
+			for (std::size_t i = 0; i < plan.size(); ++i) {
+				expected_wait += program_read_wait(plan[i], std::max(0.0, finish[i] - program_times[i]), program_times[i]);
+			}
+			return expected_wait;
+		};
+		const auto score_plan = [&](double write_finish, const std::vector<Physical_Page_Address>& plan) {
+			const auto interference = interference_aware && std::isfinite(write_finish) ? plan_read_wait(plan) : 0.0;
+			return objective(write_finish, plan, interference);
+		};
 		const auto optimize_plan = [&](bool use_average, PACS_Search_Statistics& search_stats) -> PACS_Write_Plan {
 			auto plan = original_plan;
 			const auto& initial_die_ready = use_average ? average_die_ready : configured_die_ready;
 			double best_finish = estimate_plan(plan, finish, use_average);
-			auto best_score = objective(best_finish, plan);
+			auto best_score = score_plan(best_finish, plan);
 			std::vector<std::size_t> order;
 			for (std::size_t i = 0; i < pages.size(); ++i) {
 				order.push_back(i);
@@ -1601,7 +1633,7 @@ namespace SSD_Components
 						}
 						plan[i] = candidate;
 						const auto trial_finish = estimate_plan(plan, finish, use_average);
-						const auto trial_score = objective(trial_finish, plan);
+						const auto trial_score = score_plan(trial_finish, plan);
 						if (trial_score < best_score || (trial_score == best_score
 							&& candidate.PlaneID == page.original.PlaneID && best_address.PlaneID != page.original.PlaneID)) {
 							best_score = trial_score;
@@ -1644,7 +1676,7 @@ namespace SSD_Components
 				std::vector<Physical_Page_Address> best_plan;
 				std::size_t best_crossed_pages = 0;
 				best_finish = local_finish;
-				best_score = objective(local_finish, plan);
+				best_score = score_plan(local_finish, plan);
 				if (target_finish > 0 || adaptive.screening_beta >= 0) {
 					const auto page_after_prefix = [&](const Physical_Page_Address& address, std::size_t i) {
 						const auto lane = plane_index(address);
@@ -1659,10 +1691,11 @@ namespace SSD_Components
 						const auto& page = pages[i];
 						const auto local_address = plan[i];
 						const auto candidate_priority = [&](const Physical_Page_Address& address, double program_time) {
-							const auto write_finish = std::max(initial_channel_ready[address.ChannelID], initial_die_ready[die_index(address)])
-								+ phy->Estimate_pacs_write_transfer(address.ChannelID, page.write_bytes) + program_time;
+							const auto start = std::max(initial_channel_ready[address.ChannelID], initial_die_ready[die_index(address)])
+								+ phy->Estimate_pacs_write_transfer(address.ChannelID, page.write_bytes);
+							const auto interference = interference_aware ? program_read_wait(address, start, program_time) : 0.0;
 							plan[i] = address;
-							const auto priority = objective(write_finish, plan);
+							const auto priority = objective(start + program_time, plan, interference);
 							plan[i] = local_address;
 							return priority;
 						};
@@ -1703,10 +1736,10 @@ namespace SSD_Components
 							const double gain = local_finish - candidate_finish;
 							search_stats.rejected_by_beta += gain > 0 && gain < minimum_gain;
 							// A read advantage can rank eligible plans but cannot waive the write gain.
-							if (read_weight > 0 && (gain <= 0 || gain < minimum_gain)) {
+							if ((read_weight > 0 || interference_aware) && (gain <= 0 || gain < minimum_gain)) {
 								return;
 							}
-							const auto score = objective(candidate_finish, plan);
+							const auto score = score_plan(candidate_finish, plan);
 							if (score < best_score || (score == best_score && crossed_pages < best_crossed_pages)) {
 								best_finish = candidate_finish;
 								best_score = score;
@@ -1777,6 +1810,12 @@ namespace SSD_Components
 		if (read_weight > 0) {
 			const auto original_cost = estimate_read_cost(original_plan);
 			pacs->Record_read_parallelism(original_cost, estimate_read_cost(selected.addresses));
+		}
+		if (interference_aware && std::isfinite(estimate_plan(original_plan, finish, use_average))) {
+			const auto original_wait = plan_read_wait(original_plan);
+			if (std::isfinite(estimate_plan(selected.addresses, finish, use_average))) {
+				pacs->Record_read_write_interference(original_wait, plan_read_wait(selected.addresses));
+			}
 		}
 		if (pages.size() > 1 && selected_search.critical_pages) {
 			pacs->Record_adaptive_search(selected_search.critical_pages, selected_search.evaluations, selected_search.budget_exhausted);

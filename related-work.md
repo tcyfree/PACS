@@ -81,6 +81,16 @@ python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_experiment.py --jo
 python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_all_factors.py --jobs 16
 ```
 
+### 读写干扰感知选址
+
+设置 `PACS_Read_Write_Interference_Weight` 后，Adaptive PACS 在写完工时间和读并行性代价之外，加权计入候选 Program 可能造成的读等待。权重默认为 0。每个物理 Die 在主机读页进入 TSU 时更新读活动，活动按 10 ms 的时间常数指数衰减。对计划中的每次 Program，以预计开始时的读活动估计其执行区间内新到读页的剩余 Program 等待时间。计划的干扰代价为这些期望等待时间之和。跨通道选址沿用原 β 写收益门槛。结果 XML 的 `PACS/Read_Write_Interference` 记录预测代价和观测读页数。
+
+单 Die 的七倍率实验将该权重和读并行性权重均设为 1。只补跑新的 Interference-aware PACS-Full，复用相同 trace 和倍率下的 LEPA、PACS-Full 与 Read-aware PACS-Full 作为对照。
+
+```bash
+python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_interference.py --jobs 16
+```
+
 ### 负载强度实验
 
 负载实验沿用无缓存的 16 KiB TLC 设备和逐 WL NAND 时延表。预处理仅将 trace 第一个字段变换为 `t0 + k × (t − t0)`，其中 `k` 为 1、2、5、10、20 或 50。相同时间戳和其余四列按原顺序复制。每个倍率回放 Baseline、LEPA、WL-aware LEPA、PACS-NoWL 和 PACS-Full。

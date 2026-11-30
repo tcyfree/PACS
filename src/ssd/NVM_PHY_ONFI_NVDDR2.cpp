@@ -200,6 +200,9 @@ namespace SSD_Components {
 			die.queue_stats.Update(enqueue, transaction.Type == Transaction_Type::WRITE && transaction.Source == Transaction_Source_Type::USERIO,
 				is_host_read(transaction), now, chip->Get_die_program_time(address.DieID, now));
 		}
+		if (enqueue && pacs && pacs->Adaptive_options().read_write_interference_weight > 0 && is_host_read(transaction)) {
+			pacs->Observe_host_read(address, Simulator->Time());
+		}
 		const auto update = [enqueue](sim_time_type& count, sim_time_type amount) {
 			if (!enqueue && count < amount) {
 				throw std::logic_error("PACS observed a dispatch without a queued operation");

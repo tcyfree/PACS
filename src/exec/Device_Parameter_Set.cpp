@@ -81,6 +81,7 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	}
 	xmlwriter.Write_attribute_string("PACS_Cross_Channel_Search_Budget", std::to_string(PACS_Adaptive.search_budget));
 	xmlwriter.Write_attribute_string("PACS_Read_Parallelism_Weight", std::to_string(PACS_Adaptive.read_parallelism_weight));
+	xmlwriter.Write_attribute_string("PACS_Read_Write_Interference_Weight", std::to_string(PACS_Adaptive.read_write_interference_weight));
 	xmlwriter.Write_attribute_string("PACS_Use_Average_Program_Latency", PACS_Adaptive.use_average_program_latency ? "true" : "false");
 	xmlwriter.Write_attribute_string("PACS_WL_Decision_Stats", PACS_Adaptive.record_wl_decisions ? "true" : "false");
 	xmlwriter.Write_attribute_string("Workload_Intensity_Stats_Enabled", Workload_Intensity_Stats_Enabled ? "true" : "false");
@@ -473,7 +474,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				}
 			} else if (strcmp(param->name(), "PACS_Cross_Channel_Gain_Beta") == 0
 				|| strcmp(param->name(), "PACS_Cross_Channel_Screening_Beta") == 0
-				|| strcmp(param->name(), "PACS_Read_Parallelism_Weight") == 0) {
+				|| strcmp(param->name(), "PACS_Read_Parallelism_Weight") == 0
+				|| strcmp(param->name(), "PACS_Read_Write_Interference_Weight") == 0) {
 				const std::string val = param->value();
 				std::size_t end = 0;
 				const auto value = std::stod(val, &end);
@@ -484,6 +486,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					PACS_Adaptive.screening_beta = value;
 				} else if (strcmp(param->name(), "PACS_Read_Parallelism_Weight") == 0) {
 					PACS_Adaptive.read_parallelism_weight = value;
+				} else if (strcmp(param->name(), "PACS_Read_Write_Interference_Weight") == 0) {
+					PACS_Adaptive.read_write_interference_weight = value;
 				} else {
 					PACS_Adaptive.gain_beta = value;
 				}

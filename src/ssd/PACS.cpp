@@ -102,6 +102,30 @@ namespace SSD_Components
 		read_cost_increased += selected_cost > original_cost;
 	}
 
+	void PACS::Observe_host_read(const NVM::FlashMemory::Physical_Page_Address& address, sim_time_type now)
+	{
+		auto& die = dies[die_index(address)];
+		die.recent_host_reads = Recent_host_read_activity(address, now) + 1;
+		die.last_host_read = now;
+		++observed_host_read_pages;
+	}
+
+	double PACS::Recent_host_read_activity(const NVM::FlashMemory::Physical_Page_Address& address, sim_time_type now) const
+	{
+		const auto& die = dies[die_index(address)];
+		return die.recent_host_reads > 0
+			? die.recent_host_reads * std::exp(-double(now - die.last_host_read) / read_activity_decay_ns)
+			: 0;
+	}
+
+	void PACS::Record_read_write_interference(double original_cost, double selected_cost)
+	{
+		original_interference.Observe(original_cost);
+		selected_interference.Observe(selected_cost);
+		interference_reduced += selected_cost < original_cost;
+		interference_increased += selected_cost > original_cost;
+	}
+
 	void PACS::Record_wl_decision(const PACS_Decision_Comparison& comparison)
 	{
 		auto& stats = wl_decisions[comparison.pages > 1];
@@ -368,6 +392,17 @@ namespace SSD_Components
 				xmlwriter.Write_attribute_string("Increased_Cost_Plans", std::to_string(read_cost_increased));
 				original_read_cost.Report(xmlwriter, "CWDP_Read_Cost");
 				selected_read_cost.Report(xmlwriter, "Selected_Read_Cost");
+				xmlwriter.Write_close_tag();
+			}
+			if (adaptive.read_write_interference_weight > 0) {
+				xmlwriter.Write_open_tag("Read_Write_Interference");
+				xmlwriter.Write_attribute_string("Weight", std::to_string(adaptive.read_write_interference_weight));
+				xmlwriter.Write_attribute_string("Read_Activity_Decay_ns", std::to_string(read_activity_decay_ns));
+				xmlwriter.Write_attribute_string("Observed_Host_Read_Pages", std::to_string(observed_host_read_pages));
+				xmlwriter.Write_attribute_string("Reduced_Cost_Plans", std::to_string(interference_reduced));
+				xmlwriter.Write_attribute_string("Increased_Cost_Plans", std::to_string(interference_increased));
+				original_interference.Report(xmlwriter, "CWDP_Read_Wait");
+				selected_interference.Report(xmlwriter, "Selected_Read_Wait");
 				xmlwriter.Write_close_tag();
 			}
 			if (adaptive.record_wl_decisions) {
