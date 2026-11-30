@@ -3,6 +3,7 @@
 
 #include <string>
 #include <list>
+#include <vector>
 #include "SSD_Defs.h"
 #include "../sim/Sim_Defs.h"
 #include "Host_Interface_Defs.h"
@@ -24,6 +25,7 @@ namespace SSD_Components
 		sim_time_type STAT_ResponseTime;
 		std::list<NVM_Transaction*> Transaction_list;
 		unsigned int Sectors_serviced_from_cache;
+		std::vector<std::size_t> NAND_read_dies;
 
 		int read_channel[16];
 

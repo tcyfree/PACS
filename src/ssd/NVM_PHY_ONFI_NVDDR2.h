@@ -44,10 +44,11 @@ namespace SSD_Components
 		sim_time_type PACS_queued_program_time = 0;
 		sim_time_type PACS_queued_program_count = 0;
 		struct Queue_Statistics {
-			sim_time_type last_update = 0;
-			uint64_t queued = 0, queued_user_writes = 0, dispatched = 0, dispatched_user_writes = 0;
-			long double area = 0, user_write_area = 0;
-			void Update(bool enqueue, bool user_write, sim_time_type now);
+			sim_time_type last_update = 0, last_program_time = 0;
+			uint64_t queued = 0, queued_user_writes = 0, queued_user_reads = 0;
+			uint64_t dispatched = 0, dispatched_user_writes = 0, dispatched_user_reads = 0;
+			long double area = 0, user_write_area = 0, user_read_area = 0, user_read_program_overlap = 0;
+			void Update(bool enqueue, bool user_write, bool user_read, sim_time_type now, sim_time_type program_time);
 		} queue_stats;
 		sim_time_type RemainingExecTime;
 		sim_time_type DieInterleavedTime;//If the command transfer is done in die-interleaved mode, the transfer time is recorded in this temporary variable
@@ -122,6 +123,7 @@ namespace SSD_Components
 		void Record_write_load(bool multipage, bool all_idle, double load_gap);
 		void Record_write_placement(bool multipage, std::size_t pages, std::size_t crossed_pages);
 		void Report_workload_intensity(Utils::XmlWriter& xmlwriter) const;
+		static void Record_completed_read_request(User_Request* request);
 		double Estimate_pacs_die_ready(const NVM::FlashMemory::Physical_Page_Address& address, bool use_average) const;
 		sim_time_type Estimate_pacs_channel_ready(flash_channel_ID_type channel) const;
 		double Estimate_pacs_page_program(const NVM::FlashMemory::Physical_Page_Address& address, flash_page_ID_type page_id,
@@ -173,6 +175,10 @@ namespace SSD_Components
 			uint64_t placed_requests = 0, placed_pages = 0, crossed_requests = 0, crossed_pages = 0;
 		};
 		std::array<Write_Load_Statistics, 2> write_load_stats;
+		struct Read_Parallelism_Statistics {
+			uint64_t requests = 0, pages = 0, multipage_requests = 0, multipage_pages = 0;
+			uint64_t dies = 0, channels = 0, colliding_requests = 0, extra_pages_on_shared_dies = 0;
+		} read_parallelism_stats;
 		ChipBookKeepingEntry** bookKeepingTable;
 		Flash_Transaction_Queue *WaitingReadTX, *WaitingGCRead_TX, *WaitingMappingRead_TX;
 		std::list<DieBookKeepingEntry*> *WaitingCopybackWrites;

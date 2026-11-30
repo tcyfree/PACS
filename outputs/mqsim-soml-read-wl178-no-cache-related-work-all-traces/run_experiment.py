@@ -135,8 +135,11 @@ def separate_single_page(all_writes, multi_page):
 
 def compare_archived_samples(trace, mode, sample_directory, details):
     original = Path(details['history_batch']) / 'run' / f'{trace}-{mode}' / trace
-    return all(filecmp.cmp(sample_directory / f'{trace}_latency_{i}.csv',
-                           original / f'{trace}_latency_{i}.csv', shallow=False) for i in range(4))
+    try:
+        return all(filecmp.cmp(sample_directory / f'{trace}_latency_{i}.csv',
+                               original / f'{trace}_latency_{i}.csv', shallow=False) for i in range(4))
+    except FileNotFoundError:
+        return None
 
 
 def run_case(template, binary, trace, mode, details):

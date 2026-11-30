@@ -128,7 +128,10 @@ namespace NVM
 				return die->STAT_TotalReadTime + die->STAT_TotalProgramTime + die->STAT_TotalEraseTime;
 			}
 
-			sim_time_type Get_command_execution_latency(const Flash_Command& command)
+			// Cumulative NAND program time, including the executed part of a live command.
+			sim_time_type Get_die_program_time(flash_die_ID_type die_id, sim_time_type now) const;
+
+			sim_time_type Get_command_execution_latency(const Flash_Command& command) const
 			{
 				switch (command.CommandCode)
 				{

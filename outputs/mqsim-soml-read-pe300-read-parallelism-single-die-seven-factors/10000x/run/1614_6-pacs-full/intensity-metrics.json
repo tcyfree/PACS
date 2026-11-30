@@ -1,0 +1,535 @@
+{
+  "requests_completed": 1133570,
+  "reads": 691854,
+  "writes": 441716,
+  "single_page_writes": 281281,
+  "multi_page_writes": 160435,
+  "latency": {
+    "average_write_latency_ms": 1.6285380636653415,
+    "average_read_latency_ms": 0.21095812260101118,
+    "p95_write_latency_ms": 2.643668,
+    "p99_write_latency_ms": 3.210239,
+    "p999_write_latency_ms": 3.839485,
+    "read_p99_latency_ms": 0.504448,
+    "single_page_write_p99_ms": 2.01386,
+    "single_page_write_p999_ms": 2.124751,
+    "multi_page_write_p99_ms": 3.590814,
+    "multi_page_write_p999_ms": 3.923551
+  },
+  "simulated_duration_ns": 35925946658813741,
+  "replay_throughput_mib_s": 0.0007116040140668251,
+  "gc_executions": 0,
+  "gc_moved_pages": 0,
+  "host_write_page_transactions": 842029,
+  "page_programs": 842029,
+  "page_program_amplification": 1.0,
+  "mean_write_transaction_wait_us": 132,
+  "multiplane_commands": {
+    "Issued_Flash_Multiplane_Read_CMD": 0,
+    "Issued_Flash_Multiplane_Program_CMD": 0,
+    "Issued_Flash_Multiplane_Erase_CMD": 0,
+    "Issued_Flash_Multiplane_Copyback_Program_CMD": 0,
+    "Issued_Flash_Interleaved_Multiplane_Program_CMD": 0,
+    "Issued_Flash_Interleaved_Multiplane_Erase_CMD": 0
+  },
+  "policy_counters": {
+    "Program_Latency_Source": "CONFIGURED",
+    "Average_Program_Latency_ns": "1459570",
+    "Qualified_Program_Observations": "0",
+    "Discarded_Program_Observations": "0",
+    "Ranked_Write_Allocations": "0",
+    "Redirected_Write_Allocations": "0",
+    "Outstanding_Programs_At_End": "0",
+    "Planned_Multipage_Write_Requests": "160435",
+    "Redirected_Multipage_Write_Requests": "131940",
+    "Redirected_Multipage_Write_Pages": "180701",
+    "Cross_Channel_Multipage_Write_Requests": "0",
+    "Single_Page_Cross_Channel_Writes": "0",
+    "Single_Page_Cross_Plane_Writes": "122013",
+    "Cross_Plane_Multipage_Write_Pages": "105982",
+    "Cross_Channel_Write_Pages": "0",
+    "Joint_Cross_Channel_Multipage_Write_Requests": "0",
+    "Open_Request_Predictions_At_End": "0"
+  },
+  "result_xml": "run/1614_6-pacs-full/w_1614_6_setsize4_reply_1.xml",
+  "log": "run/1614_6-pacs-full/run.log",
+  "latency_samples": "run/1614_6-pacs-full/1614_6",
+  "simulator_binary": "MQSim",
+  "wall_seconds": 26.340077810920775,
+  "sample_format": "gzip",
+  "arrival_rate_iops": 0.03155296117354487,
+  "reference_samples_match": false,
+  "workload_intensity": {
+    "mean_die_utilization_percent": 0.0005178816129713042,
+    "mean_tsu_queue_length_per_die": 4.481767868787637e-07,
+    "mean_tsu_wait_us": 41.71934733193804,
+    "mean_tsu_write_wait_us": 132.41008539373348,
+    "dies": [
+      {
+        "Channel": 0,
+        "Chip": 0,
+        "Die_Index": 0,
+        "NAND_Execution_ns": 193709641717,
+        "Queue_Integral_ns": 16481853247.0,
+        "User_Write_Queue_Integral_ns": 14169577045.0,
+        "User_Read_Queue_Integral_ns": 2039478705.0,
+        "User_Read_Program_Overlap_Integral_ns": 0.0,
+        "Dispatched_Transactions": 397463,
+        "Dispatched_User_Writes": 110126,
+        "Dispatched_User_Reads": 237827,
+        "Queued_At_End": 0
+      },
+      {
+        "Channel": 0,
+        "Chip": 1,
+        "Die_Index": 0,
+        "NAND_Execution_ns": 184240395738,
+        "Queue_Integral_ns": 15781681252.0,
+        "User_Write_Queue_Integral_ns": 13335639794.0,
+        "User_Read_Queue_Integral_ns": 2169174100.0,
+        "User_Read_Program_Overlap_Integral_ns": 0.0,
+        "Dispatched_Transactions": 387945,
+        "Dispatched_User_Writes": 103656,
+        "Dispatched_User_Reads": 239265,
+        "Queued_At_End": 0
+      },
+      {
+        "Channel": 1,
+        "Chip": 0,
+        "Die_Index": 0,
+        "NAND_Execution_ns": 211571106759,
+        "Queue_Integral_ns": 18244513016.0,
+        "User_Write_Queue_Integral_ns": 16323204395.0,
+        "User_Read_Queue_Integral_ns": 1636521175.0,
+        "User_Read_Program_Overlap_Integral_ns": 0.0,
+        "Dispatched_Transactions": 417158,
+        "Dispatched_User_Writes": 121560,
+        "Dispatched_User_Reads": 234027,
+        "Queued_At_End": 0
+      },
+      {
+        "Channel": 1,
+        "Chip": 1,
+        "Die_Index": 0,
+        "NAND_Execution_ns": 210141483277,
+        "Queue_Integral_ns": 18604645384.0,
+        "User_Write_Queue_Integral_ns": 16410475574.0,
+        "User_Read_Queue_Integral_ns": 1957739765.0,
+        "User_Read_Program_Overlap_Integral_ns": 0.0,
+        "Dispatched_Transactions": 416167,
+        "Dispatched_User_Writes": 120668,
+        "Dispatched_User_Reads": 235388,
+        "Queued_At_End": 0
+      },
+      {
+        "Channel": 2,
+        "Chip": 0,
+        "Die_Index": 0,
+        "NAND_Execution_ns": 173835713030,
+        "Queue_Integral_ns": 15272292266.0,
+        "User_Write_Queue_Integral_ns": 13253364351.0,
+        "User_Read_Queue_Integral_ns": 1687966035.0,
+        "User_Read_Program_Overlap_Integral_ns": 0.0,
+        "Dispatched_Transactions": 369033,
+        "Dispatched_User_Writes": 97895,
+        "Dispatched_User_Reads": 234165,
+        "Queued_At_End": 0
+      },
+      {
+        "Channel": 2,
+        "Chip": 1,
+        "Die_Index": 0,
+        "NAND_Execution_ns": 169542692676,
+        "Queue_Integral_ns": 14400892404.0,
+        "User_Write_Queue_Integral_ns": 12350899104.0,
+        "User_Read_Queue_Integral_ns": 1775311350.0,
+        "User_Read_Program_Overlap_Integral_ns": 0.0,
+        "Dispatched_Transactions": 363711,
+        "Dispatched_User_Writes": 94785,
+        "Dispatched_User_Reads": 233760,
+        "Queued_At_End": 0
+      },
+      {
+        "Channel": 3,
+        "Chip": 0,
+        "Die_Index": 0,
+        "NAND_Execution_ns": 174404437552,
+        "Queue_Integral_ns": 15155569638.0,
+        "User_Write_Queue_Integral_ns": 13069061483.0,
+        "User_Read_Queue_Integral_ns": 1775187056.0,
+        "User_Read_Program_Overlap_Integral_ns": 0.0,
+        "Dispatched_Transactions": 368733,
+        "Dispatched_User_Writes": 97943,
+        "Dispatched_User_Reads": 234662,
+        "Queued_At_End": 0
+      },
+      {
+        "Channel": 3,
+        "Chip": 1,
+        "Die_Index": 0,
+        "NAND_Execution_ns": 170985505506,
+        "Queue_Integral_ns": 14867955506.0,
+        "User_Write_Queue_Integral_ns": 12580910048.0,
+        "User_Read_Queue_Integral_ns": 1985574115.0,
+        "User_Read_Program_Overlap_Integral_ns": 0.0,
+        "Dispatched_Transactions": 367312,
+        "Dispatched_User_Writes": 95396,
+        "Dispatched_User_Reads": 236851,
+        "Queued_At_End": 0
+      }
+    ],
+    "single_page": {
+      "Observed_Requests": 281281,
+      "All_Candidate_Dies_Idle_Requests": 281190,
+      "Die_Load_Gap_Below_460us_Requests": 281211,
+      "Placed_Requests": 281281,
+      "Placed_Pages": 281281,
+      "Cross_Channel_Requests": 0,
+      "Cross_Channel_Pages": 0,
+      "all_candidate_dies_idle_percent": 99.96764801035263,
+      "die_load_gap_below_460us_percent": 99.97511385411741,
+      "cross_channel_requests_percent": 0.0,
+      "cross_channel_pages_percent": 0.0
+    },
+    "multipage": {
+      "Observed_Requests": 160435,
+      "All_Candidate_Dies_Idle_Requests": 160383,
+      "Die_Load_Gap_Below_460us_Requests": 160403,
+      "Placed_Requests": 160435,
+      "Placed_Pages": 560748,
+      "Cross_Channel_Requests": 0,
+      "Cross_Channel_Pages": 0,
+      "all_candidate_dies_idle_percent": 99.9675881197993,
+      "die_load_gap_below_460us_percent": 99.9800542275688,
+      "cross_channel_requests_percent": 0.0,
+      "cross_channel_pages_percent": 0.0
+    }
+  },
+  "wl_decisions": {
+    "single_page": {
+      "Compared_Requests": 281281,
+      "Compared_Pages": 281281,
+      "Committed_Plans": 281281,
+      "WL_Decision_Changed_Requests": 194192,
+      "WL_Decision_Changed_Pages": 194192,
+      "WL_Decision_Changed_Page_Lanes": 194192,
+      "Non_WL_Redirections": 8,
+      "CWDP_Equals_NoWL_Equals_Full": 87083,
+      "Non_WL_Only_Redirections": 6,
+      "WL_Triggered_Redirections": 194190,
+      "WL_Changed_Redirections": 1,
+      "WL_Restored_CWDP": 1,
+      "Same_Die_Plane_Redirections": 61029,
+      "Full_Rejected_By_Beta": 888947,
+      "NoWL_Rejected_By_Beta": 128,
+      "Full_Requests_Only_Below_Beta": 198634,
+      "NoWL_Requests_Only_Below_Beta": 12,
+      "Full_Budget_Exhausted_Requests": 0,
+      "NoWL_Budget_Exhausted_Requests": 0,
+      "Changed_Pages_Per_Request": {
+        "0": 87089,
+        "1": 194192
+      },
+      "WL_Decision_Change_Rate_percent": 69.03843487473381,
+      "WL_Page_Change_Rate_percent": 69.03843487473381,
+      "Candidate_WL_Latency_Gap": {
+        "Samples": 281281,
+        "Min_ns": 0.0,
+        "Mean_ns": 650215.570255,
+        "Max_ns": 820972.0,
+        "P50_interval_ns": [
+          500000,
+          750000
+        ],
+        "P95_interval_ns": [
+          750000,
+          1000000
+        ],
+        "Counts_by_upper_ns": {
+          "0": 4,
+          "1000": 0,
+          "5000": 0,
+          "10000": 31,
+          "25000": 9,
+          "50000": 135,
+          "100000": 211,
+          "200000": 916,
+          "300000": 12521,
+          "460000": 11742,
+          "500000": 12350,
+          "750000": 133387,
+          "1000000": 109975,
+          "1500000": 0,
+          "2000000": 0,
+          "5000000": 0,
+          "10000000": 0,
+          "20000000": 0,
+          "50000000": 0,
+          "100000000": 0,
+          "500000000": 0,
+          "1000000000": 0
+        },
+        "Above_Last_Bin": 0
+      },
+      "Candidate_Load_Gap": {
+        "Samples": 281281,
+        "Min_ns": 0.0,
+        "Mean_ns": 388.576303,
+        "Max_ns": 2059507.0,
+        "P50_interval_ns": [
+          0,
+          0
+        ],
+        "P95_interval_ns": [
+          0,
+          0
+        ],
+        "Counts_by_upper_ns": {
+          "0": 281190,
+          "1000": 0,
+          "5000": 0,
+          "10000": 0,
+          "25000": 0,
+          "50000": 0,
+          "100000": 0,
+          "200000": 13,
+          "300000": 8,
+          "460000": 0,
+          "500000": 0,
+          "750000": 0,
+          "1000000": 0,
+          "1500000": 33,
+          "2000000": 36,
+          "5000000": 1,
+          "10000000": 0,
+          "20000000": 0,
+          "50000000": 0,
+          "100000000": 0,
+          "500000000": 0,
+          "1000000000": 0
+        },
+        "Above_Last_Bin": 0
+      },
+      "Original_Program_Latency": {
+        "Samples": 281281,
+        "Min_ns": 1226028.0,
+        "Mean_ns": 1534637.224569,
+        "Max_ns": 2047000.0
+      },
+      "Selected_Program_Latency": {
+        "Samples": 281281,
+        "Min_ns": 1226028.0,
+        "Mean_ns": 1383142.369378,
+        "Max_ns": 2047000.0
+      },
+      "CWDP_Minus_NoWL_Completion": {
+        "Samples": 281281,
+        "Min_ns": -502165.0,
+        "Mean_ns": 27.892044,
+        "Max_ns": 2014889.0
+      },
+      "NoWL_Minus_Full_Completion": {
+        "Samples": 281281,
+        "Min_ns": 0.0,
+        "Mean_ns": 151497.778126,
+        "Max_ns": 820972.0
+      },
+      "Single_Gain_Sign_Count": [
+        {
+          "Load_Sign": -1,
+          "Program_Sign": -1,
+          "Requests": 0
+        },
+        {
+          "Load_Sign": -1,
+          "Program_Sign": 0,
+          "Requests": 0
+        },
+        {
+          "Load_Sign": -1,
+          "Program_Sign": 1,
+          "Requests": 1
+        },
+        {
+          "Load_Sign": 0,
+          "Program_Sign": -1,
+          "Requests": 0
+        },
+        {
+          "Load_Sign": 0,
+          "Program_Sign": 0,
+          "Requests": 0
+        },
+        {
+          "Load_Sign": 0,
+          "Program_Sign": 1,
+          "Requests": 194189
+        },
+        {
+          "Load_Sign": 1,
+          "Program_Sign": -1,
+          "Requests": 4
+        },
+        {
+          "Load_Sign": 1,
+          "Program_Sign": 0,
+          "Requests": 1
+        },
+        {
+          "Load_Sign": 1,
+          "Program_Sign": 1,
+          "Requests": 2
+        }
+      ],
+      "Single_Redirected_Load_Gain": {
+        "Samples": 194197,
+        "Min_ns": -10173.0,
+        "Mean_ns": 44.633377,
+        "Max_ns": 2059507.0
+      },
+      "Single_Redirected_Program_Gain": {
+        "Samples": 194197,
+        "Min_ns": -133854.0,
+        "Mean_ns": 219429.879777,
+        "Max_ns": 820972.0
+      }
+    },
+    "multipage": {
+      "Compared_Requests": 160435,
+      "Compared_Pages": 560748,
+      "Committed_Plans": 160435,
+      "WL_Decision_Changed_Requests": 128324,
+      "WL_Decision_Changed_Pages": 182523,
+      "WL_Decision_Changed_Page_Lanes": 177017,
+      "Non_WL_Redirections": 13825,
+      "CWDP_Equals_NoWL_Equals_Full": 28255,
+      "Non_WL_Only_Redirections": 3856,
+      "WL_Triggered_Redirections": 118355,
+      "WL_Changed_Redirections": 9729,
+      "WL_Restored_CWDP": 240,
+      "Same_Die_Plane_Redirections": 61840,
+      "Full_Rejected_By_Beta": 4089664,
+      "NoWL_Rejected_By_Beta": 594588,
+      "Full_Requests_Only_Below_Beta": 116675,
+      "NoWL_Requests_Only_Below_Beta": 19324,
+      "Full_Budget_Exhausted_Requests": 52759,
+      "NoWL_Budget_Exhausted_Requests": 51622,
+      "Changed_Pages_Per_Request": {
+        "0": 32111,
+        "1": 78063,
+        "2": 46754,
+        "3": 3142,
+        "4": 315,
+        "5": 43,
+        "6": 3,
+        "7": 1,
+        "8": 1,
+        "9": 2
+      },
+      "WL_Decision_Change_Rate_percent": 79.9850406706766,
+      "WL_Page_Change_Rate_percent": 32.54991547005072,
+      "Candidate_WL_Latency_Gap": {
+        "Samples": 560748,
+        "Min_ns": 0.0,
+        "Mean_ns": 637940.593834,
+        "Max_ns": 820972.0,
+        "P50_interval_ns": [
+          500000,
+          750000
+        ],
+        "P95_interval_ns": [
+          750000,
+          1000000
+        ],
+        "Counts_by_upper_ns": {
+          "0": 31,
+          "1000": 0,
+          "5000": 0,
+          "10000": 85,
+          "25000": 189,
+          "50000": 847,
+          "100000": 246,
+          "200000": 2891,
+          "300000": 30166,
+          "460000": 23933,
+          "500000": 27071,
+          "750000": 271962,
+          "1000000": 203327,
+          "1500000": 0,
+          "2000000": 0,
+          "5000000": 0,
+          "10000000": 0,
+          "20000000": 0,
+          "50000000": 0,
+          "100000000": 0,
+          "500000000": 0,
+          "1000000000": 0
+        },
+        "Above_Last_Bin": 0
+      },
+      "Candidate_Load_Gap": {
+        "Samples": 560748,
+        "Min_ns": 0.0,
+        "Mean_ns": 204.98428,
+        "Max_ns": 2023099.0,
+        "P50_interval_ns": [
+          0,
+          0
+        ],
+        "P95_interval_ns": [
+          0,
+          0
+        ],
+        "Counts_by_upper_ns": {
+          "0": 560621,
+          "1000": 0,
+          "5000": 0,
+          "10000": 0,
+          "25000": 0,
+          "50000": 0,
+          "100000": 0,
+          "200000": 52,
+          "300000": 4,
+          "460000": 0,
+          "500000": 0,
+          "750000": 0,
+          "1000000": 0,
+          "1500000": 40,
+          "2000000": 29,
+          "5000000": 2,
+          "10000000": 0,
+          "20000000": 0,
+          "50000000": 0,
+          "100000000": 0,
+          "500000000": 0,
+          "1000000000": 0
+        },
+        "Above_Last_Bin": 0
+      },
+      "Original_Program_Latency": {
+        "Samples": 560748,
+        "Min_ns": 1226028.0,
+        "Mean_ns": 1517218.574993,
+        "Max_ns": 2047000.0
+      },
+      "Selected_Program_Latency": {
+        "Samples": 560748,
+        "Min_ns": 1226028.0,
+        "Mean_ns": 1441911.068063,
+        "Max_ns": 2047000.0
+      },
+      "CWDP_Minus_NoWL_Completion": {
+        "Samples": 160435,
+        "Min_ns": -1431497.0,
+        "Mean_ns": 10540.392215,
+        "Max_ns": 1880602.0
+      },
+      "NoWL_Minus_Full_Completion": {
+        "Samples": 160435,
+        "Min_ns": -68791.0,
+        "Mean_ns": 191241.483006,
+        "Max_ns": 2218227.0
+      }
+    }
+  }
+}

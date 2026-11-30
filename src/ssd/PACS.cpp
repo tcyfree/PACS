@@ -94,6 +94,14 @@ namespace SSD_Components
 		search_budget_exhaustions += budget_exhausted;
 	}
 
+	void PACS::Record_read_parallelism(double original_cost, double selected_cost)
+	{
+		original_read_cost.Observe(original_cost);
+		selected_read_cost.Observe(selected_cost);
+		read_cost_reduced += selected_cost < original_cost;
+		read_cost_increased += selected_cost > original_cost;
+	}
+
 	void PACS::Record_wl_decision(const PACS_Decision_Comparison& comparison)
 	{
 		auto& stats = wl_decisions[comparison.pages > 1];
@@ -353,6 +361,15 @@ namespace SSD_Components
 			xmlwriter.Write_close_tag();
 			prediction_error.Report(xmlwriter, "Request_Completion_Prediction");
 			cross_channel_prediction_error.Report(xmlwriter, "Cross_Channel_Completion_Prediction");
+			if (adaptive.read_parallelism_weight > 0) {
+				xmlwriter.Write_open_tag("Read_Parallelism");
+				xmlwriter.Write_attribute_string("Weight", std::to_string(adaptive.read_parallelism_weight));
+				xmlwriter.Write_attribute_string("Reduced_Cost_Plans", std::to_string(read_cost_reduced));
+				xmlwriter.Write_attribute_string("Increased_Cost_Plans", std::to_string(read_cost_increased));
+				original_read_cost.Report(xmlwriter, "CWDP_Read_Cost");
+				selected_read_cost.Report(xmlwriter, "Selected_Read_Cost");
+				xmlwriter.Write_close_tag();
+			}
 			if (adaptive.record_wl_decisions) {
 				xmlwriter.Write_open_tag("WL_Decision_Stats");
 				wl_decisions[0].Report(xmlwriter, "Single_Page");

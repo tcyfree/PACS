@@ -61,6 +61,26 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 
 候选差值按 CWDP 的请求内前序分配推进写前沿。每页在所有可写的候选地址上计算最大值减最小值。编程差来自候选物理页的逐 WL tPROG，负载差来自候选 Channel 和 Die 就绪时间两者的较晚值。两种差值均用上界包含的直方图区间。已评估的跨通道方案有正收益且收益低于门槛时计为 `Rejected_By_Beta`。整笔请求的反事实收益用同一逐 WL 模型重估三种方案的完工时间。对单页改址进一步拆分编程时间差和开始编程前的时间差。
 
+### 读并行性感知选址
+
+在自适应模式中设置 `PACS_Read_Parallelism_Weight` 控制读代价权重 λ，默认 0。启用后，同通道搜索和跨通道联合搜索都用 `T_write + λ × C_read` 排序。跨通道方案仍须满足 β 对实际预测写入收益的门槛。
+
+按 I/O 流的 CWDP 条带对 LPA 分组，每组覆盖该流可用 Die 数量的连续页。对写请求涉及的每组，合计候选目标页和仍有效的已映射邻页，以 LPA 邻接近似未来的合读范围。每组读代价取最忙 Die 的页数乘配置的平均阵列读时延，加上最忙 Channel 的页数乘整页读命令和数据传输时延。`C_read` 取涉及条带的平均值，单位为纳秒。结果 XML 的 `PACS/Read_Parallelism` 给出 CWDP 和所选方案在同一快照下的预测读代价及增减次数。
+
+启用 `Workload_Intensity_Stats_Enabled` 后，各策略均报告 `Workload_Intensity/Read_Performance`。读排队时间从主机读页事务提交 TSU 算至 NAND 命令派发，Program 重叠时间取其中目标 Die 正在执行 Program 阵列操作的时长。跨页读用已完成请求实际访问的 `(Channel, Chip, Die)` 去重，Die 冲突率以至少两页落在同一 Die 的跨页 NAND 读请求为分子。报告还包括各 Channel 的实际总线繁忙时间，以及各 Die 的整轮 NAND 利用率和平均队列深度的标准差。
+
+批跑使用 P/E 300 的 256 个 WL 时延和单 Die SOML Read 配置。全量清单中的 16 条 trace 以 1× 回放，比较 Baseline、PACS-NoWL、PACS-Full、Read-aware PACS-Full（λ=1）。每 Chip 1 个 Die，每 Plane 1,437 块，I/O 流使用 DieID 0。结果写入 `outputs/mqsim-soml-read-pe300-read-parallelism-single-die`。
+
+```bash
+python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_experiment.py --jobs 8
+```
+
+全倍率批跑复用已校验的 1× 结果，并按同一配置回放 5×、10×、50×、100×、1000× 和 10000×。汇总写入 `outputs/mqsim-soml-read-pe300-read-parallelism-single-die-seven-factors`。
+
+```bash
+python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_all_factors.py --jobs 16
+```
+
 ### 负载强度实验
 
 负载实验沿用无缓存的 16 KiB TLC 设备和逐 WL NAND 时延表。预处理仅将 trace 第一个字段变换为 `t0 + k × (t − t0)`，其中 `k` 为 1、2、5、10、20 或 50。相同时间戳和其余四列按原顺序复制。每个倍率回放 Baseline、LEPA、WL-aware LEPA、PACS-NoWL 和 PACS-Full。

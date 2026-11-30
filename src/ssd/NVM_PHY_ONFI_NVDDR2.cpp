@@ -1,9 +1,18 @@
+#include <cmath>
 #include <stdexcept>
 #include "../sim/Engine.h"
 #include "NVM_PHY_ONFI_NVDDR2.h"
 #include "Stats.h"
 
 namespace SSD_Components {
+	namespace {
+		bool is_host_read(const NVM_Transaction_Flash& transaction)
+		{
+			return transaction.Type == Transaction_Type::READ && transaction.Source == Transaction_Source_Type::USERIO
+				&& transaction.UserIORequest && transaction.UserIORequest->Type == UserRequestType::READ;
+		}
+	}
+
 	/*hack: using this style to emulate event/delegate*/
 	NVM_PHY_ONFI_NVDDR2* NVM_PHY_ONFI_NVDDR2::_my_instance;
 
@@ -153,23 +162,30 @@ namespace SSD_Components {
 			: chip->Get_configured_program_latency(page_id);
 	}
 
-	void DieBookKeepingEntry::Queue_Statistics::Update(bool enqueue, bool user_write, sim_time_type now)
+	void DieBookKeepingEntry::Queue_Statistics::Update(bool enqueue, bool user_write, bool user_read,
+		sim_time_type now, sim_time_type program_time)
 	{
 		const auto elapsed = static_cast<long double>(now - last_update);
 		area += elapsed * queued;
 		user_write_area += elapsed * queued_user_writes;
+		user_read_area += elapsed * queued_user_reads;
+		user_read_program_overlap += static_cast<long double>(program_time - last_program_time) * queued_user_reads;
 		last_update = now;
+		last_program_time = program_time;
 		if (enqueue) {
 			++queued;
 			queued_user_writes += user_write;
+			queued_user_reads += user_read;
 		} else {
-			if (queued == 0 || (user_write && queued_user_writes == 0)) {
+			if (queued == 0 || (user_write && queued_user_writes == 0) || (user_read && queued_user_reads == 0)) {
 				throw std::logic_error("Flash command dispatched without a queued transaction");
 			}
 			--queued;
 			queued_user_writes -= user_write;
+			queued_user_reads -= user_read;
 			++dispatched;
 			dispatched_user_writes += user_write;
+			dispatched_user_reads += user_read;
 		}
 	}
 
@@ -180,8 +196,9 @@ namespace SSD_Components {
 		const auto* chip = channel->Chips[address.ChipID];
 		auto& die = bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID];
 		if (workload_intensity_stats) {
+			const auto now = Simulator->Time();
 			die.queue_stats.Update(enqueue, transaction.Type == Transaction_Type::WRITE && transaction.Source == Transaction_Source_Type::USERIO,
-				Simulator->Time());
+				is_host_read(transaction), now, chip->Get_die_program_time(address.DieID, now));
 		}
 		const auto update = [enqueue](sim_time_type& count, sim_time_type amount) {
 			if (!enqueue && count < amount) {
@@ -292,6 +309,33 @@ namespace SSD_Components {
 		stats.crossed_pages += crossed_pages;
 	}
 
+	void NVM_PHY_ONFI_NVDDR2::Record_completed_read_request(User_Request* request)
+	{
+		auto& dies = request->NAND_read_dies;
+		if (dies.empty()) {
+			return;
+		}
+		auto& stats = _my_instance->read_parallelism_stats;
+		++stats.requests;
+		stats.pages += dies.size();
+		if (dies.size() < 2) {
+			return;
+		}
+		std::sort(dies.begin(), dies.end());
+		const auto dies_per_channel = _my_instance->chip_no_per_channel * _my_instance->die_no_per_chip;
+		std::size_t distinct_dies = 1, distinct_channels = 1;
+		for (std::size_t i = 1; i < dies.size(); ++i) {
+			distinct_dies += dies[i] != dies[i - 1];
+			distinct_channels += dies[i] / dies_per_channel != dies[i - 1] / dies_per_channel;
+		}
+		++stats.multipage_requests;
+		stats.multipage_pages += dies.size();
+		stats.dies += distinct_dies;
+		stats.channels += distinct_channels;
+		stats.colliding_requests += distinct_dies < dies.size();
+		stats.extra_pages_on_shared_dies += dies.size() - distinct_dies;
+	}
+
 	void NVM_PHY_ONFI_NVDDR2::Report_workload_intensity(Utils::XmlWriter& xmlwriter) const
 	{
 		if (!workload_intensity_stats) {
@@ -301,22 +345,46 @@ namespace SSD_Components {
 		const auto report = [&xmlwriter](const char* tag, uint64_t value) {
 			xmlwriter.Write_attribute_string(tag, std::to_string(value));
 		};
+		const auto report_real = [&xmlwriter](const char* tag, long double value) {
+			xmlwriter.Write_attribute_string(tag, std::to_string(value));
+		};
 		const auto now = Simulator->Time();
 		report("Observed_Time_ns", now);
+		uint64_t dispatched_reads = 0;
+		long double read_queue_wait = 0, read_program_overlap = 0;
+		long double utilization_sum = 0, utilization_squared_sum = 0, queue_sum = 0, queue_squared_sum = 0;
 		for (unsigned int channel = 0; channel < channel_count; ++channel) {
 			for (unsigned int chip = 0; chip < chip_no_per_channel; ++chip) {
 				for (unsigned int die = 0; die < die_no_per_chip; ++die) {
 					const auto& stats = bookKeepingTable[channel][chip].Die_book_keeping_records[die].queue_stats;
 					const auto elapsed = static_cast<long double>(now - stats.last_update);
+					const auto* flash = channels[channel]->Chips[chip];
+					const auto nand_time = flash->Get_die_execution_time(die);
+					const auto queue_area = stats.area + elapsed * stats.queued;
+					const auto read_area = stats.user_read_area + elapsed * stats.queued_user_reads;
+					const auto program_overlap = stats.user_read_program_overlap
+						+ static_cast<long double>(flash->Get_die_program_time(die, now) - stats.last_program_time) * stats.queued_user_reads;
+					const auto utilization = now ? 100.0L * nand_time / now : 0.0L;
+					const auto mean_queue = now ? queue_area / now : 0.0L;
+					dispatched_reads += stats.dispatched_user_reads;
+					read_queue_wait += read_area;
+					read_program_overlap += program_overlap;
+					utilization_sum += utilization;
+					utilization_squared_sum += utilization * utilization;
+					queue_sum += mean_queue;
+					queue_squared_sum += mean_queue * mean_queue;
 					xmlwriter.Write_open_tag("Die");
 					report("Channel", channel);
 					report("Chip", chip);
 					report("Die_Index", die);
-					report("NAND_Execution_ns", channels[channel]->Chips[chip]->Get_die_execution_time(die));
-					xmlwriter.Write_attribute_string("Queue_Integral_ns", std::to_string(stats.area + elapsed * stats.queued));
-					xmlwriter.Write_attribute_string("User_Write_Queue_Integral_ns", std::to_string(stats.user_write_area + elapsed * stats.queued_user_writes));
+					report("NAND_Execution_ns", nand_time);
+					report_real("Queue_Integral_ns", queue_area);
+					report_real("User_Write_Queue_Integral_ns", stats.user_write_area + elapsed * stats.queued_user_writes);
+					report_real("User_Read_Queue_Integral_ns", read_area);
+					report_real("User_Read_Program_Overlap_Integral_ns", program_overlap);
 					report("Dispatched_Transactions", stats.dispatched);
 					report("Dispatched_User_Writes", stats.dispatched_user_writes);
+					report("Dispatched_User_Reads", stats.dispatched_user_reads);
 					report("Queued_At_End", stats.queued);
 					xmlwriter.Write_close_tag();
 				}
@@ -334,6 +402,35 @@ namespace SSD_Components {
 			report("Cross_Channel_Pages", stats.crossed_pages);
 			xmlwriter.Write_close_tag();
 		}
+		xmlwriter.Write_open_tag("Read_Performance");
+		const auto& read = read_parallelism_stats;
+		const auto divide = [](long double sum, uint64_t count) { return count ? sum / count : 0.0L; };
+		const auto die_count = uint64_t(channel_count) * chip_no_per_channel * die_no_per_chip;
+		const auto stddev = [die_count, &divide](long double sum, long double squared_sum) {
+			const auto mean = divide(sum, die_count);
+			return std::sqrt(std::max(0.0L, divide(squared_sum, die_count) - mean * mean));
+		};
+		report("Dispatched_User_Reads", dispatched_reads);
+		report("NAND_Read_Requests", read.requests);
+		report("NAND_Read_Pages", read.pages);
+		report("Multipage_NAND_Read_Requests", read.multipage_requests);
+		report("Multipage_NAND_Read_Pages", read.multipage_pages);
+		report("Multipage_Requests_With_Die_Collision", read.colliding_requests);
+		report("Extra_Read_Pages_On_Shared_Dies", read.extra_pages_on_shared_dies);
+		report_real("Mean_Distinct_Dies_Per_Multipage_Read", divide(read.dies, read.multipage_requests));
+		report_real("Mean_Distinct_Channels_Per_Multipage_Read", divide(read.channels, read.multipage_requests));
+		report_real("Multipage_Read_Die_Collision_Percent", divide(100.0L * read.colliding_requests, read.multipage_requests));
+		report_real("Mean_Read_Queue_Wait_ns", divide(read_queue_wait, dispatched_reads));
+		report_real("Mean_Read_Queue_Program_Overlap_ns", divide(read_program_overlap, dispatched_reads));
+		report_real("Die_Utilization_Stddev_Percentage_Points", stddev(utilization_sum, utilization_squared_sum));
+		report_real("Die_Queue_Depth_Stddev", stddev(queue_sum, queue_squared_sum));
+		for (unsigned int channel = 0; channel < channel_count; ++channel) {
+			xmlwriter.Write_open_tag("Channel");
+			report("Channel_ID", channel);
+			report("Busy_Time_ns", channels[channel]->Get_busy_time(now));
+			xmlwriter.Write_close_tag();
+		}
+		xmlwriter.Write_close_tag();
 		xmlwriter.Write_close_tag();
 	}
 
@@ -664,6 +761,11 @@ namespace SSD_Components {
 					|| read->Source == Transaction_Source_Type::CACHE) ? related_write->Address.ChannelID : channel_id;
 				targetChip->EndDataOutXfer(dieBKE->ActiveCommand);
 				copy_read_data_to_transaction(read, dieBKE->ActiveCommand);
+				if (workload_intensity_stats && is_host_read(*read)) {
+					const auto& address = read->Address;
+					read->UserIORequest->NAND_read_dies.push_back(
+						(std::size_t(address.ChannelID) * chip_no_per_channel + address.ChipID) * die_no_per_chip + address.DieID);
+				}
 	#if 0
 				if (tr->ExecutionMode != ExecutionModeType::COPYBACK)
 	#endif

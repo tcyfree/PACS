@@ -4,6 +4,7 @@ MQSim
 Micron_B47R_TLC_40C_All_Wordlines.xlsx
 
 /outputs/**/sortedTrace/
+/outputs/mqsim-soml-read-pe300-read-parallelism-single-die/trace_inputs/
 /outputs/**/*_latency_*.csv
 /outputs/**/*_latency_*.csv.gz
 /outputs/**/*.png

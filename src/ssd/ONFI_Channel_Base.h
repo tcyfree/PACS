@@ -28,16 +28,28 @@ namespace SSD_Components
 				PRINT_ERROR("Bus " << ChannelID << ": illegal bus status transition!")
 			}
 
-			status = new_status;
+			if (status != new_status) {
+				const auto now = Simulator->Time();
+				if (status == BusChannelStatus::BUSY) {
+					busy_time += now - status_start;
+				}
+				status_start = now;
+				status = new_status;
+			}
 			if (status == BusChannelStatus::BUSY) {
 				current_active_chip = target_chip;
 			} else {
 				current_active_chip = NULL;
 			}
 		}
+		sim_time_type Get_busy_time(sim_time_type now) const
+		{
+			return busy_time + (status == BusChannelStatus::BUSY ? now - status_start : 0);
+		}
 	private:
 		BusChannelStatus status;
-		NVM::FlashMemory::Flash_Chip* current_active_chip;
+		NVM::FlashMemory::Flash_Chip* current_active_chip = nullptr;
+		sim_time_type status_start = 0, busy_time = 0;
 	};
 }
 

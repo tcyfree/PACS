@@ -132,6 +132,24 @@ namespace NVM
 			return block_no_in_plane;
 		}
 
+		sim_time_type Flash_Chip::Get_die_program_time(flash_die_ID_type die_id, sim_time_type now) const
+		{
+			const auto* die = Dies[die_id];
+			const auto is_program = [](const Flash_Command* command) {
+				return command && (command->CommandCode == CMD_PROGRAM_PAGE || command->CommandCode == CMD_PROGRAM_PAGE_MULTIPLANE
+					|| command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK || command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE);
+			};
+			auto time = die->STAT_TotalProgramTime;
+			if (is_program(die->CurrentCMD)) {
+				const auto remaining = std::max(die->Expected_finish_time, now) - now;
+				time += Get_command_execution_latency(*die->CurrentCMD) - remaining;
+			}
+			if (is_program(die->SuspendedCMD)) {
+				time += Get_command_execution_latency(*die->SuspendedCMD) - die->RemainingSuspendedExecTime;
+			}
+			return time;
+		}
+
 		void Flash_Chip::start_command_execution(Flash_Command* command)
 		{
 			Die* targetDie = Dies[command->Address[0].DieID];

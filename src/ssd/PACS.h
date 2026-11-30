@@ -21,6 +21,8 @@ namespace SSD_Components
 		bool use_average_program_latency = false;
 		bool record_wl_decisions = false;
 		sim_time_type average_program_latency = 0;
+		double read_parallelism_weight = 0;
+		sim_time_type average_read_latency = 0;
 		double Effective_screening_beta() const { return screening_beta < 0 ? gain_beta : screening_beta; }
 	};
 
@@ -59,6 +61,7 @@ namespace SSD_Components
 		void Record_single_page_plan(bool crossed_channel, bool changed_plane);
 		void Record_request_plan(std::size_t redirected_pages, std::size_t crossed_pages, std::size_t changed_planes);
 		void Record_adaptive_search(std::size_t critical_pages, unsigned int evaluations, bool budget_exhausted);
+		void Record_read_parallelism(double original_cost, double selected_cost);
 		void Record_wl_decision(const PACS_Decision_Comparison& comparison);
 		void Record_wl_candidates(bool multipage, double program_gap, double load_gap,
 			double original_program, double selected_program);
@@ -149,6 +152,8 @@ namespace SSD_Components
 		std::map<std::size_t, uint64_t> critical_page_counts;
 		std::map<unsigned int, uint64_t> search_evaluation_counts;
 		uint64_t search_budget_exhaustions = 0;
+		Time_Summary original_read_cost, selected_read_cost;
+		uint64_t read_cost_reduced = 0, read_cost_increased = 0;
 		std::unordered_map<const User_Request*, Request_Prediction> request_predictions;
 		Prediction_Error prediction_error, cross_channel_prediction_error;
 		std::array<WL_Decisions, 2> wl_decisions;

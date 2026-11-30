@@ -51,9 +51,9 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			throw std::invalid_argument("PACS_Cross_Channel_Adaptive_Enabled requires PACS_Cross_Channel_Enabled");
 		}
 		if ((parameters->PACS_Adaptive.use_average_program_latency || parameters->PACS_Adaptive.record_wl_decisions
-			|| parameters->PACS_Adaptive.screening_beta >= 0)
+			|| parameters->PACS_Adaptive.screening_beta >= 0 || parameters->PACS_Adaptive.read_parallelism_weight > 0)
 			&& !parameters->PACS_Adaptive.enabled) {
-			throw std::invalid_argument("PACS average prediction, WL decision statistics, and fixed screening require Adaptive PACS");
+			throw std::invalid_argument("PACS average prediction, WL decision statistics, fixed screening and read parallelism require Adaptive PACS");
 		}
 		if (parameters->LEPA_WL_Aware_Enabled && (!parameters->LEPA_Enabled || parameters->Independent_Wordline_Multiplane)) {
 			throw std::invalid_argument("WL-aware LEPA requires LEPA with single-plane commands");
@@ -156,6 +156,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			//Step 3: create channel controller and connect channels to it
 			auto pacs_adaptive = parameters->PACS_Adaptive;
 			pacs_adaptive.average_program_latency = average_flash_write_latency;
+			pacs_adaptive.average_read_latency = average_flash_read_latency;
 			device->PHY = new SSD_Components::NVM_PHY_ONFI_NVDDR2(device->ID() + ".PHY", channels, parameters->Flash_Channel_Count, parameters->Chip_No_Per_Channel,
 																 parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 																 parameters->PACS_Enabled, parameters->PACS_Request_Level_Enabled,
@@ -430,6 +431,9 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		}
 
 		Simulator->AddObject(dcm);
+		if (parameters->Workload_Intensity_Stats_Enabled) {
+			dcm->Connect_to_user_request_serviced_signal(SSD_Components::NVM_PHY_ONFI_NVDDR2::Record_completed_read_request);
+		}
 		ftl->Data_cache_manager = dcm;
 		device->Cache_manager = dcm;
 
