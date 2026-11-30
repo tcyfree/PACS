@@ -7,6 +7,7 @@
 
 int Device_Parameter_Set::Seed = 123;//Seed for random number generation (used in device's random number generators)
 bool Device_Parameter_Set::Enabled_Preconditioning = true;
+unsigned int Device_Parameter_Set::Preconditioning_Invalid_Physical_Page_Percentage = 0;
 NVM::NVM_Type Device_Parameter_Set::Memory_Type = NVM::NVM_Type::FLASH;
 HostInterface_Types Device_Parameter_Set::HostInterface_Type = HostInterface_Types::NVME;
 uint16_t Device_Parameter_Set::IO_Queue_Depth = 1024;//For NVMe, it determines the size of the submission/completion queues; for SATA, it determines the size of NCQ_Control_Structure
@@ -68,6 +69,10 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	attr = "Enabled_Preconditioning";
 	val = (Enabled_Preconditioning ? "true" : "false");
 	xmlwriter.Write_attribute_string(attr, val);
+	if (Preconditioning_Invalid_Physical_Page_Percentage > 0) {
+		xmlwriter.Write_attribute_string("Preconditioning_Invalid_Physical_Page_Percentage",
+			std::to_string(Preconditioning_Invalid_Physical_Page_Percentage));
+	}
 
 	attr = "PACS_Enabled";
 	val = PACS_Enabled ? "true" : "false";
@@ -409,6 +414,7 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 
 void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 {
+	Preconditioning_Invalid_Physical_Page_Percentage = 0;
 	PACS_Request_Level_Enabled = false;
 	PACS_Cross_Channel_Enabled = false;
 	PACS_Adaptive = SSD_Components::PACS_Adaptive_Options{};
@@ -427,6 +433,14 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				std::string val = param->value();
 				std::transform(val.begin(), val.end(), val.begin(), ::toupper);
 				Enabled_Preconditioning = (val.compare("FALSE") == 0 ? false : true);
+			} else if (strcmp(param->name(), "Preconditioning_Invalid_Physical_Page_Percentage") == 0) {
+				const std::string val = param->value();
+				std::size_t end = 0;
+				const auto percentage = std::stoul(val, &end);
+				if (percentage >= 100 || val.find_first_not_of(" \t\r\n", end) != std::string::npos) {
+					PRINT_ERROR("Preconditioning_Invalid_Physical_Page_Percentage must be an integer from 0 to 99")
+				}
+				Preconditioning_Invalid_Physical_Page_Percentage = static_cast<unsigned int>(percentage);
 			} else if (strcmp(param->name(), "PACS_Enabled") == 0) {
 				std::string val = param->value();
 				std::transform(val.begin(), val.end(), val.begin(), ::toupper);

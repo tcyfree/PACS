@@ -29,6 +29,9 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 	Simulator->AddObject(device);
 
 	device->Preconditioning_required = parameters->Enabled_Preconditioning;
+	if (!device->Preconditioning_required && parameters->Preconditioning_Invalid_Physical_Page_Percentage > 0) {
+		throw std::invalid_argument("Physical invalid-page preconditioning requires Enabled_Preconditioning");
+	}
 	device->Memory_Type = parameters->Memory_Type;
 
 	switch (Memory_Type)
@@ -177,7 +180,8 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 														   parameters->Chip_No_Per_Channel, parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 														   parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block,
 														   parameters->Flash_Parameters.Page_Capacity / SECTOR_SIZE_IN_BYTE, average_flash_read_latency, average_flash_write_latency, parameters->Overprovisioning_Ratio,
-														   parameters->Flash_Parameters.Block_PE_Cycles_Limit, parameters->Seed++,parameters->Set_count);
+														   parameters->Flash_Parameters.Block_PE_Cycles_Limit, parameters->Seed++, parameters->Set_count,
+														   parameters->Preconditioning_Invalid_Physical_Page_Percentage);
 		ftl->PHY = (SSD_Components::NVM_PHY_ONFI *)PHY;
 		Simulator->AddObject(ftl);
 		device->Firmware = ftl;

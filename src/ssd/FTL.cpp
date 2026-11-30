@@ -17,13 +17,14 @@ namespace SSD_Components
 		unsigned int channel_no, unsigned int chip_no_per_channel, unsigned int die_no_per_chip, unsigned int plane_no_per_die,
 		unsigned int block_no_per_plane, unsigned int page_no_per_block, unsigned int page_size_in_sectors, 
 		sim_time_type avg_flash_read_latency, sim_time_type avg_flash_program_latency, 
-		double over_provisioning_ratio, unsigned int max_allowed_block_erase_count, int seed,int setcount) :
+		double over_provisioning_ratio, unsigned int max_allowed_block_erase_count, int seed, int setcount,
+		unsigned int invalid_physical_prefill_percentage) :
 		NVM_Firmware(id, data_cache_manager), random_generator(seed),
 		channel_no(channel_no), chip_no_per_channel(chip_no_per_channel), die_no_per_chip(die_no_per_chip), plane_no_per_die(plane_no_per_die),
 		block_no_per_plane(block_no_per_plane), page_no_per_block(page_no_per_block), page_size_in_sectors(page_size_in_sectors), 
 		avg_flash_read_latency(avg_flash_read_latency), avg_flash_program_latency(avg_flash_program_latency),
 		over_provisioning_ratio(over_provisioning_ratio), max_allowed_block_erase_count(max_allowed_block_erase_count),
-		setcount(setcount)
+		setcount(setcount), invalid_physical_prefill_percentage(invalid_physical_prefill_percentage)
 	{
 		Stats::Init_stats(channel_no, chip_no_per_channel, die_no_per_chip, plane_no_per_die, block_no_per_plane, page_no_per_block, max_allowed_block_erase_count,setcount);
 	}
@@ -45,9 +46,53 @@ namespace SSD_Components
 		if (this->GC_and_WL_Unit == NULL)
 			throw std::logic_error("The garbage collector is not set for FTL!");
 	}
+	void FTL::prefill_invalid_pages(LPA_type pages_per_plane)
+	{
+		for (unsigned int channel = 0; channel < channel_no; ++channel) {
+			for (unsigned int chip = 0; chip < chip_no_per_channel; ++chip) {
+				for (unsigned int die = 0; die < die_no_per_chip; ++die) {
+					for (unsigned int plane = 0; plane < plane_no_per_die; ++plane) {
+						NVM::FlashMemory::Physical_Page_Address address(channel, chip, die, plane);
+						auto* bookkeeping = BlockManager->Get_plane_bookkeeping_entry(address);
+						auto pages_to_add = pages_per_plane;
+						if (invalid_physical_prefill_percentage > 0) {
+							if (bookkeeping->Invalid_pages_count > pages_per_plane) {
+								throw std::logic_error("Initial invalid page count exceeds the physical prefill target");
+							}
+							pages_to_add -= bookkeeping->Invalid_pages_count;
+						}
+						const auto available_pages = uint64_t(bookkeeping->Get_free_block_pool_size()) * page_no_per_block
+							+ (page_no_per_block - bookkeeping->Data_wf[0]->Current_page_write_index);
+						if (pages_to_add >= available_pages) {
+							throw std::invalid_argument("Invalid page prefill would exhaust the data write frontier");
+						}
+						for (LPA_type page = 0; page < pages_to_add; ++page) {
+							BlockManager->Allocate_block_and_page_in_plane_for_precondition(0, address, 0);
+							BlockManager->Invalidate_page_in_block(0, address);
+						}
+						if (invalid_physical_prefill_percentage > 0) {
+							if (bookkeeping->Invalid_pages_count != pages_per_plane) {
+								throw std::logic_error("Physical invalid page prefill did not reach the target");
+							}
+							initial_prefill_invalid_pages += bookkeeping->Invalid_pages_count;
+							initial_prefill_valid_pages += bookkeeping->Valid_pages_count;
+							initial_prefill_free_blocks += bookkeeping->Get_free_block_pool_size();
+						}
+					}
+				}
+			}
+		}
+	}
+
 	void FTL::Perform_precondition(std::vector<Utils::Workload_Statistics*> workload_stats)
 	{
 		Address_Mapping_Unit->Store_mapping_table_on_flash_at_start();
+		if (invalid_physical_prefill_percentage > 0) {
+			const auto target = uint64_t(block_no_per_plane) * page_no_per_block * invalid_physical_prefill_percentage / 100;
+			initial_prefill_invalid_pages = initial_prefill_valid_pages = initial_prefill_free_blocks = 0;
+			prefill_invalid_pages(target);
+			return;
+		}
 		for (auto &stat : workload_stats)
 		{
 			LPA_type no_of_logical_pages_in_steadystate = (LPA_type)(stat->Initial_occupancy_ratio * Address_Mapping_Unit->Get_logical_pages_count(stat->Stream_id));
@@ -57,19 +102,7 @@ namespace SSD_Components
 			std::cout<<no_of_logical_pages_in_steadystate<<std::endl;
 			std::cout<<no_of_logical_pages_in_every_plane<<std::endl;
 
-			for(int chanel_num = 0; chanel_num < channel_no; chanel_num++){
-				for (int chip_num = 0; chip_num < chip_no_per_channel; chip_num++){
-					for (int die_num = 0; die_num < die_no_per_chip; die_num++){
-					    for (int plane_num = 0; plane_num < plane_no_per_die; plane_num++){
-							for( LPA_type i=0;i<no_of_logical_pages_in_every_plane;i++){
-								NVM::FlashMemory::Physical_Page_Address current_plane_address(chanel_num, chip_num, die_num, plane_num, 0, 0);	
-								BlockManager->Allocate_block_and_page_in_plane_for_precondition(0,current_plane_address,0);
-								BlockManager->Invalidate_page_in_block(0, current_plane_address);
-							}
-						}
-					}
-				}
-			}
+			prefill_invalid_pages(no_of_logical_pages_in_every_plane);
 
 		}
 
@@ -908,6 +941,14 @@ namespace SSD_Components
 		attr = "Total_GC_Executions";
 		val = std::to_string(Stats::Total_gc_executions);
 		xmlwriter.Write_attribute_string_inline(attr, val);
+		if (invalid_physical_prefill_percentage > 0) {
+			const auto total_pages = uint64_t(channel_no) * chip_no_per_channel * die_no_per_chip * plane_no_per_die
+				* block_no_per_plane * page_no_per_block;
+			xmlwriter.Write_attribute_string_inline("Precondition_Physical_Pages", std::to_string(total_pages));
+			xmlwriter.Write_attribute_string_inline("Precondition_Initial_Invalid_Pages", std::to_string(initial_prefill_invalid_pages));
+			xmlwriter.Write_attribute_string_inline("Precondition_Initial_Valid_Pages", std::to_string(initial_prefill_valid_pages));
+			xmlwriter.Write_attribute_string_inline("Precondition_Initial_Free_Blocks", std::to_string(initial_prefill_free_blocks));
+		}
 
 		attr = "Average_Page_Movement_For_GC";
 		val = std::to_string(double(Stats::Total_page_movements_for_gc) / double(Stats::Total_gc_executions));

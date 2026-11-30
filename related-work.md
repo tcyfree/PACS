@@ -91,6 +91,16 @@ python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_all_factors.py --j
 python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_interference.py --jobs 16
 ```
 
+### 物理无效页预填充
+
+启用 `Enabled_Preconditioning` 并设置 `Preconditioning_Invalid_Physical_Page_Percentage`，可按每 Plane 的物理页数预填充无效页。目标页数向下取整。填充更新物理分配状态和无效位图，回放前记录实际页数和空闲块数。报告中的 GC、擦除和编程放大从回放开始计数。默认 0 沿用按逻辑容量计算的原预处理流程。
+
+90% 预填充实验在 P/E 300 单 Die 配置下以 1× 回放 16 条 trace，对比 LEPA 和普通 PACS-Full。PACS 只启用负载均衡和逐 WL 编程延迟预测，读并行性和读写干扰权重均为 0。
+
+```bash
+python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_invalid_prefill.py --jobs 12
+```
+
 ### 负载强度实验
 
 负载实验沿用无缓存的 16 KiB TLC 设备和逐 WL NAND 时延表。预处理仅将 trace 第一个字段变换为 `t0 + k × (t − t0)`，其中 `k` 为 1、2、5、10、20 或 50。相同时间戳和其余四列按原顺序复制。每个倍率回放 Baseline、LEPA、WL-aware LEPA、PACS-NoWL 和 PACS-Full。

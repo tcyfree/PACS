@@ -26,7 +26,8 @@ namespace SSD_Components
 		FTL(const sim_object_id_type& id, Data_Cache_Manager_Base* data_cache, 
 			unsigned int channel_no, unsigned int chip_no_per_channel, unsigned int die_no_per_chip, unsigned int plane_no_per_die, 
 			unsigned int block_no_per_plane, unsigned int page_no_per_block, unsigned int page_size_in_sectors, 
-			sim_time_type avg_flash_read_latency, sim_time_type avg_flash_program_latency, double over_provisioning_ratio, unsigned int max_allowed_block_erase_count, int seed,int setcount);
+			sim_time_type avg_flash_read_latency, sim_time_type avg_flash_program_latency, double over_provisioning_ratio,
+			unsigned int max_allowed_block_erase_count, int seed, int setcount, unsigned int invalid_physical_prefill_percentage = 0);
 		~FTL();
 		void Perform_precondition(std::vector<Utils::Workload_Statistics*> workload_stats);
 		void Validate_simulation_config();
@@ -41,6 +42,7 @@ namespace SSD_Components
 		NVM_PHY_ONFI* PHY;
 		void Report_results_in_XML(std::string name_prefix, Utils::XmlWriter& xmlwriter);
 	private:
+		void prefill_invalid_pages(LPA_type pages_per_plane);
 		unsigned int channel_no, chip_no_per_channel, die_no_per_chip, plane_no_per_die;
 		unsigned int block_no_per_plane, page_no_per_block, page_size_in_sectors;
 		unsigned int max_allowed_block_erase_count;
@@ -50,6 +52,8 @@ namespace SSD_Components
 		double over_provisioning_ratio;
 		sim_time_type avg_flash_read_latency;
 		sim_time_type avg_flash_program_latency;
+		const unsigned int invalid_physical_prefill_percentage;
+		uint64_t initial_prefill_invalid_pages = 0, initial_prefill_valid_pages = 0, initial_prefill_free_blocks = 0;
 	};
 }
 
