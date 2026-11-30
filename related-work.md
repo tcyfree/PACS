@@ -101,6 +101,12 @@ python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_interference.py --
 python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_invalid_prefill.py --jobs 12
 ```
 
+在同一 90% 无效页配置下，可将请求间隔压缩为 0.5×、0.2×、0.1×、0.05× 和 0.01×，对比 LEPA 与普通 PACS-Full。1× 使用已校验的结果。压缩后的时间戳按纳秒向下取整，同时间戳的请求保持源文件顺序。
+
+```bash
+python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_compressed_prefill.py --jobs 16
+```
+
 ### 负载强度实验
 
 负载实验沿用无缓存的 16 KiB TLC 设备和逐 WL NAND 时延表。预处理仅将 trace 第一个字段变换为 `t0 + k × (t − t0)`，其中 `k` 为 1、2、5、10、20 或 50。相同时间戳和其余四列按原顺序复制。每个倍率回放 Baseline、LEPA、WL-aware LEPA、PACS-NoWL 和 PACS-Full。

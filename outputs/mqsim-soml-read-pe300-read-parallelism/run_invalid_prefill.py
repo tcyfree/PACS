@@ -74,8 +74,8 @@ def setup(simulator):
     return template, manifest
 
 
-def verify_prefill(case, prefill):
-    node = ET.parse(OUTPUT / case['result_xml']).find('./SSDDevice/SSDDevice.FTL')
+def verify_prefill(case, prefill, artifact_root=OUTPUT):
+    node = ET.parse(artifact_root / case['result_xml']).find('./SSDDevice/SSDDevice.FTL')
     counts = {key: int(node.attrib['Precondition_' + key]) for key in
               ('Physical_Pages', 'Initial_Invalid_Pages', 'Initial_Valid_Pages', 'Initial_Free_Blocks')}
     assert counts['Physical_Pages'] == prefill['planes'] * prefill['pages_per_plane']
