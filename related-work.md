@@ -107,6 +107,12 @@ python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_invalid_prefill.py
 python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_compressed_prefill.py --jobs 16
 ```
 
+相同预填充状态下的 WL 消融只补跑 PACS-NoWL，覆盖 1× 和上述五个压缩倍率。脚本复用两种既有策略的结果，沿用原模拟器和逐 WL NAND 执行时延表，并逐组核对 PACS 的预测配置只切换了 `PACS_Use_Average_Program_Latency`。
+
+```bash
+python3 -B outputs/mqsim-soml-read-pe300-read-parallelism/run_compressed_nowl.py --jobs 16
+```
+
 ### 负载强度实验
 
 负载实验沿用无缓存的 16 KiB TLC 设备和逐 WL NAND 时延表。预处理仅将 trace 第一个字段变换为 `t0 + k × (t − t0)`，其中 `k` 为 1、2、5、10、20 或 50。相同时间戳和其余四列按原顺序复制。每个倍率回放 Baseline、LEPA、WL-aware LEPA、PACS-NoWL 和 PACS-Full。
