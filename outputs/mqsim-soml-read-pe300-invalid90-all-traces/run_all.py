@@ -21,6 +21,8 @@ from zipfile import ZipFile
 HERE = Path(__file__).resolve().parent
 WORK = Path('/home/network/Desktop/Project/PACS/MQSim/outputs')
 DEST = Path('/home/HDD/Projects/PACS/MQSim/outputs') / HERE.name
+WL178_DEST = DEST.parent / 'mqsim-soml-read-pe300-wl178-invalid90-all-traces'
+WL178_CONFIG = WORK.parent / 'configs/wl178'
 ROOT = Path('/home/HDD/abtrace/Trace')
 FROZEN = WORK / 'mqsim-soml-read-pe300-invalid90-lepa-pacs-compressed/template'
 PAST = WORK / 'mqsim-soml-read-pe300-invalid90-lepa-pacs-compressed-nowl'
@@ -127,8 +129,61 @@ def devices(out, ref, previous):
     assert trees[0]==trees[1]
 
 
-def normalized(spec,path,den,sort_input):
-    cmd=[str(HERE/'trace_tools'),'convert',str(path),str(spec['tick_ns']),str(den),'sort' if sort_input else 'source-order']
+def prepare_wl178(out):
+    """Install the two calibrated device profiles and derive the replay geometry from them."""
+    folder=out/'config'
+    folder.mkdir(exist_ok=True)
+    files={mode+'.xml': WL178_CONFIG/(mode+'.xml') for mode in MODES}
+    files.update({'MQSim': HERE/'MQSim-fixed-prefill','workload.xml': FROZEN/'workload.xml'})
+    hashes={name:hashfile(source) for name,source in files.items()}
+    for name,source in files.items():
+        target=folder/name
+        if target.exists():
+            if hashfile(target)!=hashes[name]:
+                raise ValueError(f'{target} differs from current WL178 configuration')
+        else:
+            shutil.copy2(source,target)
+    policies={}
+    configs=[]
+    for mode in MODES:
+        tree=ET.parse(folder/(mode+'.xml'))
+        device=tree.find('.//Device_Parameter_Set')
+        policies[mode]={e.tag:e.text for e in device if e.tag.startswith('PACS_') or e.tag in
+                        ('Preconditioning_Invalid_Physical_Page_Percentage','Workload_Intensity_Stats_Enabled')}
+        assert policies[mode]['PACS_Enabled']=='true'
+        flag=device.find('PACS_Use_Average_Program_Latency')
+        assert flag.text==('true' if mode=='pacs-nowl' else 'false')
+        flag.text='false'
+        configs.append(ET.tostring(device))
+    assert configs[0]==configs[1]
+    get=lambda tag:int(device.findtext('.//'+tag))
+    timings=list(map(int,device.findtext('.//Wordline_Program_Latencies').split()))
+    channels,chips,dies,planes=[get(k) for k in ('Flash_Channel_Count','Chip_No_Per_Channel','Die_No_Per_Chip','Plane_No_Per_Die')]
+    blocks,pages,page_size=[get(k) for k in ('Block_No_Per_Plane','Page_No_Per_Block','Page_Capacity')]
+    assert len(timings)==178 and pages==3*len(timings) and page_size==16384
+    assert sum(timings)==1459570*len(timings) and max(timings)==2047000
+    plane_count=channels*chips*dies*planes
+    op=float(device.findtext('Overprovisioning_Ratio'))
+    sectors=int(plane_count*blocks*pages*(1-op))*(page_size//512)
+    percent=get('Preconditioning_Invalid_Physical_Page_Percentage')
+    prefill={'target_percent':percent,'planes':plane_count,'pages_per_plane':blocks*pages,
+             'invalid_pages_per_plane':blocks*pages*percent//100}
+    workload=ET.parse(folder/'workload.xml')
+    settings={'flash_channels':channels,'chips_per_channel':chips,'dies_per_chip':dies,'planes_per_die':planes,
+              'blocks_per_plane':blocks,'pages_per_block':pages,'page_capacity_bytes':page_size,
+              'flash_technology':device.findtext('.//Flash_Technology'),'device_data_caching':workload.findtext('.//Device_Level_Data_Caching_Mode'),
+              'independent_wordline_multiplane':device.findtext('Independent_Wordline_Multiplane')=='true',
+              'logical_sectors':sectors,'pe_cycles':300,'wordline_timings':len(timings),
+              'program_mean_ns':sum(timings)/len(timings),'program_min_ns':min(timings),'program_max_ns':max(timings),
+              'profile_source':'Estimated from 178 source WL positions at P/E 1000, fitted to measured P/E 300 mean and maximum (40 C).'}
+    subprocess.run(['c++','-O2','-std=c++17',str(HERE/'trace_tools.cpp'),'-o',str(folder/'trace_tools')],check=True)
+    return {'settings':settings,'prefill':prefill,'policy_options':policies,'template_sha256':hashes}
+
+
+def normalized(spec,path,den,sort_input,profile=None,out=None):
+    tool=(out/'config/trace_tools') if profile else (HERE/'trace_tools')
+    cmd=[str(tool),'convert',str(path),str(spec['tick_ns']),str(den),'sort' if sort_input else 'source-order']
+    if profile:cmd.append(str(profile['settings']['logical_sectors']))
     if 'member' in spec:
         with subprocess.Popen(['unzip','-p',spec['path'],spec['member']],stdout=subprocess.PIPE) as z:
             proc=subprocess.run(cmd,stdin=z.stdout,capture_output=True)
@@ -137,7 +192,7 @@ def normalized(spec,path,den,sort_input):
             if proc.returncode==0 and zrc: raise RuntimeError(f'archive read failed {zrc}')
     else:
         with open(spec['path'],'rb') as src: proc=subprocess.run(cmd,stdin=src,capture_output=True)
-    if proc.returncode==3 and not sort_input: return normalized(spec,path,den,True)
+    if proc.returncode==3 and not sort_input: return normalized(spec,path,den,True,profile,out)
     if proc.returncode:raise RuntimeError(proc.stderr.decode(errors='replace'))
     meta=json.loads(proc.stdout)
     assert meta['reads']+meta['writes']>0
@@ -153,7 +208,7 @@ def samples(path, count):
                         int(p99)/1e6 if count else None,int(p999)/1e6 if count else None])
 
 
-def read_result(xml, meta, mode):
+def read_result(xml, meta, mode, profile=None):
     root=ET.parse(xml)
     flow=root.find('./Host/Host.IO_Flow')
     total=meta['reads']+meta['writes']
@@ -163,7 +218,12 @@ def read_result(xml, meta, mode):
     assert root.findtext('.//PACS/Program_Latency_Source')==('AVERAGE' if mode=='pacs-nowl' else 'CONFIGURED')
     assert root.findtext('.//PACS/Outstanding_Programs_At_End')=='0'
     ftl=root.find('./SSDDevice/SSDDevice.FTL')
-    assert int(ftl.get('Precondition_Initial_Invalid_Pages'))==15892064
+    expected_invalid=15892064
+    if profile:
+        prefill=profile['prefill']
+        expected_invalid=prefill['planes']*prefill['invalid_pages_per_plane']
+        assert int(root.findtext('.//PACS/Average_Program_Latency_ns'))==int(profile['settings']['program_mean_ns'])
+    assert int(ftl.get('Precondition_Initial_Invalid_Pages'))==expected_invalid
     tx=int(root.findtext('.//SSDDevice.IO_Stream/Total_Write_Transactions'))
     assert tx==meta['write_pages'],(tx,meta)
     gc=int(ftl.get('Total_GC_Executions'))
@@ -172,7 +232,7 @@ def read_result(xml, meta, mode):
     return record,int(flow.findtext('Total_Device_Response_Time'))
 
 
-def replay(out, work, trace, name, mode, meta):
+def replay(out, work, trace, name, mode, meta, profile=None):
     dest=work/mode
     dest.mkdir()
     sample_dir=dest/name
@@ -180,16 +240,17 @@ def replay(out, work, trace, name, mode, meta):
     for idx in (0,3): (sample_dir/f'{name}_latency_{idx}.csv').symlink_to('/dev/null')
     work_xml=ET.parse(out/'config/workload.xml');work_xml.find('.//File_Path').text=str(trace)
     work_xml.write(dest/'workload.xml',encoding='utf8')
-    binary=out/('config/MQSim' if meta['reads'] and meta['writes'] else 'MQSim-single-type')
+    binary=out/('config/MQSim' if profile or (meta['reads'] and meta['writes']) else 'MQSim-single-type')
     log=dest/'run.log'
     with log.open('w') as f:
         proc=subprocess.run([str(binary),'-i',str(out/'config'/(mode+'.xml')),'-w','workload.xml'],
                             cwd=dest,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT)
     output=log.read_text(errors='replace')
-    if proc.returncode or 'Simulation complete' not in output or 'Using program latencies for 256 wordlines' not in output:
+    wl_count=profile['settings']['wordline_timings'] if profile else 256
+    if proc.returncode or 'Simulation complete' not in output or f'Using program latencies for {wl_count} wordlines' not in output:
         raise RuntimeError(f'{mode} exit {proc.returncode}: {output[-1600:]}')
     xml=dest/f'w_{name}_setsize4_reply_1.xml'
-    record,expected_total=read_result(xml,meta,mode)
+    record,expected_total=read_result(xml,meta,mode,profile)
     r,rlat=samples(sample_dir/f'{name}_latency_1.csv',meta['reads'])
     w,wlat=samples(sample_dir/f'{name}_latency_2.csv',meta['writes'])
     assert (r+w)%(2**64)==expected_total,(r+w,expected_total)
@@ -198,14 +259,14 @@ def replay(out, work, trace, name, mode, meta):
     return record,xml
 
 
-def pair(out,tmp,name,spec,f,previous):
+def pair(out,tmp,name,spec,f,previous,profile=None):
     folder=out/'cases'/name/(f+'x')
     folder.mkdir(parents=True,exist_ok=True)
     final=folder/'metrics.json'
     if final.exists(): return load(final)
     with tempfile.TemporaryDirectory(prefix='pair-',dir=tmp) as temp:
         work=Path(temp); trace=work/(name+'.csv')
-        meta=normalized(spec,trace,FACTORS[f],spec['sort'])
+        meta=normalized(spec,trace,FACTORS[f],spec['sort'],profile,out)
         prior=previous.get((name,f))
         modes={}
         for mode in MODES:
@@ -221,7 +282,7 @@ def pair(out,tmp,name,spec,f,previous):
                     record.update(latency={k:case['latency'][k] for k in KEYS},origin='reused',simulator='MQSim',
                                   source_samples=str((parent/case['latency_samples']).resolve()))
                 else:
-                    record,xml=replay(out,work,trace,name,mode,meta)
+                    record,xml=replay(out,work,trace,name,mode,meta,profile)
                 dest=archive.with_suffix('.tmp')
                 with xml.open('rb') as source,gzip.open(dest,'wb',compresslevel=3) as target: shutil.copyfileobj(source,target)
                 dest.replace(archive)
@@ -287,23 +348,38 @@ def label_binary(out, record, folder):
 
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--jobs',type=int,default=22);ap.add_argument('--output',type=Path,default=DEST);args=ap.parse_args()
-    out=args.output.resolve();out.mkdir(exist_ok=True,parents=True)
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--jobs',type=int,default=22)
+    ap.add_argument('--profile',choices=('wl178','wl256'),default='wl178')
+    ap.add_argument('--output',type=Path)
+    args=ap.parse_args()
+    wl178=args.profile=='wl178'
+    out=(args.output or (WL178_DEST if wl178 else DEST)).resolve();out.mkdir(exist_ok=True,parents=True)
     lock=(out/'run.lock').open('a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    path=out/'experiment.json'
+    if path.exists() and load(path)['settings']['wordline_timings']!=(178 if wl178 else 256):
+        raise ValueError(f'{out} belongs to a different WL geometry')
+    if not path.exists() and (out/'cases').exists():
+        raise ValueError(f'{out} has existing cases without their configuration manifest')
     sources,empty=index()
-    previous,ref=references()
-    devices(out,ref,previous)
+    if wl178:
+        previous,ref={},prepare_wl178(out)
+    else:
+        previous,ref=references()
+        devices(out,ref,previous)
     manifest={'directories':[str(ROOT/d) for d in ('sortedTrace','24hour_200G','trace/2024')],
               'sources':sources,'empty_files':empty,'interval_divisors':FACTORS,'settings':ref['settings'],
               'prefill':ref['prefill'],'policy_options':{m:ref['policy_options'][m] for m in MODES},
-              'template_sha256':ref['template_sha256'],'single_type_reporting_sha256':hashfile(out/'MQSim-single-type'),
+              'template_sha256':ref['template_sha256'],'single_type_reporting_sha256':hashfile(out/('config/MQSim' if wl178 else 'MQSim-single-type')),
               'timestamp_rule':'1 + floor((raw - minimum raw timestamp) * tick_ns / divisor); stable arrival order',
               'units':'MSRC originals 100 ns/tick. Numeric and Ali files 1 ns/tick. YCSB archive and web*_pre are replayed assuming 1 ns/tick.',
               'normalization':'Five fields used. Stable sort when timestamps decrease. Malformed and zero-sector records are counted and omitted. Original files untouched.',
               'metrics':'Mean and nearest-rank P99/P99.9 of NVMe enqueue-to-completion samples (ms). No samples of an operation means null. Binary unchanged for mixed traces; single-type binary guards two divisions only in final XML reporting.',
               'storage':'Per-case exact metrics and full compressed XML retained, along with prior sample locations for reused cases. New per-request temporary samples are released after checksum/count and total latency validation.'}
-    path=out/'experiment.json'
+    if wl178:
+        manifest['metrics']='Mean and nearest-rank P99/P99.9 from NVMe enqueue to completion (ms). All traces use the fixed-prefill simulator. Absent operation types have null metrics.'
+        manifest['storage']='Fresh WL178 cases and compressed XML. Completed cases can be resumed under this manifest.'
     if path.exists():assert manifest==load(path),'input manifest changed'
     else:write(path,manifest)
     names=sorted(sources,key=lambda n:(0 if (n,'1') in previous else 1,sources[n]['size'],n))
@@ -330,7 +406,7 @@ def main():
                 if idx is None:break
                 n,f=tasks.pop(idx)
                 weight=int(sources[n]['size']*1.65)+8*2**20
-                job=pool.submit(pair,out,Path(temp),n,sources[n],f,previous);pending[job]=(n,f,weight);reserved+=weight
+                job=pool.submit(pair,out,Path(temp),n,sources[n],f,previous,ref if wl178 else None);pending[job]=(n,f,weight);reserved+=weight
             if not pending: raise RuntimeError('insufficient scratch space for remaining cases')
             completed,_=wait(pending,timeout=25,return_when=FIRST_COMPLETED)
             for job in completed:

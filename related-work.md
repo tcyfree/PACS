@@ -2,6 +2,14 @@
 
 设备参数位于 `ssdconfig.xml` 的 `Device_Parameter_Set`。每次可启用一种写入分配策略。
 
+当前 PACS-NoWL 与 PACS-Full 对照使用 [NoWL 配置](configs/wl178/pacs-nowl.xml) 和 [Full 配置](configs/wl178/pacs-full.xml)。两者使用相同的 Micron B47R TLC、40°C、P/E 300 估计时延表。每块 534 页，`PageID // 3` 直接对应 WL0–177。以 P/E 1000 的逐 WL 曲线为形状，按 P/E 300 实测均值 1459.570 µs 和最大值 2047.000 µs 标定。原图无可读值的 WL0、88、89、177 用目标均值补齐。NoWL 选址使用均值，Full 选址查询具体 WL。
+
+三目录配对批跑默认将 178 WL 结果写入独立的 `mqsim-soml-read-pe300-wl178-invalid90-all-traces` 目录。在 MQSim 目录运行：
+
+```bash
+python3 outputs/mqsim-soml-read-pe300-invalid90-all-traces/run_all.py --profile wl178
+```
+
 | 策略 | `PACS_Enabled` | `QSTR_MED_Enabled` | `LEPA_Enabled` |
 | --- | --- | --- | --- |
 | Baseline | false | false | false |

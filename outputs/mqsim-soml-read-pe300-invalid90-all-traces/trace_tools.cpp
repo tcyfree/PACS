@@ -25,7 +25,9 @@ bool read_record(const std::string& line, Row& r) {
     return line.find('\0') == std::string::npos && r[4] <= 1;
 }
 
-int convert(const char* target, U tick, U den, bool sort_input) {
+int convert(const char* target, U tick, U den, bool sort_input, U logical_sectors) {
+    if (logical_sectors < 2) throw std::runtime_error("logical sector count is too small");
+    const U end = logical_sectors - 1;
     std::ofstream dst(target, std::ios::binary);
     dst.exceptions(std::ios::badbit | std::ios::failbit);
     std::vector<Row> rows;
@@ -44,7 +46,6 @@ int convert(const char* target, U tick, U den, bool sort_input) {
         if (r[4]) ++reads;
         else {
             ++writes;
-            constexpr U end=423788544ULL-1;
             U lba=r[2]<=end?r[2]:r[2]%end;
             U len=r[3];
             U first=std::min(len,end+1-lba);
@@ -110,7 +111,9 @@ void samples(const char* path,U expected) {
 int main(int argc,char** argv) {
     std::ios::sync_with_stdio(false); std::cin.tie(nullptr);
     try {
-        if(argc==6 && std::string(argv[1])=="convert") return convert(argv[2],std::stoull(argv[3]),std::stoull(argv[4]),std::string(argv[5])=="sort");
+        if((argc==6 || argc==7) && std::string(argv[1])=="convert")
+            return convert(argv[2],std::stoull(argv[3]),std::stoull(argv[4]),std::string(argv[5])=="sort",
+                           argc==7 ? std::stoull(argv[6]) : 423788544ULL);
         if(argc==4 && std::string(argv[1])=="samples"){samples(argv[2],std::stoull(argv[3])); return 0;}
         throw std::runtime_error("invalid arguments");
     } catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
