@@ -1,0 +1,684 @@
+{
+  "settings": {
+    "reference": "PACS-NoWL",
+    "tested": "PACS-Full",
+    "page_bytes": 16384,
+    "logical_sectors": 423788544,
+    "interval_factor": 0.05,
+    "experiment_manifest": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/experiment.json"
+  },
+  "definitions": {
+    "single_page_write_pct": "Writes touching exactly one replay logical page / write requests. Checked against Workload_Intensity XML.",
+    "revisited_write_page_pct": "100 * (1 - number of distinct written LPAs / number of write-page touches) over the full replay. Counts separate writes to different sectors of the same page as revisits.",
+    "addresses": "Fold out-of-range LBAs and handle address wrap as in the batch trace converter.",
+    "window": "Non-overlapping 100 ms of scaled arrival time, aligned to the first valid request, with stable timestamp sorting for out-of-order input. Hot window: >=549 offered write pages, approximate write-only demand for 8 dies and 1459.57 us tPROG.",
+    "arrival_IOPS_at_replay": "(reads + writes) divided by the scaled time from first to last arrival, irrespective of completion time.",
+    "mean_die_NAND_utilization_pct": "NAND execution time summed over all 8 dies / (8 x total observed simulation time).",
+    "die_mean_queue_depth_stddev": "Standard deviation across the per-die time-averaged queue depths.",
+    "latency_changes_pct": "100 * (Full / NoWL - 1), matched by trace and interval.",
+    "gc_moved_pages": "From paired batch metrics: GC executions times average pages moved per GC, rounded to a whole page."
+  },
+  "all_146_non_YCSB_median_avg_write_change_pct": -1.1962371525781557,
+  "traces": {
+    "hm_0": {
+      "source": "/home/HDD/abtrace/Trace/sortedTrace/hm_0.csv",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 100,
+      "reads": 1417748,
+      "writes": 2575568,
+      "write_request_pct": 64.49697444429641,
+      "mean_write_KiB": 8.336786293353544,
+      "write_page_touches": 3467140,
+      "distinct_written_LPAs": 113005,
+      "single_page_writes": 2140548,
+      "single_page_write_pct": 83.10974511253441,
+      "revisited_write_page_pct": 96.74068540641566,
+      "unscaled_arrival_gaps_le_100us_pct": 65.08487309415861,
+      "arrival_IOPS_at_replay": 132.05499681370068,
+      "window_peak_write_pages": 3828,
+      "write_pages_in_hot_windows_pct": 14.024585104726087,
+      "reads_in_hot_windows_pct": 7.246280721256528,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -61.78222373082034,
+        "p99_write_latency_ms": -64.02017227146723,
+        "p999_write_latency_ms": -55.700994440364695,
+        "average_read_latency_ms": -67.4278135227868,
+        "read_p99_latency_ms": -64.63383861486687,
+        "read_p999_latency_ms": -55.28675285355262
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/hm_0/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 2.325551976940703,
+          "write_placements_with_all_candidate_dies_idle_pct": 13.024428009666217,
+          "die_mean_queue_depth_stddev": 0.260219,
+          "mean_user_write_transaction_queue_wait_ms": 62.50896407969623,
+          "mean_user_read_transaction_queue_wait_ms": 2.0224799725250002,
+          "mean_user_read_program_overlap_ms": 0.156073924487,
+          "gc_count": 3493,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 606.2276288827366,
+            "p99_write_latency_ms": 23783.405492,
+            "p999_write_latency_ms": 37424.853336,
+            "average_read_latency_ms": 1242.5433210736314,
+            "read_p99_latency_ms": 28483.904143,
+            "read_p999_latency_ms": 37691.134146
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 2.3237887028101714,
+          "write_placements_with_all_candidate_dies_idle_pct": 13.095324992390028,
+          "die_mean_queue_depth_stddev": 0.086279,
+          "mean_user_write_transaction_queue_wait_ms": 59.40197078171,
+          "mean_user_read_transaction_queue_wait_ms": 2.035637926079,
+          "mean_user_read_program_overlap_ms": 0.153007504399,
+          "gc_count": 3489,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 231.68671888835703,
+            "p99_write_latency_ms": 8557.228324,
+            "p999_write_latency_ms": 16578.83786,
+            "average_read_latency_ms": 404.7235276002611,
+            "read_p99_latency_ms": 10073.663508,
+            "read_p999_latency_ms": 16852.929963
+          }
+        }
+      }
+    },
+    "1616_1": {
+      "source": "/home/HDD/abtrace/Trace/sortedTrace/1616_1.csv",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 1,
+      "reads": 288988,
+      "writes": 460818,
+      "write_request_pct": 61.45829721287907,
+      "mean_write_KiB": 8.847680646155315,
+      "write_page_touches": 700952,
+      "distinct_written_LPAs": 165561,
+      "single_page_writes": 314558,
+      "single_page_write_pct": 68.2607884240633,
+      "revisited_write_page_pct": 76.3805510220386,
+      "unscaled_arrival_gaps_le_100us_pct": 30.724655076986686,
+      "arrival_IOPS_at_replay": 4169.154804283767,
+      "window_peak_write_pages": 6731,
+      "write_pages_in_hot_windows_pct": 46.85927139090836,
+      "reads_in_hot_windows_pct": 21.797444876603873,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -32.56185582152574,
+        "p99_write_latency_ms": -13.629803409940976,
+        "p999_write_latency_ms": -13.200923614546534,
+        "average_read_latency_ms": -29.599202820868676,
+        "read_p99_latency_ms": -13.454454832020435,
+        "read_p999_latency_ms": -13.912319164660502
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/1616_1/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 80.5731841256129,
+          "write_placements_with_all_candidate_dies_idle_pct": 0.5529297900689644,
+          "die_mean_queue_depth_stddev": 13.26475,
+          "mean_user_write_transaction_queue_wait_ms": 157.18096811076222,
+          "mean_user_read_transaction_queue_wait_ms": 2.1024917733510002,
+          "mean_user_read_program_overlap_ms": 0.31046631928699997,
+          "gc_count": 350,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 4094.425900069648,
+            "p99_write_latency_ms": 10114.907945,
+            "p999_write_latency_ms": 10455.565946,
+            "average_read_latency_ms": 3607.203590389051,
+            "read_p99_latency_ms": 10138.410549,
+            "read_p999_latency_ms": 10223.02806
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 79.87462455465716,
+          "write_placements_with_all_candidate_dies_idle_pct": 0.7625570181720333,
+          "die_mean_queue_depth_stddev": 4.472408,
+          "mean_user_write_transaction_queue_wait_ms": 147.1211214675427,
+          "mean_user_read_transaction_queue_wait_ms": 2.1546488831770003,
+          "mean_user_read_program_overlap_ms": 0.29801612716099996,
+          "gc_count": 352,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 2761.2048417697615,
+            "p99_write_latency_ms": 8736.265877,
+            "p999_write_latency_ms": 9075.334672,
+            "average_read_latency_ms": 2539.5000835081387,
+            "read_p99_latency_ms": 8774.342681,
+            "read_p999_latency_ms": 8800.767768
+          }
+        }
+      }
+    },
+    "1616_2": {
+      "source": "/home/HDD/abtrace/Trace/sortedTrace/1616_2.csv",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 1,
+      "reads": 707522,
+      "writes": 354837,
+      "write_request_pct": 33.400856019481175,
+      "mean_write_KiB": 9.70065128495619,
+      "write_page_touches": 557738,
+      "distinct_written_LPAs": 167743,
+      "single_page_writes": 240131,
+      "single_page_write_pct": 67.67360788192889,
+      "revisited_write_page_pct": 69.92440895187346,
+      "unscaled_arrival_gaps_le_100us_pct": 27.995929808972114,
+      "arrival_IOPS_at_replay": 5907.115866249748,
+      "window_peak_write_pages": 5670,
+      "write_pages_in_hot_windows_pct": 22.24252247471035,
+      "reads_in_hot_windows_pct": 10.058203137146265,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -16.828374384898893,
+        "p99_write_latency_ms": -15.787433004975549,
+        "p999_write_latency_ms": -15.491429431509985,
+        "average_read_latency_ms": -19.311813212294915,
+        "read_p99_latency_ms": -17.535717845380294,
+        "read_p999_latency_ms": -16.030252638921482
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/1616_2/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 73.89786817345549,
+          "write_placements_with_all_candidate_dies_idle_pct": 1.0094775911193026,
+          "die_mean_queue_depth_stddev": 2.81885,
+          "mean_user_write_transaction_queue_wait_ms": 154.14088173317043,
+          "mean_user_read_transaction_queue_wait_ms": 2.132398561127,
+          "mean_user_read_program_overlap_ms": 0.294988560452,
+          "gc_count": 827,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 1100.2642899695861,
+            "p99_write_latency_ms": 4673.637372,
+            "p999_write_latency_ms": 4854.95566,
+            "average_read_latency_ms": 1223.1817471467375,
+            "read_p99_latency_ms": 4180.689188,
+            "read_p999_latency_ms": 4637.418784
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 72.85625256662082,
+          "write_placements_with_all_candidate_dies_idle_pct": 1.247333282605816,
+          "die_mean_queue_depth_stddev": 1.636602,
+          "mean_user_write_transaction_queue_wait_ms": 150.03783556772535,
+          "mean_user_read_transaction_queue_wait_ms": 2.19130124168,
+          "mean_user_read_program_overlap_ms": 0.28146526967700003,
+          "gc_count": 827,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 915.1076960301547,
+            "p99_write_latency_ms": 3935.790003,
+            "p999_write_latency_ms": 4102.85363,
+            "average_read_latency_ms": 986.963172890874,
+            "read_p99_latency_ms": 3447.575328,
+            "read_p999_latency_ms": 3894.028837
+          }
+        }
+      }
+    },
+    "proj_2": {
+      "source": "/home/HDD/abtrace/Trace/sortedTrace/proj_2.csv",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 100,
+      "reads": 25641604,
+      "writes": 3624878,
+      "write_request_pct": 12.385766078751795,
+      "mean_write_KiB": 48.796095344450215,
+      "write_page_touches": 14364375,
+      "distinct_written_LPAs": 7984672,
+      "single_page_writes": 535331,
+      "single_page_write_pct": 14.768248752095934,
+      "revisited_write_page_pct": 44.41336988208676,
+      "unscaled_arrival_gaps_le_100us_pct": 48.1528783730439,
+      "arrival_IOPS_at_replay": 968.8072506880235,
+      "window_peak_write_pages": 2589,
+      "write_pages_in_hot_windows_pct": 90.69479876430405,
+      "reads_in_hot_windows_pct": 24.33364153038164,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -15.728121417246822,
+        "p99_write_latency_ms": -18.242673545537468,
+        "p999_write_latency_ms": -17.22415161065176,
+        "average_read_latency_ms": -12.948041836615399,
+        "read_p99_latency_ms": -20.978005587697435,
+        "read_p999_latency_ms": -17.628859152421484
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/proj_2/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 16.294571369931305,
+          "write_placements_with_all_candidate_dies_idle_pct": 0.8731604208472671,
+          "die_mean_queue_depth_stddev": 0.854051,
+          "mean_user_write_transaction_queue_wait_ms": 377.6019890103591,
+          "mean_user_read_transaction_queue_wait_ms": 28.764482732109,
+          "mean_user_read_program_overlap_ms": 7.951114069948,
+          "gc_count": 39407,
+          "gc_moved_pages": 3547658,
+          "latency_ms": {
+            "average_write_latency_ms": 31843.94877631239,
+            "p99_write_latency_ms": 86524.61204,
+            "p999_write_latency_ms": 89538.522858,
+            "average_read_latency_ms": 12272.524444451146,
+            "read_p99_latency_ms": 78852.233883,
+            "read_p999_latency_ms": 86676.758966
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 15.773373971385743,
+          "write_placements_with_all_candidate_dies_idle_pct": 0.9569425508941266,
+          "die_mean_queue_depth_stddev": 0.726418,
+          "mean_user_write_transaction_queue_wait_ms": 408.50041858064327,
+          "mean_user_read_transaction_queue_wait_ms": 25.517215961474,
+          "mean_user_read_program_overlap_ms": 5.021845756406,
+          "gc_count": 38380,
+          "gc_moved_pages": 2763074,
+          "latency_ms": {
+            "average_write_latency_ms": 26835.493848728096,
+            "p99_write_latency_ms": 70740.209529,
+            "p999_write_latency_ms": 74116.271931,
+            "average_read_latency_ms": 10683.47284497476,
+            "read_p99_latency_ms": 62310.607853,
+            "read_p999_latency_ms": 71396.63521
+          }
+        }
+      }
+    },
+    "1615_3": {
+      "source": "/home/HDD/abtrace/Trace/sortedTrace/1615_3.csv",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 1,
+      "reads": 386571,
+      "writes": 434655,
+      "write_request_pct": 52.927574139152924,
+      "mean_write_KiB": 9.059954446630085,
+      "write_page_touches": 666303,
+      "distinct_written_LPAs": 176000,
+      "single_page_writes": 297557,
+      "single_page_write_pct": 68.45820248242859,
+      "revisited_write_page_pct": 73.5855909398577,
+      "unscaled_arrival_gaps_le_100us_pct": 29.03893573624768,
+      "arrival_IOPS_at_replay": 4562.374226343334,
+      "window_peak_write_pages": 5348,
+      "write_pages_in_hot_windows_pct": 30.250801812388655,
+      "reads_in_hot_windows_pct": 16.38560574900859,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -10.689985482200948,
+        "p99_write_latency_ms": -8.967116982242029,
+        "p999_write_latency_ms": -7.342851337211842,
+        "average_read_latency_ms": -12.469460237305652,
+        "read_p99_latency_ms": -8.60508596629771,
+        "read_p999_latency_ms": -7.573713666315706
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/1615_3/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 79.55726382403667,
+          "write_placements_with_all_candidate_dies_idle_pct": 0.6600637287043747,
+          "die_mean_queue_depth_stddev": 2.457879,
+          "mean_user_write_transaction_queue_wait_ms": 135.30337198106565,
+          "mean_user_read_transaction_queue_wait_ms": 2.287883956032,
+          "mean_user_read_program_overlap_ms": 0.32029779797999997,
+          "gc_count": 527,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 664.5830241373135,
+            "p99_write_latency_ms": 2576.25777,
+            "p999_write_latency_ms": 2938.888275,
+            "average_read_latency_ms": 680.5282151220837,
+            "read_p99_latency_ms": 2573.343635,
+            "read_p999_latency_ms": 2751.358332
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 78.63331987715839,
+          "write_placements_with_all_candidate_dies_idle_pct": 0.8284731568715418,
+          "die_mean_queue_depth_stddev": 1.285379,
+          "mean_user_write_transaction_queue_wait_ms": 132.74818978985087,
+          "mean_user_read_transaction_queue_wait_ms": 2.363201325807,
+          "mean_user_read_program_overlap_ms": 0.310149965334,
+          "gc_count": 527,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 593.5391953398627,
+            "p99_write_latency_ms": 2345.241722,
+            "p999_write_latency_ms": 2723.090078,
+            "average_read_latency_ms": 595.6700199337896,
+            "read_p99_latency_ms": 2351.905203,
+            "read_p999_latency_ms": 2542.97833
+          }
+        }
+      }
+    },
+    "1618_6": {
+      "source": "/home/HDD/abtrace/Trace/sortedTrace/1618_6.csv",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 1,
+      "reads": 450245,
+      "writes": 373823,
+      "write_request_pct": 45.36312537314882,
+      "mean_write_KiB": 11.199920818141205,
+      "write_page_touches": 619182,
+      "distinct_written_LPAs": 191908,
+      "single_page_writes": 253754,
+      "single_page_write_pct": 67.88078850151007,
+      "revisited_write_page_pct": 69.00620496073853,
+      "unscaled_arrival_gaps_le_100us_pct": 29.850242759387285,
+      "arrival_IOPS_at_replay": 4582.585218479601,
+      "window_peak_write_pages": 9102,
+      "write_pages_in_hot_windows_pct": 31.944404068593723,
+      "reads_in_hot_windows_pct": 12.23822585481238,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -10.487768893861515,
+        "p99_write_latency_ms": -3.2703817534150414,
+        "p999_write_latency_ms": -3.9856079379393283,
+        "average_read_latency_ms": -11.474175375479213,
+        "read_p99_latency_ms": -2.2391659551527,
+        "read_p999_latency_ms": -4.257011047342319
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/1618_6/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 76.1481935509058,
+          "write_placements_with_all_candidate_dies_idle_pct": 0.8838407481615631,
+          "die_mean_queue_depth_stddev": 1.940414,
+          "mean_user_write_transaction_queue_wait_ms": 169.13305466080732,
+          "mean_user_read_transaction_queue_wait_ms": 2.104138648028,
+          "mean_user_read_program_overlap_ms": 0.285646141454,
+          "gc_count": 641,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 1051.0829605110173,
+            "p99_write_latency_ms": 4360.210451,
+            "p999_write_latency_ms": 4802.217202,
+            "average_read_latency_ms": 1407.025667925998,
+            "read_p99_latency_ms": 4091.279469,
+            "read_p999_latency_ms": 4448.829822
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 75.32873722958021,
+          "write_placements_with_all_candidate_dies_idle_pct": 1.0355168087570856,
+          "die_mean_queue_depth_stddev": 1.607066,
+          "mean_user_write_transaction_queue_wait_ms": 166.5528738107923,
+          "mean_user_read_transaction_queue_wait_ms": 2.083859989955,
+          "mean_user_read_program_overlap_ms": 0.273199781176,
+          "gc_count": 644,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 940.8478087298641,
+            "p99_write_latency_ms": 4217.614924,
+            "p999_write_latency_ms": 4610.819652,
+            "average_read_latency_ms": 1245.5810752101613,
+            "read_p99_latency_ms": 3999.668932,
+            "read_p999_latency_ms": 4259.442645
+          }
+        }
+      }
+    },
+    "1617_2": {
+      "source": "/home/HDD/abtrace/Trace/sortedTrace/1617_2.csv",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 1,
+      "reads": 332336,
+      "writes": 340244,
+      "write_request_pct": 50.58788545600523,
+      "mean_write_KiB": 8.600436745394482,
+      "write_page_touches": 510857,
+      "distinct_written_LPAs": 142306,
+      "single_page_writes": 235507,
+      "single_page_write_pct": 69.21709126391649,
+      "revisited_write_page_pct": 72.14367229968465,
+      "unscaled_arrival_gaps_le_100us_pct": 30.352865611325957,
+      "arrival_IOPS_at_replay": 3737.1812810358197,
+      "window_peak_write_pages": 2842,
+      "write_pages_in_hot_windows_pct": 20.038092851815676,
+      "reads_in_hot_windows_pct": 7.355206778681817,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -10.103368606232488,
+        "p99_write_latency_ms": -5.593744827000813,
+        "p999_write_latency_ms": -4.902235390751741,
+        "average_read_latency_ms": -17.917616368330336,
+        "read_p99_latency_ms": -9.046255303562155,
+        "read_p999_latency_ms": -6.350769680579605
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/1617_2/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 61.97302946530479,
+          "write_placements_with_all_candidate_dies_idle_pct": 2.1819635320534676,
+          "die_mean_queue_depth_stddev": 1.517964,
+          "mean_user_write_transaction_queue_wait_ms": 79.30322465793951,
+          "mean_user_read_transaction_queue_wait_ms": 3.240813181058,
+          "mean_user_read_program_overlap_ms": 0.24148695848100002,
+          "gc_count": 268,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 374.1479529868594,
+            "p99_write_latency_ms": 2954.626643,
+            "p999_write_latency_ms": 3258.356551,
+            "average_read_latency_ms": 223.45367158894913,
+            "read_p99_latency_ms": 1858.546618,
+            "read_p999_latency_ms": 2721.119261
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 61.33199772361567,
+          "write_placements_with_all_candidate_dies_idle_pct": 2.487332620119679,
+          "die_mean_queue_depth_stddev": 1.054863,
+          "mean_user_write_transaction_queue_wait_ms": 77.53832566325214,
+          "mean_user_read_transaction_queue_wait_ms": 3.36955328037,
+          "mean_user_read_program_overlap_ms": 0.227858188401,
+          "gc_count": 263,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 336.3464061639236,
+            "p99_write_latency_ms": 2789.352368,
+            "p999_write_latency_ms": 3098.624243,
+            "average_read_latency_ms": 183.41609995269246,
+            "read_p99_latency_ms": 1690.417746,
+            "read_p999_latency_ms": 2548.307244
+          }
+        }
+      }
+    },
+    "Ali_24h_138": {
+      "source": "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_138",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 1,
+      "reads": 101,
+      "writes": 609462,
+      "write_request_pct": 99.98343075285081,
+      "mean_write_KiB": 34.347952784587065,
+      "write_page_touches": 1774802,
+      "distinct_written_LPAs": 765365,
+      "single_page_writes": 365390,
+      "single_page_write_pct": 59.95287647137968,
+      "revisited_write_page_pct": 56.87603462245365,
+      "unscaled_arrival_gaps_le_100us_pct": 5.102680285188381,
+      "arrival_IOPS_at_replay": 141.1027897149399,
+      "window_peak_write_pages": 774,
+      "write_pages_in_hot_windows_pct": 0.7916939467050408,
+      "reads_in_hot_windows_pct": 0.0,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -3.033298241673643,
+        "p99_write_latency_ms": -4.112431179495857,
+        "p999_write_latency_ms": -6.343058724403738,
+        "average_read_latency_ms": -46.43821902927876,
+        "read_p99_latency_ms": -58.68690416635622,
+        "read_p999_latency_ms": -57.54462469503368
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/Ali_24h_138/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 7.765935791722847,
+          "write_placements_with_all_candidate_dies_idle_pct": 67.39124014294575,
+          "die_mean_queue_depth_stddev": 0.003008,
+          "mean_user_write_transaction_queue_wait_ms": 9.178991834112763,
+          "mean_user_read_transaction_queue_wait_ms": 2.689195813765,
+          "mean_user_read_program_overlap_ms": 0.068052174089,
+          "gc_count": 1187,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 3.956477567938608,
+            "p99_write_latency_ms": 45.43704,
+            "p999_write_latency_ms": 89.260438,
+            "average_read_latency_ms": 2.7141507227722776,
+            "read_p99_latency_ms": 14.09265,
+            "read_p999_latency_ms": 14.320434
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 7.766111474552279,
+          "write_placements_with_all_candidate_dies_idle_pct": 68.16520143995852,
+          "die_mean_queue_depth_stddev": 0.002359,
+          "mean_user_write_transaction_queue_wait_ms": 9.381307872428023,
+          "mean_user_read_transaction_queue_wait_ms": 1.9422072388659999,
+          "mean_user_read_program_overlap_ms": 0.07222085830000001,
+          "gc_count": 1188,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 3.8364658034381143,
+            "p99_write_latency_ms": 43.568473,
+            "p999_write_latency_ms": 83.598596,
+            "average_read_latency_ms": 1.4537474653465348,
+            "read_p99_latency_ms": 5.82211,
+            "read_p999_latency_ms": 6.079794
+          }
+        }
+      }
+    },
+    "Ali_24h_187": {
+      "source": "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_187",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 1,
+      "reads": 4825,
+      "writes": 448315,
+      "write_request_pct": 98.93520766209119,
+      "mean_write_KiB": 35.17332232916588,
+      "write_page_touches": 1316773,
+      "distinct_written_LPAs": 876203,
+      "single_page_writes": 180767,
+      "single_page_write_pct": 40.321425783210465,
+      "revisited_write_page_pct": 33.458310582006156,
+      "unscaled_arrival_gaps_le_100us_pct": 65.39803459865516,
+      "arrival_IOPS_at_replay": 104.89372371565149,
+      "window_peak_write_pages": 207,
+      "write_pages_in_hot_windows_pct": 0.0,
+      "reads_in_hot_windows_pct": 0.0,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -2.8814547729922313,
+        "p99_write_latency_ms": -4.965762852695166,
+        "p999_write_latency_ms": -6.043012594192964,
+        "average_read_latency_ms": -0.3392172722908149,
+        "read_p99_latency_ms": -7.937988548900565,
+        "read_p999_latency_ms": -14.28009118930319
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/Ali_24h_187/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 5.710052470624575,
+          "write_placements_with_all_candidate_dies_idle_pct": 5.87890211123875,
+          "die_mean_queue_depth_stddev": 0.000759,
+          "mean_user_write_transaction_queue_wait_ms": 7.893140976443169,
+          "mean_user_read_transaction_queue_wait_ms": 0.808128692116,
+          "mean_user_read_program_overlap_ms": 0.007597193171,
+          "gc_count": 597,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 9.789808229927617,
+            "p99_write_latency_ms": 25.572224,
+            "p999_write_latency_ms": 30.3632,
+            "average_read_latency_ms": 0.9860703160621761,
+            "read_p99_latency_ms": 7.49797,
+            "read_p999_latency_ms": 11.7119
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 5.710575610580912,
+          "write_placements_with_all_candidate_dies_idle_pct": 5.886486064485909,
+          "die_mean_queue_depth_stddev": 0.000569,
+          "mean_user_write_transaction_queue_wait_ms": 7.879367936311725,
+          "mean_user_read_transaction_queue_wait_ms": 0.8074828975639999,
+          "mean_user_read_program_overlap_ms": 0.012705812584,
+          "gc_count": 597,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 9.507719333419582,
+            "p99_write_latency_ms": 24.302368,
+            "p999_write_latency_ms": 28.528348,
+            "average_read_latency_ms": 0.9827253952331606,
+            "read_p99_latency_ms": 6.902782,
+            "read_p999_latency_ms": 10.03943
+          }
+        }
+      }
+    },
+    "Ali_72h_717": {
+      "source": "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_717",
+      "interval_factor": 0.05,
+      "raw_tick_ns": 1,
+      "reads": 57,
+      "writes": 351233,
+      "write_request_pct": 99.98377408978337,
+      "mean_write_KiB": 29.226934826738944,
+      "write_page_touches": 899777,
+      "distinct_written_LPAs": 285151,
+      "single_page_writes": 260720,
+      "single_page_write_pct": 74.22992714238127,
+      "revisited_write_page_pct": 68.30870315644877,
+      "unscaled_arrival_gaps_le_100us_pct": 31.268841324379643,
+      "arrival_IOPS_at_replay": 27.105709888360128,
+      "window_peak_write_pages": 528,
+      "write_pages_in_hot_windows_pct": 0.0,
+      "reads_in_hot_windows_pct": 0.0,
+      "latency_changes_pct": {
+        "average_write_latency_ms": -1.8999831678273904,
+        "p99_write_latency_ms": -2.8430164218312237,
+        "p999_write_latency_ms": -8.339754828641354,
+        "average_read_latency_ms": -4.775650673299648,
+        "read_p99_latency_ms": -0.43338953269944636,
+        "read_p999_latency_ms": -0.43338953269944636
+      },
+      "paired_metrics_path": "/home/HDD/Projects/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-all-traces/cases/Ali_72h_717/0.05x/metrics.json",
+      "policies": {
+        "pacs-nowl": {
+          "mean_die_NAND_utilization_pct": 1.3082498552137392,
+          "write_placements_with_all_candidate_dies_idle_pct": 24.442179407971345,
+          "die_mean_queue_depth_stddev": 0.001242,
+          "mean_user_write_transaction_queue_wait_ms": 1.9457355320151548,
+          "mean_user_read_transaction_queue_wait_ms": 0.111569350877,
+          "mean_user_read_program_overlap_ms": 0.069940017544,
+          "gc_count": 70,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 3.0408054390732078,
+            "p99_write_latency_ms": 11.91889,
+            "p999_write_latency_ms": 22.643999,
+            "average_read_latency_ms": 0.27603256140350874,
+            "read_p99_latency_ms": 1.828609,
+            "read_p999_latency_ms": 1.828609
+          }
+        },
+        "pacs-full": {
+          "mean_die_NAND_utilization_pct": 1.3082206831640018,
+          "write_placements_with_all_candidate_dies_idle_pct": 24.452144303069474,
+          "die_mean_queue_depth_stddev": 0.000508,
+          "mean_user_write_transaction_queue_wait_ms": 1.95727835894116,
+          "mean_user_read_transaction_queue_wait_ms": 0.09341594736799999,
+          "mean_user_read_program_overlap_ms": 0.07249743859600001,
+          "gc_count": 48,
+          "gc_moved_pages": 0,
+          "latency_ms": {
+            "average_write_latency_ms": 2.983030647564437,
+            "p99_write_latency_ms": 11.580034,
+            "p999_write_latency_ms": 20.755545,
+            "average_read_latency_ms": 0.2628502105263158,
+            "read_p99_latency_ms": 1.820684,
+            "read_p999_latency_ms": 1.820684
+          }
+        }
+      }
+    }
+  }
+}
