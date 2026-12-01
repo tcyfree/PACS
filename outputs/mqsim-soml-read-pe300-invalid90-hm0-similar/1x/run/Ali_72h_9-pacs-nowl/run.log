@@ -1,0 +1,68 @@
+MQSim started at Mon Nov 30 16:51:11 2026
+
+******************************
+Executing scenario 1 out of 1 .......
+Using program latencies for 256 wordlines
+log2(total_physical_pages_no):24.0738
+sector_no_per_page:32
+CMTentrysize:5
+CMTentrycount:6710886
+GTD_entry_size:8
+translation_entries_per_page:2048
+Investigating input trace file: /home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+Trace file: /home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv seems healthy
+SSD Device preconditioning started .........
+Finished preconditioning. Duration of preconditioning: 0:0:0
+[>                   ]  0% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[=>                  ]  5% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[==>                 ]  10% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[===>                ]  15% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[====>               ]  20% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[=====>              ]  25% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[======>             ]  30% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[=======>            ]  35% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[========>           ]  40% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[=========>          ]  45% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[==========>         ]  50% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[===========>        ]  55% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[============>       ]  60% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[=============>      ]  65% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[==============>     ]  70% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[===============>    ]  75% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[================>   ]  80% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[=================>  ]  85% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[==================> ]  90% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[===================>]  95% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+[====================]  100% progress in Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv
+
+MQSim finished at Mon Nov 30 16:52:03 2026
+
+Total simulation time: 0:0:52
+
+Writing results to output file .......
+set的大小是4
+2202272
+259199619809191
+Flow Host.IO_Flow.Trace./home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_72h_9.csv - total requests generated: 2202272 total requests serviced:2202272
+                   - device response time: 5475 (us) end-to-end request delay:5475 (us)
+Simulation complete; Press any key to exit.

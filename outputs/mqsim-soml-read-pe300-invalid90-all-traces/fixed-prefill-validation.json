@@ -1,0 +1,120 @@
+[
+  {
+    "trace": "Ali_72h_858",
+    "requests": 37431,
+    "policy": "pacs-nowl",
+    "compared_binaries": [
+      "MQSim",
+      "MQSim-fixed-prefill"
+    ],
+    "four_latency_sha256": [
+      "0cccdbd926f443d764aa741b7de412e813afd3b8eafff4d03209e6ac3ac48bd6",
+      "a294781c37b66f1343b7691ff2ebbb7625bce5ca83e659b7afe761ef89be8c43",
+      "4d27a0e26fd404be9a936d0d79a057047124529d378bfbdc035fc8f7495a0b20",
+      "1c3461ce048efec3d09bea48b5efdadbb464b996ee115c09bb89a82a7d9b018b"
+    ]
+  },
+  {
+    "trace": "1617_1",
+    "requests": 50000,
+    "policy": "pacs-nowl",
+    "compared_binaries": [
+      "MQSim",
+      "MQSim-fixed-prefill"
+    ],
+    "four_latency_sha256": [
+      "d127459fedf9c3059dd8e42783e0e76d9a5554461371580ad43c8a23966a7fbc",
+      "d3b5e485e2febe99a2a5d3a5776afc4a1ab6e49da60ba525696b115aba867d00",
+      "2573f89b51d0e76b2867589eefd0a20e3fea5b36893287e3634950f15b9c1231",
+      "cd978038153006fbe587e816bc3755445e2dfe0aec5b634443d304da82fa6cee"
+    ]
+  },
+  {
+    "trace": "stg_0",
+    "requests": 100000,
+    "policy": "pacs-nowl",
+    "compared_binaries": [
+      "MQSim",
+      "MQSim-fixed-prefill"
+    ],
+    "four_latency_sha256": [
+      "9b348db434242fffc13001704e36aa7abd29185656bcd671fd3274ed329a2e52",
+      "682e052278eb80867b218ada35b18acebea4a858d697a52f058966415aefa020",
+      "fe836665b9a23c95fd28043720c107f7024e59e57577c66efa9b701e53f88aa7",
+      "6f9e66022391a11c1753f5c93f7ba89862c31b4ad0b5e1a81256b5d03063eb56"
+    ]
+  },
+  {
+    "trace": "end-sector",
+    "requests": 3,
+    "policy": "pacs-nowl",
+    "compared_binaries": [
+      "MQSim-fixed-prefill"
+    ],
+    "four_latency_sha256": [
+      "9f19974e9934c106a3b24aeda7192bf0c1c1dfd6c346fbaf436bf52408fa9b9b",
+      "815a893e838e5e82084c8f86e8061ecb4aa63c4e721662d05c61e43d7eaf4d1d",
+      "8c586490a0ca87578edc2acc491a94e206fdce969753b6aa35cff1e5ed6e2b2e",
+      "8c586490a0ca87578edc2acc491a94e206fdce969753b6aa35cff1e5ed6e2b2e"
+    ]
+  },
+  {
+    "trace": "Ali_72h_858",
+    "requests": 37431,
+    "policy": "pacs-full",
+    "compared_binaries": [
+      "MQSim",
+      "MQSim-fixed-prefill"
+    ],
+    "four_latency_sha256": [
+      "979155277adf127ee7c9b769f7abdfee513539bfa58e0ba6b71e0d797075071d",
+      "c9451f23ec16e4603076e57afc9d4fedc18bd9d3d43fa2476078758550f0897d",
+      "853303ce2d536263a396078445dd53ade4ef6fdfa7a3ca2bb44b6c8b290d6918",
+      "dde75d0819bc6edb99de7fb915d0d85462358660713b97751a6ae2e25fccd9ff"
+    ]
+  },
+  {
+    "trace": "1617_1",
+    "requests": 50000,
+    "policy": "pacs-full",
+    "compared_binaries": [
+      "MQSim",
+      "MQSim-fixed-prefill"
+    ],
+    "four_latency_sha256": [
+      "e3fccfb25d1ee34ae3d9d3e9fa5fb00cb78739339e86db67ea4b545eb5a45d26",
+      "cb724a1bacd24def09d5752276ac877d1611c6d32a30759926db8fde31544091",
+      "68d34be1ef8165052e684e7d9995f42620995212711cba93108b50cdab0bc75e",
+      "f09c678ada7656b3b87f85bc781fae164aa229c0ef2b53e0dc8115aaa6a50a9a"
+    ]
+  },
+  {
+    "trace": "stg_0",
+    "requests": 100000,
+    "policy": "pacs-full",
+    "compared_binaries": [
+      "MQSim",
+      "MQSim-fixed-prefill"
+    ],
+    "four_latency_sha256": [
+      "f3320be19613f8780cfe7a9fe7f58ede1e4d0407aac02ca9fe6fa40af04c6165",
+      "aa008d7785013adb58201efca41a53d3064cd558db5a9f395b3f76eb546a3663",
+      "f0fbbcb6cb44bc60f95a713581f4483b9a4a8d99f3f3519327eb61af61af9f2f",
+      "45974f0eabfc89fe14310deeaac8f90f8c64529bce5d40f04938c760fd05117a"
+    ]
+  },
+  {
+    "trace": "end-sector",
+    "requests": 3,
+    "policy": "pacs-full",
+    "compared_binaries": [
+      "MQSim-fixed-prefill"
+    ],
+    "four_latency_sha256": [
+      "9f19974e9934c106a3b24aeda7192bf0c1c1dfd6c346fbaf436bf52408fa9b9b",
+      "815a893e838e5e82084c8f86e8061ecb4aa63c4e721662d05c61e43d7eaf4d1d",
+      "8c586490a0ca87578edc2acc491a94e206fdce969753b6aa35cff1e5ed6e2b2e",
+      "8c586490a0ca87578edc2acc491a94e206fdce969753b6aa35cff1e5ed6e2b2e"
+    ]
+  }
+]

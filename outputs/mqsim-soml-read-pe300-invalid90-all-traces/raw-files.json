@@ -1,0 +1,777 @@
+{
+  "/home/HDD/abtrace/Trace/sortedTrace/usr_1.csv": {
+    "sha256": "f5fa017c82ce0930d24afcda3c0196086d8dfb8f97e287be603b0ee90da989cd",
+    "size": 1709807361,
+    "mtime_ns": 1625196316000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612_4.csv": {
+    "sha256": "82c7cd43e7db7524ddaa30c33380035e15d524cc323ec56ed3c41bc6e4fe6bd9",
+    "size": 89488739,
+    "mtime_ns": 1644731142000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/stg_0.csv": {
+    "sha256": "a7c812bc3eaafa9cebdffbd9d65ef1a62261efcdc76d055ba9451bfc908f39ab",
+    "size": 70193088,
+    "mtime_ns": 1625196102000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1616_1.csv": {
+    "sha256": "2ce71459bf298ca19da21daf3ec95e0156b7a8c26e420b5aed4c3c098ecef613",
+    "size": 28008690,
+    "mtime_ns": 1644804690000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1616_0.csv": {
+    "sha256": "0d4bcd161291139c1224e7a9393fbae7dad9a9da7987fc0cd04fd300d5e6dd58",
+    "size": 27861434,
+    "mtime_ns": 1644804570000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1615_2.csv": {
+    "sha256": "cbaf82b5a2bd3671bbf13d1a11ea02b6901b05da52513fdf8f61ce3a2b7c6c36",
+    "size": 71292532,
+    "mtime_ns": 1644754518000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612-3.csv": {
+    "sha256": "1a8b7dc200a9b70e22800323c5deb1dad8a5a7a95f90c5bbebd7146029f13187",
+    "size": 76771249,
+    "mtime_ns": 1636169494000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1619_1.csv": {
+    "sha256": "4c0685627b266c793ac13d6fc55fc77f4177f7dc121877d2ad30a65d1dc883b3",
+    "size": 36028028,
+    "mtime_ns": 1644907650000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1615_3.csv": {
+    "sha256": "88771de9bbd3c73a9f783d5644e94535ee1938fa892575a2ca45cbf361db2d5a",
+    "size": 30600474,
+    "mtime_ns": 1644655374000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1707_0.csv": {
+    "sha256": "7e693e2a105afceff81d5637df844adbeb7c03401335dcd64705fc518287839c",
+    "size": 571812,
+    "mtime_ns": 1644907804000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1613-2.csv": {
+    "sha256": "3dac3987d5a6fe51e965f095f989888995a831f4d1b36f6a954d6f02e7586f41",
+    "size": 172801222,
+    "mtime_ns": 1636169948000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/web_1.csv": {
+    "sha256": "679befe40fb92dcd5cbdc266c050229bbdd41c83e837cf2084cc2951ff0a15d3",
+    "size": 5666616,
+    "mtime_ns": 1625196496000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1616_2.csv": {
+    "sha256": "7fcfb71be650c3332dcc53f7d08e5c08b1028e969af815c29ef8d5e0251093b8",
+    "size": 39802967,
+    "mtime_ns": 1644805380000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1614_2.csv": {
+    "sha256": "d68c8088d7c812dc49d3ad0b7990646260d3f13a30f65b750b06cad38029c849",
+    "size": 146012992,
+    "mtime_ns": 1644758188000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/prn_1.csv": {
+    "sha256": "7288228a1794888c8314e0f03892fffb61456e034d8e456f11dfceae3a2cca38",
+    "size": 406313567,
+    "mtime_ns": 1625195272000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1615_4.csv": {
+    "sha256": "e929760457b0c52c0fc86f2446380b254c3c95ec72626f3d7ce24026169c935c",
+    "size": 19656885,
+    "mtime_ns": 1644655366000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/web3_pre.csv": {
+    "sha256": "97d07632cd1db68efbbd25b7d4c0008a9ecc94d4199890357f7f8162fd9033f9",
+    "size": 120660813,
+    "mtime_ns": 1563802800000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1619_6.csv": {
+    "sha256": "8308a5a888db8aced9cfe9da37e31d97a863862fecbf18e239a01c399868b899",
+    "size": 35500270,
+    "mtime_ns": 1644907682000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/src1_2.csv": {
+    "sha256": "2da51e37167814e5666067486b7312d9dd17005736ca0562630c53830b39591d",
+    "size": 66971676,
+    "mtime_ns": 1625195950000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1708_0.csv": {
+    "sha256": "fa074956437cdd6be178ecea40e4ee2a09217a052bbb58b2492d14f16cfbf9dd",
+    "size": 92512837,
+    "mtime_ns": 1653618998000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612_6.csv": {
+    "sha256": "5defc97e9f30f9e9ac929a704f87f34bf817c22e306aa4d5f3e24dba9d43678d",
+    "size": 69024458,
+    "mtime_ns": 1644843912000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1620_1.csv": {
+    "sha256": "d01e04cb47f2598af41531cc5e37d1e2a16693ef098eb884a9eb33bcbb0ab70d",
+    "size": 24462371,
+    "mtime_ns": 1644907692000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/62": {
+    "sha256": "24d2c734429519f726a06f26a3956f24289fc9548e92b893d790223f3b1eb603",
+    "size": 147829553,
+    "mtime_ns": 1704015832000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612-0.csv": {
+    "sha256": "1e810ca65bd1b5a81ffa7e15d2ec3f145917daed206e5422e4fae9690dce9a9b",
+    "size": 103533004,
+    "mtime_ns": 1636168638000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/stg_0_4.csv": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 0,
+    "mtime_ns": 1625196112000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1620_4.csv": {
+    "sha256": "fc5bf4715849dd54bfcfbaf760b41f2bee3ed7545e2d201f0f51e8a4b28f6a6f",
+    "size": 48760293,
+    "mtime_ns": 1644907728000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/327": {
+    "sha256": "e45037086030857cf572f8eec2fce1276df015440f611843a1881599ec73212b",
+    "size": 89252088,
+    "mtime_ns": 1704093360000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1620_2.csv": {
+    "sha256": "1ad9b797dfb3c61fe575511b6332c29ee682b4730ee7596ab2021ed61649c296",
+    "size": 43054957,
+    "mtime_ns": 1644907710000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/web2_pre.csv": {
+    "sha256": "bd6c1a91f9a5b9e963398d1427c3e22cd8b2a867b86475fa63c569e8a46a71cb",
+    "size": 128622456,
+    "mtime_ns": 1563792346000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1616_3.csv": {
+    "sha256": "3b28a842cc908f6c20fcab5f1e7c0c8e627f428fa57f788f38582f8f67ff04e0",
+    "size": 28309565,
+    "mtime_ns": 1644805552000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1617_4.csv": {
+    "sha256": "0ff02e933d3429a454fc4b38129264d6117eb3c63b0f3c5008f31161b589cfb0",
+    "size": 36130430,
+    "mtime_ns": 1644907574000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/stg_1.csv": {
+    "sha256": "ecc01dc2e6d1f6849a7f0fd419645bd3959f8d1a6abe5f6631b924763b5b9e79",
+    "size": 79995285,
+    "mtime_ns": 1625196132000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1614_0.csv": {
+    "sha256": "883ce2ce60dec63828842e7534d8fa3537e53b542a909b1e24fcc61ec230ea94",
+    "size": 32388806,
+    "mtime_ns": 1644756558000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1707_1.csv": {
+    "sha256": "0b20def49348e4aafef7bb8e0441839dbedf202bd3c2810e438bb5a305f14697",
+    "size": 582399,
+    "mtime_ns": 1644907810000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612-1.csv": {
+    "sha256": "21b8f10205f351d88de150a7b2ca90f8f9f960fdc41febf7be2364b5c8f0e6e4",
+    "size": 73617428,
+    "mtime_ns": 1636168792000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/prn_0.csv": {
+    "sha256": "812dc6d364a06886430cbe3d3b55b435f8cf7e59868a62f3a74a310a86268b79",
+    "size": 196448274,
+    "mtime_ns": 1625195228000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/rsrch_1.csv": {
+    "sha256": "1020e96d3d11071543639f16f900b5f99e3439c2cf14250e400c8a34e7687088",
+    "size": 482804,
+    "mtime_ns": 1625195450000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1617_1.csv": {
+    "sha256": "e3c3cfb07c2e6f8c5c4e53773a4b316dc7acfae1e3e6bf332e1e4b9f271c24b0",
+    "size": 16420192,
+    "mtime_ns": 1644803918000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612_1.csv": {
+    "sha256": "21b8f10205f351d88de150a7b2ca90f8f9f960fdc41febf7be2364b5c8f0e6e4",
+    "size": 73617428,
+    "mtime_ns": 1644728852000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1618_2.csv": {
+    "sha256": "7e4488ef880a5dfbc3a7c98adb09f544c3da3afbab765e91f728ae2ba0925baf",
+    "size": 26810276,
+    "mtime_ns": 1644907608000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/wdev_2.csv": {
+    "sha256": "edf8bd12a446cb499d084c533ae15f2c6d84c7cd833dc010fd18735542081cb3",
+    "size": 6265260,
+    "mtime_ns": 1625196460000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1707_4.csv": {
+    "sha256": "3b94392473e0ba285a4edf4b02eb9e9ece2f60a3e45ddaf8ce46afa242591aff",
+    "size": 81947,
+    "mtime_ns": 1644907828000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/rsrch_2.csv": {
+    "sha256": "e1dd4003291c28d1e5d8d2944b285fe002bbd3a6af131898cdc786e1a300f17c",
+    "size": 7151108,
+    "mtime_ns": 1625195466000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1615_1.csv": {
+    "sha256": "bd13ad608221dd7dbe2ac265aab3771190c1e004150c26401c06f3fb88b6c463",
+    "size": 19953581,
+    "mtime_ns": 1644845554000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1707_3.csv": {
+    "sha256": "451388d8a306c1f267a8b6ae6f5ac7565f781256c1688329a2e4ef6209efb4c4",
+    "size": 253497,
+    "mtime_ns": 1644907822000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1614_4.csv": {
+    "sha256": "8654c02909b8b9b0d495bb26edec40cd0b7f5c3a756ccad426cdb96badaa1c63",
+    "size": 59366575,
+    "mtime_ns": 1644758502000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/mds_0.csv": {
+    "sha256": "bfe970ba2cd576c8ed767bd7432b18661959d92cd1e990e12cc08e64cbec8a25",
+    "size": 41394310,
+    "mtime_ns": 1625194908000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1613_1.csv": {
+    "sha256": "bdcca8d07b7f3923362d5c31256aba04478a241a548293700da39cebf0452ced",
+    "size": 85347891,
+    "mtime_ns": 1644658360000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1617_6.csv": {
+    "sha256": "29b83701223b9b9fce9252b1a626e9b93ac60d4ca822561939f358b07bd94b85",
+    "size": 37548847,
+    "mtime_ns": 1644907582000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/src2_1.csv": {
+    "sha256": "972b8b21e97c12d4b2aa25a05dcad6e884272ad8ba4a8f100bff2751d83d433c",
+    "size": 24249008,
+    "mtime_ns": 1625196060000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/182": {
+    "sha256": "e52157bcee579a9c2db22a05353bdc69c6c24fa84314db161a6cd4ed54e6d0af",
+    "size": 16326632,
+    "mtime_ns": 1704094714000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/web1_pre.csv": {
+    "sha256": "2ec587a9f39b0148e26d14625f96976f02c26d117ec9fb67e2bf6f5c380835e5",
+    "size": 29037671,
+    "mtime_ns": 1563785972000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1619_3.csv": {
+    "sha256": "98e9da3c5d3f859a705a4a29d9f0b5400345cdf56d29b078b45833af1979244f",
+    "size": 42440376,
+    "mtime_ns": 1644907668000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1614_1.csv": {
+    "sha256": "8e2f80dbb82595f39a7c517f867d111512b9f91b5f85d434b48481520ff10973",
+    "size": 42383822,
+    "mtime_ns": 1644757806000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/proj_3.csv": {
+    "sha256": "757701f4ed71c15663e8fc23e8665393d91efe658a8ad97888b208c7f41d593e",
+    "size": 80507862,
+    "mtime_ns": 1625195364000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/72": {
+    "sha256": "f7a9661b059ffdcf2a149389ed0ce0c1895623695eabf8afcce1dfb73eb70cd2",
+    "size": 149065759,
+    "mtime_ns": 1704013742000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612-6.csv": {
+    "sha256": "5defc97e9f30f9e9ac929a704f87f34bf817c22e306aa4d5f3e24dba9d43678d",
+    "size": 69024458,
+    "mtime_ns": 1636169568000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1613_3.csv": {
+    "sha256": "5662c26c8fe27702be13df76f81ef6cdedecab83ad3bfa9d576ad686e063ded5",
+    "size": 85245207,
+    "mtime_ns": 1644660594000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1707_6.csv": {
+    "sha256": "ca341e7e94f73e48b4c6bcc523584c4af2c1e46d4012f22fb74fb3a81499e66a",
+    "size": 399165,
+    "mtime_ns": 1644907832000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/ts_0.csv": {
+    "sha256": "5f5822b60747876a8440f4bad35e7225a9958ae3d1f9c298ea8103f190de8f43",
+    "size": 61999195,
+    "mtime_ns": 1625196166000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/hm_1.csv": {
+    "sha256": "8d52a9711a86909c110e7e9150284b428b1327d600bc334a4fd8555227221097",
+    "size": 21740536,
+    "mtime_ns": 1644735760000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/web_0.csv": {
+    "sha256": "005883e98e16a3b76a756c5d4f3bd04b4e7c58af9d4675300ef67b22d528730f",
+    "size": 68361889,
+    "mtime_ns": 1597644622000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1616_6.csv": {
+    "sha256": "c7942405d9afb69c45454dad1174b09ee2b8e50d7f1c31f6653baad9b3961a07",
+    "size": 35420038,
+    "mtime_ns": 1644846924000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/wdev_3.csv": {
+    "sha256": "90172f815ea6aa3452d1b36f5d4994f9110f199ccf186201b3ee911d603a2316",
+    "size": 23298,
+    "mtime_ns": 1625196468000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/14": {
+    "sha256": "b6651d2522c475029a6df71daae8c43a67a6c52ef89ab9e40417725eb719f9af",
+    "size": 48531751,
+    "mtime_ns": 1704095646000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1618_0.csv": {
+    "sha256": "868f892032f293ee9e07a5a4310412aaac673a87a95c0ede5a093c5da0634752",
+    "size": 39604830,
+    "mtime_ns": 1644907594000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1618_3.csv": {
+    "sha256": "36d310d4539d949c44748fe2837900eeee21a5ee5657cd0fc251b36e146ad015",
+    "size": 36696583,
+    "mtime_ns": 1644907616000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/src2_0.csv": {
+    "sha256": "540c066f6ff1d4228c9575cd74d7cdb24644695a4de725697b682b48f45b5118",
+    "size": 51963542,
+    "mtime_ns": 1597644916000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612_3.csv": {
+    "sha256": "1a8b7dc200a9b70e22800323c5deb1dad8a5a7a95f90c5bbebd7146029f13187",
+    "size": 76771249,
+    "mtime_ns": 1644730834000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1618_4.csv": {
+    "sha256": "92284d5880bd411aa90f39ceb1875ac95525b0f8b4931886542425fae18078ca",
+    "size": 23924248,
+    "mtime_ns": 1644907622000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1620_6.csv": {
+    "sha256": "9e62eb46f079d811860c06056098734fc3d1c2ecefa09f0437cd05e192d38f4e",
+    "size": 35382285,
+    "mtime_ns": 1644907736000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/usr_2.csv": {
+    "sha256": "831000991468699aa99363cdf9fde9455ad8cdd0fa0106ef68e98011cef0f103",
+    "size": 395240153,
+    "mtime_ns": 1625196362000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1618_6.csv": {
+    "sha256": "75713657fecf1efc5f09f1f62f5051f9b4403edf3b6ad4e8d49a3149c854f1f5",
+    "size": 30780492,
+    "mtime_ns": 1644907630000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/78": {
+    "sha256": "02e5638822210c5fcc14f4e58f683460bee2e837987753eced831d6b6059bb64",
+    "size": 149288608,
+    "mtime_ns": 1704011432000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1614_3.csv": {
+    "sha256": "976b1d2e7e85846cf100fef21e1358e29137defd41bd661bdcdcc380a7e08ba0",
+    "size": 48184612,
+    "mtime_ns": 1644758328000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612-2.csv": {
+    "sha256": "0fcf871daf43ccf163744c0cb2abbd1fb12c1c57260752793bec4601e31a23b8",
+    "size": 127686575,
+    "mtime_ns": 1636169598000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/usr_0.csv": {
+    "sha256": "4baa1d12d01edd1ae6d1d6b7dd294dcaeebbcb1f493f84d2e9e7fcc862286df9",
+    "size": 78272629,
+    "mtime_ns": 1625196184000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612_2.csv": {
+    "sha256": "0fcf871daf43ccf163744c0cb2abbd1fb12c1c57260752793bec4601e31a23b8",
+    "size": 127686575,
+    "mtime_ns": 1644729180000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/proj_2.csv": {
+    "sha256": "14c9e20cd3eddd763a89554a0ac58653457009ec949ef721ccad03e533864941",
+    "size": 1085448384,
+    "mtime_ns": 1625195426000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1708_1.csv": {
+    "sha256": "6682ff1d851a2176f977df692e34a3761f741e345582baad7afa547a2859ea93",
+    "size": 54547435,
+    "mtime_ns": 1653618698000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1707_2.csv": {
+    "sha256": "dc1bf0b21fdb64d1026621b309173e91fac7404abbce81e5f3a7e55ba5892b5b",
+    "size": 3260506,
+    "mtime_ns": 1644907816000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/src2_2.csv": {
+    "sha256": "33c62026aa7d437529ba91ca18f23f4b66d814a5372d05fd0cb8d0527d739e98",
+    "size": 41614435,
+    "mtime_ns": 1625196072000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1617_2.csv": {
+    "sha256": "3e5ae5590211dacfd32c7b8cf7eeef78c59bdc6192d57f0bebb05cd841fef678",
+    "size": 25164590,
+    "mtime_ns": 1644907558000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/web_3.csv": {
+    "sha256": "2545eba0a721730c54babaa9b749d597ce86d93f50c717e7c51dd5e8a42f6f3a",
+    "size": 1096102,
+    "mtime_ns": 1625196530000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/web_2.csv": {
+    "sha256": "1b3f56313fcd208776e70237c80578aba9b9c338212b806ad63d67806a588a39",
+    "size": 194638137,
+    "mtime_ns": 1625196520000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/proj_4.csv": {
+    "sha256": "239da43a9f934f733d89327f2a54420aabaf250d4b7861aefd90550f23827479",
+    "size": 235800441,
+    "mtime_ns": 1625195390000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/prxy_0.csv": {
+    "sha256": "dec114ddcaa7da94579d8855150dab08462fce3c49d48a649ae5550002249340",
+    "size": 428037333,
+    "mtime_ns": 1625195452000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/hm_0.csv": {
+    "sha256": "394db80f87b03406371952bc3f43f13f60f88a6b5124123fde86b890bb00f522",
+    "size": 134128220,
+    "mtime_ns": 1698486662000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/proj_0.csv": {
+    "sha256": "166e6606e8598d9857bbd82133733471f0aafc46c231cad20b04329426eab26d",
+    "size": 150280016,
+    "mtime_ns": 1625195310000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1617_3.csv": {
+    "sha256": "c60826a3816de5bce2d1202341e30e98a6d7d30480bfd88857a5e1875d62d89c",
+    "size": 29135983,
+    "mtime_ns": 1644907566000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1613_4.csv": {
+    "sha256": "cf673c0d07bd4ae0458826d7daf2c2dbcc6d0212f5c6366ca401d0a56ef8fc81",
+    "size": 105387205,
+    "mtime_ns": 1644661348000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1613_2.csv": {
+    "sha256": "3dac3987d5a6fe51e965f095f989888995a831f4d1b36f6a954d6f02e7586f41",
+    "size": 172801222,
+    "mtime_ns": 1644658762000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1815_1.csv": {
+    "sha256": "d061d57cd5b3194fb23153944fef604a47eed971d27410d67c1bd32d60c4f4ce",
+    "size": 51439195,
+    "mtime_ns": 1644662462000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1619_2.csv": {
+    "sha256": "118d0574aab702070a3b73fb0cd333871d83b425dd96aa1d2987eb737332e3ae",
+    "size": 61726184,
+    "mtime_ns": 1644907658000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1619_4.csv": {
+    "sha256": "ae7ebcd00eed98134049d57d9e3fd836d4740e2d6113ee41e6a0afbc20b6a769",
+    "size": 30044038,
+    "mtime_ns": 1644907674000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1620_3.csv": {
+    "sha256": "88df60568369493ff7e28dd5b0730c29b270a33a0a44bdfb7c2f50e5fa71d2f7",
+    "size": 46909637,
+    "mtime_ns": 1644907720000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1612_0.csv": {
+    "sha256": "1e810ca65bd1b5a81ffa7e15d2ec3f145917daed206e5422e4fae9690dce9a9b",
+    "size": 103533004,
+    "mtime_ns": 1644728652000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1616_4.csv": {
+    "sha256": "b876227f292be5e15261f199586544e981400cfdb7fed747cde0671e5940d5d4",
+    "size": 29113290,
+    "mtime_ns": 1644805738000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1618_1.csv": {
+    "sha256": "17f7fdb94bcb80a1015953651285eddcb0b25a40a64ada27a9fb2de69fc35a17",
+    "size": 22664756,
+    "mtime_ns": 1644907602000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/wdev_0.csv": {
+    "sha256": "b51d377459b9e8fe64280ebf5c0881c9ec3fffb81aebb9c2739f14882f7af541",
+    "size": 39146408,
+    "mtime_ns": 1642580152000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1619_0.csv": {
+    "sha256": "8682885b266e9ae84cb5bca472aabe5e5686b52221808f670be789e7f85d5b46",
+    "size": 53522512,
+    "mtime_ns": 1644907642000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1615_0.csv": {
+    "sha256": "ec9da8554ce3eb81ef6ed5b7b0722400bb5b22be7d1f63f6d2f6e86b7d2869e1",
+    "size": 40050686,
+    "mtime_ns": 1644662278000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1615_6.csv": {
+    "sha256": "eb812201d18cbcd2b72e9e30a7d7db523979f2f591e9432375ce7fedd508655b",
+    "size": 59864047,
+    "mtime_ns": 1644755158000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/66": {
+    "sha256": "f5139bb6a45da20a47720b04351cb91410cf5aa604c4ce32d5c54e085fdc3cac",
+    "size": 154093475,
+    "mtime_ns": 1704092292000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/src1_0.csv": {
+    "sha256": "7b2a850de0482aaa112add32c1a696f471ef0f981a26280bc97e012c54cc2087",
+    "size": 1390657283,
+    "mtime_ns": 1625195658000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/src1_1.csv": {
+    "sha256": "99256eda8677ee6677d22d06ac4e79b7c1edbae69efb7371a614821c3ab55645",
+    "size": 1689515619,
+    "mtime_ns": 1625195748000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/mds_1.csv": {
+    "sha256": "6cfdb4b4d636925fbeffb887a00adba72af2f9c022d951737e39a37f6995ad3c",
+    "size": 61517722,
+    "mtime_ns": 1625195180000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/624": {
+    "sha256": "53ae7dcb99eb6fef8ff4d80f62c9360f8cf4f1445348da2392d851c636460719",
+    "size": 11040960,
+    "mtime_ns": 1704022114000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1613_0.csv": {
+    "sha256": "9bf06fe5aecbfd11ddec0c731a2a12e2ae9c5be4e29cd159498e46f59b3e8c52",
+    "size": 70811042,
+    "mtime_ns": 1644657970000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1617_0.csv": {
+    "sha256": "dc06edeb110fb9e569136ae520a62e495df564cb35999e7b0355fad10bccdf4c",
+    "size": 28889926,
+    "mtime_ns": 1644803822000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1614_6.csv": {
+    "sha256": "ad640c674972fd39bd8026902859f861214f18e3a42dec29017c625f0fda89db",
+    "size": 42438586,
+    "mtime_ns": 1644758706000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/wdev_1.csv": {
+    "sha256": "f80b860c6158dd7dd3194ac2d41fad911c22b4dd613708323172726e77a620dc",
+    "size": 36068,
+    "mtime_ns": 1625196448000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1620_0.csv": {
+    "sha256": "f25a6c6dda4604e2446c88c2484accd8568c126c8db7153431f10db883e68297",
+    "size": 41886655,
+    "mtime_ns": 1644907702000000000
+  },
+  "/home/HDD/abtrace/Trace/sortedTrace/1613_6.csv": {
+    "sha256": "3b79129eae2633bcaa0ee4aba8facca0ea104db2b8f5ac687210aaaa0c04ce31",
+    "size": 96235489,
+    "mtime_ns": 1644662156000000000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_445": {
+    "sha256": "0f7bb718a7eb9c53a9a3874b7f0b4c08787a0f903fe98f175d198d776c5c46c4",
+    "size": 10618323,
+    "mtime_ns": 1733995466323933000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_34": {
+    "sha256": "318f73d6c0707c2b7c5420f9822b112593e3948487c8a37a17544f2d26dfd553",
+    "size": 19343631,
+    "mtime_ns": 1733993985107263000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_138": {
+    "sha256": "360d19293e874dcdc1cab3d85a9c09aa978d43271e2dc4b665af2262c2b3a92c",
+    "size": 19263238,
+    "mtime_ns": 1733994214094286000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_198": {
+    "sha256": "5f0170abffec8099168eaa54c49b339924d06bcbf7bac35e7542493c8cc6d5b2",
+    "size": 19276805,
+    "mtime_ns": 1733994791341604000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_263": {
+    "sha256": "3561f5da7711d69ea02903408f5040d8e73d32f76ef787637a2ccecae9df4405",
+    "size": 24175252,
+    "mtime_ns": 1733995277808891000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_914": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 0,
+    "mtime_ns": 1734001833646711000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_145": {
+    "sha256": "3745b687b45e757fe9eb75c6eadd7850cc20f98fd985af196c869c157086bf26",
+    "size": 14286591,
+    "mtime_ns": 1733994390006263000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_772": {
+    "sha256": "d8de012a1378620f14f8078101dec4cf51333b6a1ccd09fba1a370c6c64b503f",
+    "size": 782604,
+    "mtime_ns": 1733996024262662000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_899": {
+    "sha256": "b19977c1a2fe85ca8f02185a379554ff4abd8da555d57c3729a9a767466e7048",
+    "size": 15432974,
+    "mtime_ns": 1733999438578405000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_623": {
+    "sha256": "0a1801dc72d793ff78b123eba3041a34e9105598de0df20a82634c11bb171eb0",
+    "size": 5431733,
+    "mtime_ns": 1733995873280935000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_31": {
+    "sha256": "18e66aa771794bed8f4708739cb8275284a4f85a857a7dd6aff3c5d78ef39d2b",
+    "size": 4210413,
+    "mtime_ns": 1733993756225660000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_538": {
+    "sha256": "ad010d2133fcfdaf0e71f75139d839d6883a0af9d1f68b366812a92ba285f4e2",
+    "size": 14357970,
+    "mtime_ns": 1733995712756867000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_187": {
+    "sha256": "655d5524c1a811db834e323efd569527e6137760cb547b8335b9a23fc061daee",
+    "size": 14203533,
+    "mtime_ns": 1733994564488872000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_13": {
+    "sha256": "23e4d39bf69272aef000b9b1c62d06a9b84999d7f5aca14f050a7e126081b446",
+    "size": 14591215,
+    "mtime_ns": 1733993605830467000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_221": {
+    "sha256": "0d8ad4bfe2a44599f5e7ad7c442de603a7fca6bb905ac19b05def5b7b46cc002",
+    "size": 14100493,
+    "mtime_ns": 1733995035765101000
+  },
+  "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_11": {
+    "sha256": "f100a01cc6f5c79dc6c770becf0c800228d54066d416d2f5c2fe968f35261df6",
+    "size": 9015168,
+    "mtime_ns": 1733993430974792000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_905": {
+    "sha256": "4c7551fe7418340bf5868d9696b40837eb53132a51ec97497179fd6edf279c69",
+    "size": 1938990,
+    "mtime_ns": 1733155945990972000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_927": {
+    "sha256": "fd904ff112b4ee5639ef892378ff8adc31f856f83c15af6172ab24bda78458c6",
+    "size": 482227,
+    "mtime_ns": 1733150998621607000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_850": {
+    "sha256": "e00803c953de95e0fdafe197e5b10a74ed95d3a7c5b004df0dca332ae4496357",
+    "size": 215615,
+    "mtime_ns": 1733126975574271000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_42": {
+    "sha256": "c816021742168cbd99e3a44d28c86259845bfc8406a89cca653793bb80c271c0",
+    "size": 4349406,
+    "mtime_ns": 1733108309607762000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_998": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 0,
+    "mtime_ns": 1733116360907459000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_213": {
+    "sha256": "fce538ad464d91c6f944102aa4a82ff57b87a34238db60355d5f519cdf869140",
+    "size": 44630330,
+    "mtime_ns": 1733140805121081000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_9": {
+    "sha256": "f569841bd9ee007beec70d0fc9445b0acaffab7f0a407f386805c19308be0484",
+    "size": 67599022,
+    "mtime_ns": 1733122448874503000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_315": {
+    "sha256": "0d848d4a7249bbd638e93290188919b83e4af4ebea61284cb31a4f9ed4ef3ff4",
+    "size": 3744102,
+    "mtime_ns": 1733138157789643000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_830": {
+    "sha256": "0a82366797ecbf576fee0bd348395d7109ea58bd2c05db8dc4032ef0a56d9980",
+    "size": 512599,
+    "mtime_ns": 1733166589050565000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_220": {
+    "sha256": "138f58331f5d9bb0f06d9f559152f8d3b72091086cbd2b5cfb5744c64ee4c842",
+    "size": 48690243,
+    "mtime_ns": 1733139479141464000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_101": {
+    "sha256": "f50a95d31fbeb930cf83433af30afa3ccc727a09f47d4810fc635179fea6f47b",
+    "size": 13336682,
+    "mtime_ns": 1733123000699418000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_569": {
+    "sha256": "e1fcda05857688ad14f91fd0a314273968cb0c9d89547efa41b7cd5e80a3664a",
+    "size": 8168259,
+    "mtime_ns": 1733109424380501000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_640": {
+    "sha256": "8ce9d664296b8038cbeaf70c6896aae0558e390d4d1cdb8f53b69e454741d496",
+    "size": 5427627,
+    "mtime_ns": 1733110506357015000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_23": {
+    "sha256": "ae1241486da8fdb8250e0b6d126fdc15ead82865dd1740eda39124015c78971d",
+    "size": 113906549,
+    "mtime_ns": 1733136852051778000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_818": {
+    "sha256": "e3bbb69f8b214b4a03b860b144fa6826cf218fa0cc4fba750de674fd721f627a",
+    "size": 3138,
+    "mtime_ns": 1733158581453154000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_44": {
+    "sha256": "ed3598c5be28bdf4a1efef133f169e241dd39b38a956871dda4519cc68ba746e",
+    "size": 10423059,
+    "mtime_ns": 1733108877157715000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_936": {
+    "sha256": "3a98be7f29673211b7ee481a9f9be0b536ce66743745662673dff9eb8d4e0e8f",
+    "size": 544453,
+    "mtime_ns": 1733145177293064000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_821": {
+    "sha256": "596bc4eacd31b4121f6e2b19b66a7cccbe6be88561882819968b96e2df27ed89",
+    "size": 95478,
+    "mtime_ns": 1733123537114473000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_632": {
+    "sha256": "6df20428cd598deac36e353a294a5376acbd8dbc04125b5d27a4e558a591a2ed",
+    "size": 6376378,
+    "mtime_ns": 1733109966134963000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_980": {
+    "sha256": "c498d31049034b43c02c3d884ed1287a037341d3ffffd1c9713f5692d90c1141",
+    "size": 44692,
+    "mtime_ns": 1733135100007857000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_717": {
+    "sha256": "eeaeeb39dfa17bf2548ab5121588c2df41b4b079ca4f9c2b8fb428588353ef08",
+    "size": 11253212,
+    "mtime_ns": 1733171219150163000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_858": {
+    "sha256": "e6db3d254be0695b88916980990abc492146dc0b3973e7452630487b430ccd2a",
+    "size": 1033515,
+    "mtime_ns": 1733113131149682000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_219": {
+    "sha256": "38107124bb117fe170af969f45a8720a9e0921c866ae55dc7cc36751442a4bf5",
+    "size": 106063798,
+    "mtime_ns": 1733137621821570000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_198": {
+    "sha256": "6b0c31db6ee20335e42aee7453caa73c3d6e075a85627548f521639d5e17b7ab",
+    "size": 59699137,
+    "mtime_ns": 1733140212947796000
+  },
+  "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_212": {
+    "sha256": "fc56d1722288160a76e9e75eead63510d34120328e3e1ca6d87b545605300f91",
+    "size": 11971859,
+    "mtime_ns": 1733138708882293000
+  }
+}

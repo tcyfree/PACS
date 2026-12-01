@@ -1,0 +1,43 @@
+{
+  "source": "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_221",
+  "raw_sha256": "0d8ad4bfe2a44599f5e7ad7c442de603a7fca6bb905ac19b05def5b7b46cc002",
+  "tick_ns": 1,
+  "reads": 140152,
+  "writes": 296941,
+  "bytes": 150148005888,
+  "multi_page_writes": 249009,
+  "write_pages": 6132423,
+  "remapped_writes": 0,
+  "factors": {
+    "1": {
+      "path": "/home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/1x/Ali_24h_221.csv",
+      "sha256": "a7d2e66aa979a81fe937befc957d5f46c3fd21312d2742fa9eff4002e79d2341",
+      "span_ns": 86399517488000
+    },
+    "0.5": {
+      "path": "/home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/0.5x/Ali_24h_221.csv",
+      "sha256": "047fe47c072ee2687c9a2e0254893a82d175e051944ca3f2889e95c8c15a48d8",
+      "span_ns": 43199758744000
+    },
+    "0.2": {
+      "path": "/home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/0.2x/Ali_24h_221.csv",
+      "sha256": "40118d6b16d6b277c6b0ed48215a6ef6115722a9df9ad2cea89bc4f96d33a5cb",
+      "span_ns": 17279903497600
+    },
+    "0.1": {
+      "path": "/home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/0.1x/Ali_24h_221.csv",
+      "sha256": "aee1ab303adb33772f828f72c8d262ed8a4498ea9872f26250ed458d30bb1d45",
+      "span_ns": 8639951748800
+    },
+    "0.05": {
+      "path": "/home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/0.05x/Ali_24h_221.csv",
+      "sha256": "1ea9f6869d808a90af6dea22ee5ff63147f690ef896573b04f7ed5c215179cfc",
+      "span_ns": 4319975874400
+    },
+    "0.01": {
+      "path": "/home/network/Desktop/Project/PACS/MQSim/outputs/mqsim-soml-read-pe300-invalid90-hm0-similar/inputs/0.01x/Ali_24h_221.csv",
+      "sha256": "dece58adf999bf9fa424fcd7432ed1d5bf1a95a79f4847da2464b69da9232982",
+      "span_ns": 863995174880
+    }
+  }
+}

@@ -1,0 +1,26 @@
+--- a/src/exec/Host_System.cpp
++++ b/src/exec/Host_System.cpp
+@@ -168,6 +168,10 @@
+ 	std::string tmp;
+ 	tmp = ID();
+ 	xmlwriter.Write_open_tag(tmp);
++	if (Device_Parameter_Set::Preconditioning_Invalid_Physical_Page_Percentage > 0
++		&& Device_Parameter_Set::Caching_Mechanism == SSD_Components::Caching_Mechanism::SIMPLE) {
++		xmlwriter.Write_attribute_string("Fixed_Prefill_Workload_Profile", "unused");
++	}
+ 
+ 	for (auto &flow : IO_flows) {
+ 		flow->Report_results_in_XML("Host", xmlwriter);
+@@ -179,6 +183,12 @@
+ std::vector<Utils::Workload_Statistics*> Host_System::get_workloads_statistics()
+ {
+ 	std::vector<Utils::Workload_Statistics*> stats;
++	// Fixed physical prefill returns before using per-flow statistics. The
++	// simple cache's warmup does not consume them either.
++	if (Device_Parameter_Set::Preconditioning_Invalid_Physical_Page_Percentage > 0
++		&& Device_Parameter_Set::Caching_Mechanism == SSD_Components::Caching_Mechanism::SIMPLE) {
++		return stats;
++	}
+ 
+ 	for (auto &workload : IO_flows) {
+ 		Utils::Workload_Statistics* s = new Utils::Workload_Statistics;

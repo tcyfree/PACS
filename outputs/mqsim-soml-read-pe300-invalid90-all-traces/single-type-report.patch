@@ -1,0 +1,20 @@
+--- a/src/host/IO_Flow_Base.cpp
++++ b/src/host/IO_Flow_Base.cpp
+@@ -662,7 +662,7 @@
+ 		xmlwriter.Write_attribute_string(attr, val);
+ 
+ 		/**/attr = "Device_Response_Time_READ";
+-		val = std::to_string((uint32_t)(STAT_sum_device_response_time_read / STAT_serviced_read_request_count / SIM_TIME_TO_MICROSECONDS_COEFF));
++		val = (STAT_serviced_read_request_count ? std::to_string((uint32_t)(STAT_sum_device_response_time_read / STAT_serviced_read_request_count / SIM_TIME_TO_MICROSECONDS_COEFF)) : std::string("N/A"));
+ 		xmlwriter.Write_attribute_string(attr, val);
+ 
+ 		/**/attr = "Min_Device_Response_Time_READ";
+@@ -674,7 +674,7 @@
+ 		xmlwriter.Write_attribute_string(attr, val);
+ 
+ 		/**/attr = "Device_Response_Time_WRITE";
+-		val = std::to_string((uint32_t)(STAT_sum_device_response_time_write / STAT_serviced_write_request_count / SIM_TIME_TO_MICROSECONDS_COEFF));
++		val = (STAT_serviced_write_request_count ? std::to_string((uint32_t)(STAT_sum_device_response_time_write / STAT_serviced_write_request_count / SIM_TIME_TO_MICROSECONDS_COEFF)) : std::string("N/A"));
+ 		xmlwriter.Write_attribute_string(attr, val);
+ 
+ 		/**/attr = "Min_Device_Response_Time_WRITE";
