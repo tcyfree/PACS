@@ -58,6 +58,7 @@ namespace SSD_Components
 		bool Use_dynamic_wearleveling();
 		bool Use_static_wearleveling();
 		bool Stop_servicing_writes(const NVM::FlashMemory::Physical_Page_Address& plane_address);
+		bool Insufficient_free_blocks_for_writes(std::size_t free_blocks) const;
 
 		/**/static void handle_transaction_serviced_signal_from_PHY(NVM_Transaction_Flash* transaction);
 		/*Inconsistency*/NVM_PHY_ONFI* flash_controller;

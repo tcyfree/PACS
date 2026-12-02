@@ -1,6 +1,8 @@
 #include "Block_Latency_Profile.h"
 
 #include <fstream>
+#include <iterator>
+#include <numeric>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -11,6 +13,11 @@ namespace NVM
 	{
 		namespace
 		{
+			sim_time_type program_mean(const std::vector<sim_time_type>& program)
+			{
+				return static_cast<sim_time_type>(std::accumulate(program.begin(), program.end(), 0.0L) / program.size());
+			}
+
 			sim_time_type read_time(std::istringstream& row)
 			{
 				std::string input;
@@ -27,12 +34,25 @@ namespace NVM
 
 		Block_Latency_Profile::Block_Latency_Profile(unsigned int channels, unsigned int chips, unsigned int dies,
 			unsigned int planes, unsigned int block_count, const std::vector<sim_time_type>& program,
-			sim_time_type erase, const std::string& filename)
+			sim_time_type erase, const std::string& filename, const PE_Tables& pe_tables, Erase_Count count)
 			: chips_per_channel(chips), dies_per_chip(dies), planes_per_die(planes), blocks_per_plane(block_count),
-			default_program(program), default_erase(erase)
+			erase_count(std::move(count))
 		{
-			if (default_program.empty()) {
-				throw std::invalid_argument("Block latency profiles require Wordline_Program_Latencies");
+			if (program.empty() && pe_tables.empty()) {
+				throw std::invalid_argument("Block latency profiles require a wordline program latency table");
+			}
+			if (!program.empty()) {
+				pe_profiles.emplace(0, Timings{erase, program, program_mean(program)});
+			}
+			const auto wordlines = program.empty() ? pe_tables.begin()->second.size() : program.size();
+			for (const auto& entry : pe_tables) {
+				if (entry.first == 0 || wordlines == 0 || entry.second.size() != wordlines) {
+					throw std::invalid_argument("Invalid P/E wordline profile");
+				}
+				pe_profiles.emplace(entry.first, Timings{erase, entry.second, program_mean(entry.second)});
+			}
+			if (pe_profiles.size() > 1 && !erase_count) {
+				throw std::invalid_argument("Multiple P/E profiles require a block erase counter");
 			}
 			if (filename.empty()) {
 				return;
@@ -58,10 +78,11 @@ namespace NVM
 					}
 					Timings timings;
 					timings.erase = read_time(row);
-					timings.program.reserve(program.size());
-					for (std::size_t wl = 0; wl < program.size(); ++wl) {
+					timings.program.reserve(wordlines);
+					for (std::size_t wl = 0; wl < wordlines; ++wl) {
 						timings.program.push_back(read_time(row));
 					}
+					timings.mean_program = program_mean(timings.program);
 					std::string extra;
 					if (row >> extra) {
 						throw std::invalid_argument("too many wordline latencies");
@@ -85,16 +106,37 @@ namespace NVM
 				* dies_per_chip + address.DieID) * planes_per_die + address.PlaneID) * blocks_per_plane + address.BlockID;
 		}
 
+		const Block_Latency_Profile::Timings& Block_Latency_Profile::timings_for(const Physical_Page_Address& address) const
+		{
+			if (!blocks.empty()) {
+				const auto entry = blocks.find(Block_index(address));
+				if (entry != blocks.end()) {
+					return entry->second; // Explicit per-block timings take precedence.
+				}
+			}
+			if (pe_profiles.size() > 1) {
+				const auto next = pe_profiles.upper_bound(erase_count(address));
+				if (next != pe_profiles.begin()) {
+					return std::prev(next)->second;
+				}
+			}
+			// New blocks use the earliest calibrated curve, including below its measurement P/E.
+			return pe_profiles.begin()->second;
+		}
+
 		const std::vector<sim_time_type>& Block_Latency_Profile::Program_times(const Physical_Page_Address& address) const
 		{
-			const auto entry = blocks.find(Block_index(address));
-			return entry == blocks.end() ? default_program : entry->second.program;
+			return timings_for(address).program;
+		}
+
+		sim_time_type Block_Latency_Profile::Mean_program_time(const Physical_Page_Address& address) const
+		{
+			return timings_for(address).mean_program;
 		}
 
 		sim_time_type Block_Latency_Profile::Erase_time(const Physical_Page_Address& address) const
 		{
-			const auto entry = blocks.find(Block_index(address));
-			return entry == blocks.end() ? default_erase : entry->second.erase;
+			return timings_for(address).erase;
 		}
 	}
 }

@@ -152,14 +152,14 @@ namespace SSD_Components {
 	}
 
 	double NVM_PHY_ONFI_NVDDR2::Estimate_pacs_page_program(
-		const NVM::FlashMemory::Physical_Page_Address& address, flash_page_ID_type page_id, bool use_average) const
+		const NVM::FlashMemory::Physical_Page_Address& address, bool use_average) const
 	{
-		if (use_average) {
-			return pacs->Adaptive_options().average_program_latency;
-		}
 		const auto* chip = channels[address.ChannelID]->Chips[address.ChipID];
-		return pacs && pacs->Uses_online_program_profiling() ? estimate_pacs_program_for_type(address, chip->Get_page_type(page_id))
-			: chip->Get_configured_program_latency(page_id);
+		if (use_average) {
+			return chip->Get_average_program_latency(address, pacs->Adaptive_options().average_program_latency);
+		}
+		return pacs && pacs->Uses_online_program_profiling() ? estimate_pacs_program_for_type(address, chip->Get_page_type(address.PageID))
+			: chip->Get_configured_program_latency(address);
 	}
 
 	void DieBookKeepingEntry::Queue_Statistics::Update(bool enqueue, bool user_write, bool user_read,
@@ -225,8 +225,10 @@ namespace SSD_Components {
 				if (pacs && pacs->Uses_online_program_profiling()) {
 					update(die.PACS_queued_programs[chip->Get_page_type(address.PageID)], 1);
 				} else {
-					update(die.PACS_queued_program_time, chip->Get_configured_program_latency(address.PageID));
-					update(die.PACS_queued_program_count, 1);
+					update(die.PACS_queued_program_time, chip->Get_configured_program_latency(address));
+					if (pacs) {
+						update(die.PACS_queued_average_program_time, chip->Get_average_program_latency(address, pacs->Adaptive_options().average_program_latency));
+					}
 				}
 				break;
 			case Transaction_Type::ERASE:
@@ -254,8 +256,7 @@ namespace SSD_Components {
 	{
 		const auto& chip = bookKeepingTable[address.ChannelID][address.ChipID];
 		const auto& die = chip.Die_book_keeping_records[address.DieID];
-		const auto queued_program = use_average ? die.PACS_queued_program_count * pacs->Adaptive_options().average_program_latency
-			: die.PACS_queued_program_time;
+		const auto queued_program = use_average ? die.PACS_queued_average_program_time : die.PACS_queued_program_time;
 		double remaining = die.PACS_queued_fixed_work + queued_program;
 		for (unsigned int type = 0; type < die.PACS_queued_programs.size(); ++type) {
 			if (die.PACS_queued_programs[type]) {
@@ -269,7 +270,7 @@ namespace SSD_Components {
 		const auto* command = die.ActiveCommand;
 		if (command->CommandCode == CMD_PROGRAM_PAGE || command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK) {
 			const auto& active = command->Address.front();
-			return remaining + std::max(0.0, double(die.PACS_program_start) - now + Estimate_pacs_page_program(active, active.PageID, use_average));
+			return remaining + std::max(0.0, double(die.PACS_program_start) - now + Estimate_pacs_page_program(active, use_average));
 		}
 		const auto array_remaining = std::max(die.Expected_finish_time, now) - now;
 		if (command->CommandCode == CMD_READ_PAGE) {
@@ -283,7 +284,7 @@ namespace SSD_Components {
 		if (command->CommandCode == CMD_READ_PAGE_COPYBACK) {
 			const auto& active = command->Address.front();
 			return remaining + array_remaining + channels[active.ChannelID]->ProgramCommandTime[1]
-				+ Estimate_pacs_page_program(active, active.PageID, use_average);
+				+ Estimate_pacs_page_program(active, use_average);
 		}
 		return remaining + array_remaining;
 	}

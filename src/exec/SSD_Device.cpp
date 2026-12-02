@@ -73,7 +73,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 
 		sim_time_type *read_latencies, *write_latencies;
 		sim_time_type average_flash_read_latency = 0, average_flash_write_latency = 0; //Required for FTL initialization
-		const auto& wordline_program_latencies = parameters->Flash_Parameters.Wordline_Program_Latencies;
+		const auto& wordline_program_latencies = parameters->Flash_Parameters.Initial_wordline_program_latencies();
 
 		//Step 1: create memory chips (flash chips in our case)
 		switch (parameters->Flash_Parameters.Flash_Technology)
@@ -116,16 +116,6 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 				wordline_program_latencies.begin(), wordline_program_latencies.end(), 0.0L) / wordline_program_latencies.size());
 			PRINT_MESSAGE("Using program latencies for " << wordline_program_latencies.size() << " wordlines")
 		}
-		using NVM::FlashMemory::Block_Latency_Profile;
-		std::shared_ptr<const Block_Latency_Profile> block_profiles;
-		const auto& profile_file = parameters->Flash_Parameters.Block_Latency_Profile_File;
-		if (parameters->QSTR_MED_Enabled || !profile_file.empty()) {
-			block_profiles = std::make_shared<Block_Latency_Profile>(parameters->Flash_Channel_Count,
-				parameters->Chip_No_Per_Channel, parameters->Flash_Parameters.Die_No_Per_Chip,
-				parameters->Flash_Parameters.Plane_No_Per_Die, parameters->Flash_Parameters.Block_No_Per_Plane,
-				wordline_program_latencies, parameters->Flash_Parameters.Block_Erase_Latency, profile_file);
-			PRINT_MESSAGE("Loaded " << block_profiles->Override_count() << " per-block NAND latency profiles")
-		}
 
 		//Step 2: create memory channels to connect chips to the controller
 		this->Channel_count = parameters->Flash_Channel_Count;
@@ -145,9 +135,6 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																		parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block,
 																read_latencies, write_latencies, wordline_program_latencies, parameters->Flash_Parameters.Block_Erase_Latency,
 																		parameters->Flash_Parameters.Suspend_Program_Time, parameters->Flash_Parameters.Suspend_Erase_Time);
-					if (block_profiles) {
-						chips[chip_cntr]->Set_block_latency_profile(block_profiles);
-					}
 					Simulator->AddObject(chips[chip_cntr]); //Each simulation object (a child of MQSimEngine::Sim_Object) should be added to the engine
 				}
 				channels[channel_cntr] = new SSD_Components::ONFI_Channel_NVDDR2(channel_cntr, parameters->Chip_No_Per_Channel,
@@ -258,6 +245,29 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 													  parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 													  parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block);
 		ftl->BlockManager = fbm;
+		using NVM::FlashMemory::Block_Latency_Profile;
+		std::shared_ptr<const Block_Latency_Profile> block_profiles;
+		const auto& profile_file = parameters->Flash_Parameters.Block_Latency_Profile_File;
+		const auto& pe_tables = parameters->Flash_Parameters.Wordline_Program_Latencies_By_PE;
+		if (parameters->QSTR_MED_Enabled || !profile_file.empty() || !pe_tables.empty()) {
+			// GC updates this counter on erase completion, before returning the block to the free pool.
+			const auto erase_count = [this](const NVM::FlashMemory::Physical_Page_Address& address) {
+				return fbm->Get_plane_bookkeeping_entry(address)->Blocks[address.BlockID].Erase_count;
+			};
+			block_profiles = std::make_shared<Block_Latency_Profile>(Channel_count, Chip_no_per_channel,
+				parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
+				parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Wordline_Program_Latencies,
+				parameters->Flash_Parameters.Block_Erase_Latency, profile_file, pe_tables, erase_count);
+			for (auto* channel : Channels) {
+				for (unsigned int chip = 0; chip < Chip_no_per_channel; ++chip) {
+					static_cast<SSD_Components::ONFI_Channel_NVDDR2*>(channel)->Chips[chip]->Set_block_latency_profile(block_profiles);
+				}
+			}
+			PRINT_MESSAGE("Loaded " << block_profiles->Override_count() << " per-block NAND latency profiles")
+			if (!pe_tables.empty()) {
+				PRINT_MESSAGE("Using " << block_profiles->PE_profile_count() << " wordline program latency profiles by block erase count")
+			}
+		}
 
 		//Step 7: create Address_Mapping_Unit
 		SSD_Components::Address_Mapping_Unit_Base *amu;

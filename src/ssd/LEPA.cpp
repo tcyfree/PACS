@@ -57,7 +57,7 @@ namespace SSD_Components
 
 	sim_time_type LEPA::program_time(const NVM::FlashMemory::Physical_Page_Address& address) const
 	{
-		return controller.Get_chip(address.ChannelID, address.ChipID)->Get_configured_program_latency(address.PageID);
+		return controller.Get_chip(address.ChannelID, address.ChipID)->Get_configured_program_latency(address);
 	}
 
 	uint64_t LEPA::Write_allocation_cost(const NVM::FlashMemory::Physical_Page_Address& address) const

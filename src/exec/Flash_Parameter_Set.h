@@ -1,6 +1,7 @@
 #ifndef FLASH_PARAMETER_SET_H
 #define FLASH_PARAMETER_SET_H
 
+#include <map>
 #include <string>
 #include <vector>
 #include "../sim/Sim_Defs.h"
@@ -19,6 +20,8 @@ public:
 	static sim_time_type Page_Program_Latency_CSB;
 	static sim_time_type Page_Program_Latency_MSB;
 	static std::vector<sim_time_type> Wordline_Program_Latencies; // Nanoseconds, ordered by wordline ID
+	static std::map<unsigned int, std::vector<sim_time_type>> Wordline_Program_Latencies_By_PE; // Tables indexed by block P/E cycles
+	static const std::vector<sim_time_type>& Initial_wordline_program_latencies();
 	static std::string Block_Latency_Profile_File;
 	static sim_time_type Block_Erase_Latency;//Block erase latency in nano-seconds
 	static unsigned int Block_PE_Cycles_Limit;

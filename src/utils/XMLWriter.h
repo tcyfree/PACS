@@ -17,6 +17,7 @@ namespace Utils
 		void Write_close_tag();
 		void Write_start_element_tag(const std::string);
 		void Write_end_element_tag();
+		void Write_end_element_tag(const std::string& value);
 		void Write_attribute(const std::string);
 		void Write_string(const std::string);
 		void Write_attribute_string(const std::string attribute_name, const std::string attribute_value);

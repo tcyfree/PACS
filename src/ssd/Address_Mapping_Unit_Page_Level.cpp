@@ -1,6 +1,7 @@
 #include <cmath>
 #include <assert.h>
 #include <functional>
+#include <iterator>
 #include <stdexcept>
 #include <limits>
 #include <unordered_set>
@@ -529,6 +530,13 @@ namespace SSD_Components
 
 	using NVM::FlashMemory::Physical_Page_Address;
 
+	static void set_current_write_page(Physical_Page_Address& address, const PlaneBookKeepingType& plane, stream_id_type stream)
+	{
+		const auto* block = plane.Data_wf[stream];
+		address.BlockID = block->BlockID;
+		address.PageID = block->Current_page_write_index;
+	}
+
 	static Physical_Page_Address cwdp_target(LPA_type lpa, const AddressMappingDomain& domain)
 	{
 		return Physical_Page_Address(domain.Channel_ids[lpa % domain.Channel_no],
@@ -591,6 +599,8 @@ namespace SSD_Components
 		const bool adaptive_single_page = transactionList.size() == 1 && pacs && pacs->Adaptive_options().enabled;
 		const auto plan = pacs && pacs->Request_level_enabled() && (transactionList.size() > 1 || adaptive_single_page)
 			? plan_pacs_request(transactionList) : PACS_Write_Plan{};
+		const bool uses_block_timings = !plan.addresses.empty() && !pacs->Uses_online_program_profiling()
+			&& phy->Get_chip(0, 0)->Has_PE_profiles();
 		std::size_t next_target = 0, redirected_pages = 0, crossed_pages = 0, changed_planes = 0, placed_as_planned = 0, placed_pages = 0;
 		for (std::list<NVM_Transaction*>::const_iterator it = transactionList.begin();
 			it != transactionList.end(); ) {
@@ -608,7 +618,8 @@ namespace SSD_Components
 				redirected_pages += channel_changed || address.ChipID != original.ChipID || plane_changed;
 				++placed_pages;
 				placed_as_planned += target && address.ChannelID == target->ChannelID && address.ChipID == target->ChipID
-					&& address.DieID == target->DieID && address.PlaneID == target->PlaneID;
+					&& address.DieID == target->DieID && address.PlaneID == target->PlaneID
+					&& (!uses_block_timings || (address.BlockID == target->BlockID && address.PageID == target->PageID));
 			}
 		}
 		if (!plan.addresses.empty() && adaptive_single_page) {
@@ -1468,7 +1479,8 @@ namespace SSD_Components
 		std::vector<double> average_die_ready(need_average ? die_count : 0);
 		std::vector<double> initial_channel_ready(channel_count);
 		std::vector<double> read_activity(interference_aware ? die_count : 0);
-		std::vector<flash_page_ID_type> initial_frontier(die_count * plane_no_per_die);
+		std::vector<std::size_t> initial_frontier(die_count * plane_no_per_die);
+		std::vector<const PlaneBookKeepingType*> planes(initial_frontier.size());
 		std::vector<bool> blocked(initial_frontier.size());
 		const auto now = Simulator->Time();
 		for (unsigned int channel = 0; channel < channel_count; ++channel) {
@@ -1488,29 +1500,50 @@ namespace SSD_Components
 					for (unsigned int plane = 0; plane < plane_no_per_die; ++plane) {
 						address.PlaneID = plane;
 						const auto index = plane_index(address);
-						initial_frontier[index] = block_manager->Get_plane_bookkeeping_entry(address)->Data_wf[stream]->Current_page_write_index;
+						planes[index] = block_manager->Get_plane_bookkeeping_entry(address);
+						initial_frontier[index] = planes[index]->Data_wf[stream]->Current_page_write_index;
 						blocked[index] = ftl->GC_and_WL_Unit->Stop_servicing_writes(address);
 					}
 				}
 			}
 		}
 		auto frontier = initial_frontier;
-		const auto take_next_page = [&](const Physical_Page_Address& address) {
-			auto& next_page = frontier[plane_index(address)];
-			const auto page_id = next_page;
-			next_page = (next_page + 1) % pages_no_per_block;
-			return page_id;
+		const bool uses_block_timings = !online_profiling && flash_controller->Get_chip(0, 0)->Has_PE_profiles();
+		const auto resolve_slot = [&](Physical_Page_Address& address, std::size_t slot) {
+			const auto& plane = *planes[plane_index(address)];
+			if (slot < pages_no_per_block) {
+				address.BlockID = plane.Data_wf[stream]->BlockID;
+				address.PageID = static_cast<flash_page_ID_type>(slot);
+				return true;
+			}
+			address.PageID = static_cast<flash_page_ID_type>(slot % pages_no_per_block);
+			// A static WL table and online page-type profiling only need the wrapped page ID.
+			if (!uses_block_timings) {
+				return true;
+			}
+			const auto blocks_consumed = slot / pages_no_per_block;
+			if (blocks_consumed > plane.Free_block_pool.size()
+				|| ftl->GC_and_WL_Unit->Insufficient_free_blocks_for_writes(plane.Free_block_pool.size() - blocks_consumed)) {
+				return false;
+			}
+			// PACS and QSTR-MED are mutually exclusive. The host allocator takes
+			// successive replacement frontiers from the front of this ordered pool.
+			address.BlockID = std::next(plane.Free_block_pool.begin(), blocks_consumed - 1)->second->BlockID;
+			return true;
 		};
-		const auto page_type_at = [this](const Physical_Page_Address& address, flash_page_ID_type page_id) {
-			return flash_controller->Get_chip(address.ChannelID, address.ChipID)->Get_page_type(page_id);
+		const auto page_type_at = [this](const Physical_Page_Address& address) {
+			return flash_controller->Get_chip(address.ChannelID, address.ChipID)->Get_page_type(address.PageID);
 		};
-		for (auto& page : pages) {
-			if (blocked[plane_index(page.original)]) {
+		for (std::size_t i = 0; i < pages.size(); ++i) {
+			auto& page = pages[i];
+			const auto lane = plane_index(page.original);
+			if (blocked[lane] || !resolve_slot(page.original, frontier[lane]++)) {
 				return {};
 			}
 			if (online_profiling) {
-				page.reference_type = page_type_at(page.original, take_next_page(page.original));
+				page.reference_type = page_type_at(page.original);
 			}
+			original_plan[i] = page.original;
 		}
 
 		enum class Pending { READ_COMMAND, READ_DATA_OUT, PROGRAM, DONE };
@@ -1523,15 +1556,18 @@ namespace SSD_Components
 			channel_ready = initial_channel_ready;
 			std::fill(data_ready.begin(), data_ready.end(), 0.0);
 			for (std::size_t i = 0; i < pages.size(); ++i) {
-				const auto page_id = take_next_page(plan[i]);
+				auto address = plan[i];
+				if (!resolve_slot(address, frontier[plane_index(address)]++)) {
+					return impossible;
+				}
 				const auto& original = pages[i].original;
 				if (online_profiling && (plan[i].ChannelID != original.ChannelID || plan[i].ChipID != original.ChipID)) {
-					const auto type = page_type_at(plan[i], page_id);
-					if (type != pages[i].reference_type || pacs->Estimate_program_latency(plan[i], type) == 0) {
+					const auto type = page_type_at(address);
+					if (type != pages[i].reference_type || pacs->Estimate_program_latency(address, type) == 0) {
 						return impossible;
 					}
 				}
-				program_times[i] = phy->Estimate_pacs_page_program(plan[i], page_id, use_average);
+				program_times[i] = phy->Estimate_pacs_page_program(address, use_average);
 				pending[i] = pages[i].read.command ? Pending::READ_COMMAND : Pending::PROGRAM;
 			}
 
@@ -1678,13 +1714,13 @@ namespace SSD_Components
 				best_finish = local_finish;
 				best_score = score_plan(local_finish, plan);
 				if (target_finish > 0 || adaptive.screening_beta >= 0) {
-					const auto page_after_prefix = [&](const Physical_Page_Address& address, std::size_t i) {
+					const auto page_after_prefix = [&](Physical_Page_Address& address, std::size_t i) {
 						const auto lane = plane_index(address);
 						std::size_t next_page = initial_frontier[lane];
 						for (std::size_t earlier = 0; earlier < i; ++earlier) {
 							next_page += plane_index(plan[earlier]) == lane;
 						}
-						return static_cast<flash_page_ID_type>(next_page % pages_no_per_block);
+						return resolve_slot(address, next_page);
 					};
 					for (auto& critical : critical_pages) {
 						const auto i = critical.index;
@@ -1708,9 +1744,9 @@ namespace SSD_Components
 							for (unsigned int w = 0; w < domain.Chip_no; ++w) {
 								for (unsigned int d = 0; d < domain.Die_no; ++d) {
 									for (unsigned int p = 0; p < domain.Plane_no; ++p) {
-										const Physical_Page_Address address(channel, domain.Chip_ids[w], domain.Die_ids[d], domain.Plane_ids[p]);
-										if (!blocked[plane_index(address)]) {
-											const double program = phy->Estimate_pacs_page_program(address, page_after_prefix(address, i), use_average);
+										Physical_Page_Address address(channel, domain.Chip_ids[w], domain.Die_ids[d], domain.Plane_ids[p]);
+										if (!blocked[plane_index(address)] && page_after_prefix(address, i)) {
+											const double program = phy->Estimate_pacs_page_program(address, use_average);
 											critical.candidates.push_back({address, candidate_priority(address, program), true});
 										}
 									}
@@ -1807,6 +1843,18 @@ namespace SSD_Components
 		PACS_Search_Statistics selected_search;
 		const bool use_average = adaptive.use_average_program_latency;
 		auto selected = optimize_plan(use_average, selected_search);
+		const auto resolve_plan = [&](PACS_Write_Plan& plan) {
+			frontier = initial_frontier;
+			for (auto& address : plan.addresses) {
+				if (!resolve_slot(address, frontier[plane_index(address)]++)) {
+					return false;
+				}
+			}
+			return true;
+		};
+		if (!resolve_plan(selected)) {
+			return {};
+		}
 		if (read_weight > 0) {
 			const auto original_cost = estimate_read_cost(original_plan);
 			pacs->Record_read_parallelism(original_cost, estimate_read_cost(selected.addresses));
@@ -1825,7 +1873,10 @@ namespace SSD_Components
 		}
 
 		PACS_Search_Statistics shadow_search;
-		const auto shadow = optimize_plan(!use_average, shadow_search);
+		auto shadow = optimize_plan(!use_average, shadow_search);
+		if (!resolve_plan(shadow)) {
+			return selected;
+		}
 		const auto& mean_plan = use_average ? selected.addresses : shadow.addresses;
 		const auto& full_plan = use_average ? shadow.addresses : selected.addresses;
 
@@ -1838,11 +1889,9 @@ namespace SSD_Components
 		comparison.mean_plan_finish = estimate_plan(mean_plan, finish, false);
 		comparison.full_finish = estimate_plan(full_plan, finish, false);
 
-		// A slot is identified by its plane and unwrapped write ordinal, including
-		// any extra allocation caused by a preceding page moving to that plane.
-		std::vector<std::size_t> original_slots(initial_frontier.begin(), initial_frontier.end());
-		auto mean_slots = original_slots;
-		auto full_slots = original_slots;
+		auto original_slots = initial_frontier;
+		auto mean_slots = initial_frontier;
+		auto full_slots = initial_frontier;
 		for (std::size_t i = 0; i < pages.size(); ++i) {
 			const auto& a = original_plan[i];
 			const auto& b = mean_plan[i];
@@ -1855,8 +1904,8 @@ namespace SSD_Components
 			comparison.mean_to_full_lanes += b_lane != c_lane;
 			comparison.same_die_plane_changes += die_index(a) == die_index(c) && a.PlaneID != c.PlaneID;
 
-			const double original_program = phy->Estimate_pacs_page_program(a, a_slot % pages_no_per_block, false);
-			const double selected_program = phy->Estimate_pacs_page_program(c, c_slot % pages_no_per_block, false);
+			const double original_program = phy->Estimate_pacs_page_program(a, false);
+			const double selected_program = phy->Estimate_pacs_page_program(c, false);
 			double min_program = impossible, max_program = 0, min_load = impossible, max_load = 0;
 			// Use the CWDP prefix for every candidate so the measured gap has a
 			// common write frontier even when the two optimizers diverge.
@@ -1868,13 +1917,12 @@ namespace SSD_Components
 					for (unsigned int di = 0; di < die_options; ++di) {
 						const auto die = vary_die ? domain.Die_ids[di] : a.DieID;
 						for (unsigned int pi = 0; pi < domain.Plane_no; ++pi) {
-							const Physical_Page_Address candidate(channel, domain.Chip_ids[wi], die, domain.Plane_ids[pi]);
+							Physical_Page_Address candidate(channel, domain.Chip_ids[wi], die, domain.Plane_ids[pi]);
 							const auto lane = plane_index(candidate);
-							if (blocked[lane]) {
+							if (blocked[lane] || !resolve_slot(candidate, original_slots[lane])) {
 								continue;
 							}
-							const auto page_id = original_slots[lane] % pages_no_per_block;
-							const double program = phy->Estimate_pacs_page_program(candidate, page_id, false);
+							const double program = phy->Estimate_pacs_page_program(candidate, false);
 							const double load = std::max(initial_channel_ready[candidate.ChannelID], configured_die_ready[die_index(candidate)]);
 							min_program = std::min(min_program, program);
 							max_program = std::max(max_program, program);
@@ -1912,22 +1960,18 @@ namespace SSD_Components
 			}
 		}
 
-		const auto next_page = [this, transaction](const Physical_Page_Address& address) {
-			const auto* frontier = block_manager->Get_plane_bookkeeping_entry(address)->Data_wf[transaction->Stream_id];
-			return frontier->Current_page_write_index;
-		};
-		const auto page_type_at = [this](const Physical_Page_Address& address, flash_page_ID_type page_id) {
-			return flash_controller->Get_chip(address.ChannelID, address.ChipID)->Get_page_type(page_id);
+		const auto page_type_at = [this](const Physical_Page_Address& address) {
+			return flash_controller->Get_chip(address.ChannelID, address.ChipID)->Get_page_type(address.PageID);
 		};
 		const auto* phy = static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
-		const auto baseline_page_id = next_page(baseline);
-		const auto baseline_page_type = page_type_at(baseline, baseline_page_id);
+		set_current_write_page(baseline, *block_manager->Get_plane_bookkeeping_entry(baseline), transaction->Stream_id);
+		const auto baseline_page_type = page_type_at(baseline);
 		const bool use_average = pacs->Adaptive_options().use_average_program_latency;
-		const auto estimate_cost = [&](const Physical_Page_Address& address, flash_page_ID_type page_id) {
+		const auto estimate_cost = [&](const Physical_Page_Address& address) {
 			return online_profiling ? pacs->Estimate_completion_cost(address, baseline_page_type)
-				: phy->Estimate_pacs_die_ready(address, use_average) + phy->Estimate_pacs_page_program(address, page_id, use_average);
+				: phy->Estimate_pacs_die_ready(address, use_average) + phy->Estimate_pacs_page_program(address, use_average);
 		};
-		double best_cost = estimate_cost(baseline, baseline_page_id);
+		double best_cost = estimate_cost(baseline);
 		if (best_cost == 0) {
 			return;
 		}
@@ -1938,16 +1982,16 @@ namespace SSD_Components
 			const auto chip = domain.Chip_ids[index];
 			for (unsigned int plane = 0; plane < plane_options; ++plane) {
 				const auto plane_id = online_profiling ? baseline.PlaneID : domain.Plane_ids[plane];
-				const Physical_Page_Address candidate(baseline.ChannelID, chip, baseline.DieID, plane_id);
+				Physical_Page_Address candidate(baseline.ChannelID, chip, baseline.DieID, plane_id);
 				if ((chip == baseline.ChipID && plane_id == baseline.PlaneID)
 					|| ftl->GC_and_WL_Unit->Stop_servicing_writes(candidate)) {
 					continue;
 				}
-				const auto candidate_page_id = next_page(candidate);
-				if (online_profiling && page_type_at(candidate, candidate_page_id) != baseline_page_type) {
+				set_current_write_page(candidate, *block_manager->Get_plane_bookkeeping_entry(candidate), transaction->Stream_id);
+				if (online_profiling && page_type_at(candidate) != baseline_page_type) {
 					continue;
 				}
-				const double cost = estimate_cost(candidate, candidate_page_id);
+				const double cost = estimate_cost(candidate);
 				if (cost == 0) {
 					return;
 				}
@@ -1996,8 +2040,7 @@ namespace SSD_Components
 						continue;
 					}
 					if (lepa.Wordline_aware()) {
-						const auto* plane = block_manager->Get_plane_bookkeeping_entry(candidate);
-						candidate.PageID = plane->Data_wf[transaction->Stream_id]->Current_page_write_index;
+						set_current_write_page(candidate, *block_manager->Get_plane_bookkeeping_entry(candidate), transaction->Stream_id);
 					}
 					const auto load = lepa.Write_allocation_cost(candidate);
 					if (candidate.ChannelID == original.ChannelID && candidate.ChipID == original.ChipID

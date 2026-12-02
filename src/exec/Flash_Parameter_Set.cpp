@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string.h>
 #include "../sim/Engine.h"
 #include "Flash_Parameter_Set.h"
@@ -13,6 +15,7 @@ sim_time_type Flash_Parameter_Set::Page_Program_Latency_LSB = 750000;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_CSB = 750000;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_MSB = 750000;
 std::vector<sim_time_type> Flash_Parameter_Set::Wordline_Program_Latencies;
+std::map<unsigned int, std::vector<sim_time_type>> Flash_Parameter_Set::Wordline_Program_Latencies_By_PE;
 std::string Flash_Parameter_Set::Block_Latency_Profile_File;
 sim_time_type Flash_Parameter_Set::Block_Erase_Latency = 3800000;//Block erase latency in nano-seconds
 unsigned int Flash_Parameter_Set::Block_PE_Cycles_Limit = 10000;
@@ -24,6 +27,65 @@ unsigned int Flash_Parameter_Set::Block_No_Per_Plane = 2048;
 unsigned int Flash_Parameter_Set::Page_No_Per_Block = 256;//Page no per block
 unsigned int Flash_Parameter_Set::Page_Capacity = 8192;//Flash page capacity in bytes
 unsigned int Flash_Parameter_Set::Page_Metadat_Capacity = 1872;//Flash page capacity in bytes
+
+namespace {
+	unsigned long long positive_integer(const std::string& text, unsigned long long maximum, const char* field)
+	{
+		if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) {
+			throw std::invalid_argument(std::string(field) + " requires positive integers");
+		}
+		unsigned long long value;
+		try {
+			value = std::stoull(text);
+		} catch (const std::out_of_range&) {
+			throw std::out_of_range(std::string(field) + " value is too large");
+		}
+		if (value == 0 || value > maximum) {
+			throw std::out_of_range(std::string(field) + " value is outside the supported range");
+		}
+		return value;
+	}
+
+	std::vector<sim_time_type> read_latencies(rapidxml::xml_node<>* node)
+	{
+		std::string values;
+		for (auto child = node->first_node(); child; child = child->next_sibling()) {
+			if (child->type() == rapidxml::node_element) {
+				throw std::invalid_argument(std::string(node->name()) + " expects a list of nanoseconds");
+			}
+			if (child->type() == rapidxml::node_data || child->type() == rapidxml::node_cdata) {
+				values.append(child->value(), child->value_size());
+			}
+		}
+		std::vector<sim_time_type> result;
+		std::istringstream latencies(node->first_node() ? values : node->value());
+		std::string value;
+		while (latencies >> value) {
+			result.push_back(positive_integer(value, INVALID_TIME - 1, node->name()));
+		}
+		if (result.empty()) {
+			throw std::invalid_argument(std::string(node->name()) + " requires wordline latencies in nanoseconds");
+		}
+		return result;
+	}
+
+	std::string format_latencies(const std::vector<sim_time_type>& values)
+	{
+		std::ostringstream latencies;
+		for (const auto value : values) {
+			latencies << value << ' ';
+		}
+		return latencies.str();
+	}
+}
+
+const std::vector<sim_time_type>& Flash_Parameter_Set::Initial_wordline_program_latencies()
+{
+	if (!Wordline_Program_Latencies.empty() || Wordline_Program_Latencies_By_PE.empty()) {
+		return Wordline_Program_Latencies;
+	}
+	return Wordline_Program_Latencies_By_PE.begin()->second;
+}
 
 void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 {
@@ -92,13 +154,16 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	xmlwriter.Write_attribute_string(attr, val);
 
 	if (!Wordline_Program_Latencies.empty()) {
-		std::ostringstream latencies;
-		for (sim_time_type latency : Wordline_Program_Latencies) {
-			latencies << latency << ' ';
+		xmlwriter.Write_attribute_string("Wordline_Program_Latencies", format_latencies(Wordline_Program_Latencies));
+	}
+	if (!Wordline_Program_Latencies_By_PE.empty()) {
+		xmlwriter.Write_open_tag("Wordline_Program_Latencies_By_PE");
+		for (const auto& profile : Wordline_Program_Latencies_By_PE) {
+			xmlwriter.Write_start_element_tag("Profile");
+			xmlwriter.Write_attribute_string_inline("cycles", std::to_string(profile.first));
+			xmlwriter.Write_end_element_tag(format_latencies(profile.second));
 		}
-		attr = "Wordline_Program_Latencies";
-		val = latencies.str();
-		xmlwriter.Write_attribute_string(attr, val);
+		xmlwriter.Write_close_tag();
 	}
 	if (!Block_Latency_Profile_File.empty()) {
 		xmlwriter.Write_attribute_string("Block_Latency_Profile_File", Block_Latency_Profile_File);
@@ -150,6 +215,7 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 {
 	Wordline_Program_Latencies.clear();
+	Wordline_Program_Latencies_By_PE.clear();
 	Block_Latency_Profile_File.clear();
 	try {
 		for (auto param = node->first_node(); param; param = param->next_sibling()) {
@@ -199,20 +265,30 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				if (!Wordline_Program_Latencies.empty()) {
 					PRINT_ERROR("Specify Wordline_Program_Latencies only once")
 				}
-				std::istringstream latencies(param->value());
-				std::string value;
-				while (latencies >> value) {
-					if (value.find_first_not_of("0123456789") != std::string::npos) {
-						PRINT_ERROR("Wordline_Program_Latencies requires positive integer nanoseconds")
-					}
-					const sim_time_type latency = std::stoull(value);
-					if (latency == 0 || latency == INVALID_TIME) {
-						PRINT_ERROR("Invalid latency in Wordline_Program_Latencies")
-					}
-					Wordline_Program_Latencies.push_back(latency);
+				Wordline_Program_Latencies = read_latencies(param);
+			} else if (strcmp(param->name(), "Wordline_Program_Latencies_By_PE") == 0) {
+				if (!Wordline_Program_Latencies_By_PE.empty()) {
+					PRINT_ERROR("Specify Wordline_Program_Latencies_By_PE only once")
 				}
-				if (Wordline_Program_Latencies.empty()) {
-					PRINT_ERROR("Wordline_Program_Latencies is empty")
+				for (auto profile = param->first_node(); profile; profile = profile->next_sibling()) {
+					if (profile->type() != rapidxml::node_element || strcmp(profile->name(), "Profile") != 0) {
+						PRINT_ERROR("Wordline_Program_Latencies_By_PE expects Profile elements")
+					}
+					const auto cycles = profile->first_attribute("cycles");
+					if (!cycles) {
+						PRINT_ERROR("Missing cycles attribute on wordline latency Profile")
+					}
+					if (cycles->next_attribute("cycles")) {
+						PRINT_ERROR("Duplicate cycles attribute on wordline latency Profile")
+					}
+					const auto threshold = static_cast<unsigned int>(positive_integer(cycles->value(),
+						std::numeric_limits<unsigned int>::max(), "Profile cycles"));
+					if (!Wordline_Program_Latencies_By_PE.emplace(threshold, read_latencies(profile)).second) {
+						PRINT_ERROR("Duplicate wordline latency Profile for P/E " << threshold)
+					}
+				}
+				if (Wordline_Program_Latencies_By_PE.empty()) {
+					PRINT_ERROR("Wordline_Program_Latencies_By_PE requires at least one Profile")
 				}
 			} else if (strcmp(param->name(), "Block_Latency_Profile_File") == 0) {
 				Block_Latency_Profile_File = param->value();
@@ -248,12 +324,20 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				Page_Metadat_Capacity = std::stoul(val);
 			}
 		}
-	} catch (...) {
-		PRINT_ERROR("Error in the Flash_Parameter_Set!")
+	} catch (const std::exception& error) {
+		PRINT_ERROR("Error in the Flash_Parameter_Set: " << error.what())
 	}
 	const auto pages_per_wordline = static_cast<unsigned int>(Flash_Technology);
-	if (!Wordline_Program_Latencies.empty() && (Page_No_Per_Block % pages_per_wordline != 0
-		|| Wordline_Program_Latencies.size() != Page_No_Per_Block / pages_per_wordline)) {
+	if (!Initial_wordline_program_latencies().empty() && Page_No_Per_Block % pages_per_wordline != 0) {
+		PRINT_ERROR("Wordline program latency tables require a whole number of wordlines per block")
+	}
+	const auto wordlines_per_block = Page_No_Per_Block / pages_per_wordline;
+	if (!Wordline_Program_Latencies.empty() && Wordline_Program_Latencies.size() != wordlines_per_block) {
 		PRINT_ERROR("Wordline_Program_Latencies requires one entry per wordline in the block")
+	}
+	for (const auto& profile : Wordline_Program_Latencies_By_PE) {
+		if (profile.second.size() != wordlines_per_block) {
+			PRINT_ERROR("Wordline latency Profile for P/E " << profile.first << " requires one entry per wordline in the block")
+		}
 	}
 }

@@ -97,6 +97,17 @@ namespace Utils
 		}
 	}
 
+	void XmlWriter::Write_end_element_tag(const std::string& value)
+	{
+		if (outFile.is_open()) {
+			outFile << ">" << value << "</" << tempElementTag.back() << ">\n";
+			tempElementTag.pop_back();
+			--openElements;
+		} else {
+			PRINT_ERROR("The XML output file is closed. Unable to write to file");
+		}
+	}
+
 	void XmlWriter::Write_attribute(const std::string outAttribute)
 	{
 		if (outFile.is_open()) {

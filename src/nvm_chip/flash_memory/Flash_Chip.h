@@ -120,6 +120,25 @@ namespace NVM
 				return get_configured_program_time(page_id) + _RBSignalDelayWrite;
 			}
 
+			bool Has_PE_profiles() const
+			{
+				return block_latency_profile && block_latency_profile->Has_PE_profiles();
+			}
+
+			sim_time_type Get_configured_program_latency(const Physical_Page_Address& address) const
+			{
+				if (Has_PE_profiles()) {
+					return get_program_time(address) + _RBSignalDelayWrite;
+				}
+				return Get_configured_program_latency(address.PageID);
+			}
+
+			sim_time_type Get_average_program_latency(const Physical_Page_Address& address, sim_time_type default_mean) const
+			{
+				return Has_PE_profiles()
+					? block_latency_profile->Mean_program_time(address) : default_mean;
+			}
+
 			sim_time_type Get_nominal_erase_latency() const { return _eraseLatency + _RBSignalDelayErase; }
 
 			sim_time_type Get_die_execution_time(flash_die_ID_type die_id) const
@@ -150,13 +169,9 @@ namespace NVM
 					case CMD_PROGRAM_PAGE_COPYBACK:
 					case CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE: {
 						// Consecutive pages share a wordline. A multi-plane command waits for its slowest plane.
-						const auto pages_per_wordline = static_cast<unsigned int>(flash_technology);
 						sim_time_type latency = 0;
 						for (const auto& address : command.Address) {
-							const auto page_time = block_latency_profile
-								? block_latency_profile->Program_times(address)[address.PageID / pages_per_wordline]
-								: get_configured_program_time(address.PageID);
-							latency = std::max(latency, page_time);
+							latency = std::max(latency, get_program_time(address));
 						}
 						return latency + _RBSignalDelayWrite;
 					}
@@ -192,6 +207,13 @@ namespace NVM
 			/**/unsigned int get_block_no_in_plane();
 				
 		private:
+			sim_time_type get_program_time(const Physical_Page_Address& address) const
+			{
+				return block_latency_profile
+					? block_latency_profile->Program_times(address)[address.PageID / static_cast<unsigned int>(flash_technology)]
+					: get_configured_program_time(address.PageID);
+			}
+
 			sim_time_type get_configured_program_time(flash_page_ID_type page_id) const
 			{
 				return _wordlineProgramLatencies.empty() ? _programLatency[Get_page_type(page_id)]

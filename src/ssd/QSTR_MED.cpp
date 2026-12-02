@@ -153,7 +153,7 @@ namespace SSD_Components
 
 	void QSTR_MED::record_group_cost(const std::vector<Member>& members)
 	{
-		if (profile->Override_count() == 0) {
+		if (profile->Override_count() == 0 && !profile->Has_PE_profiles()) {
 			return;
 		}
 		auto min_erase = std::numeric_limits<sim_time_type>::max();
@@ -270,7 +270,11 @@ namespace SSD_Components
 
 	void QSTR_MED::Clear_open_block_observations(const Address& address)
 	{
-		observations.erase(profile->Block_index(address));
+		const auto index = profile->Block_index(address);
+		observations.erase(index);
+		if (profile->Has_PE_profiles()) {
+			signatures.erase(index);
+		}
 	}
 
 	void QSTR_MED::Report_results_in_XML(Utils::XmlWriter& xmlwriter) const

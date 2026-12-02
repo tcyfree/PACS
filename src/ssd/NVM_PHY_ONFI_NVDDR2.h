@@ -42,7 +42,7 @@ namespace SSD_Components
 		std::array<sim_time_type, 3> PACS_queued_programs{};
 		sim_time_type PACS_queued_fixed_work = 0;
 		sim_time_type PACS_queued_program_time = 0;
-		sim_time_type PACS_queued_program_count = 0;
+		sim_time_type PACS_queued_average_program_time = 0;
 		struct Queue_Statistics {
 			sim_time_type last_update = 0, last_program_time = 0;
 			uint64_t queued = 0, queued_user_writes = 0, queued_user_reads = 0;
@@ -126,8 +126,7 @@ namespace SSD_Components
 		static void Record_completed_read_request(User_Request* request);
 		double Estimate_pacs_die_ready(const NVM::FlashMemory::Physical_Page_Address& address, bool use_average) const;
 		sim_time_type Estimate_pacs_channel_ready(flash_channel_ID_type channel) const;
-		double Estimate_pacs_page_program(const NVM::FlashMemory::Physical_Page_Address& address, flash_page_ID_type page_id,
-			bool use_average) const;
+		double Estimate_pacs_page_program(const NVM::FlashMemory::Physical_Page_Address& address, bool use_average) const;
 		sim_time_type Estimate_pacs_write_transfer(flash_channel_ID_type channel, unsigned int bytes) const;
 		PACS_Read_Timing Estimate_pacs_read(const NVM::FlashMemory::Physical_Page_Address& address, unsigned int bytes) const;
 		void Setup_triggers();

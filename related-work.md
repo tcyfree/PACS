@@ -2,9 +2,28 @@
 
 设备参数位于 `ssdconfig.xml` 的 `Device_Parameter_Set`。每次可启用一种写入分配策略。
 
-当前 PACS-NoWL 与 PACS-Full 对照使用 [NoWL 配置](configs/wl178/pacs-nowl.xml) 和 [Full 配置](configs/wl178/pacs-full.xml)。两者使用相同的 Micron B47R TLC、40°C、P/E 300 估计时延表。每块 534 页，`PageID // 3` 直接对应 WL0–177。以 P/E 1000 的逐 WL 曲线为形状，按 P/E 300 实测均值 1459.570 µs 和最大值 2047.000 µs 标定。原图无可读值的 WL0、88、89、177 用目标均值补齐。NoWL 选址使用均值，Full 选址查询具体 WL。
+当前设备配置与两份 PACS 对照配置共用 Micron B47R TLC、40°C 的四组写延迟。每块 534 页，`PageID // 3` 对应 WL0–177。四档都列在 `Wordline_Program_Latencies_By_PE` 中，每个 `Profile` 的 `cycles` 标明该档的 P/E 次数。新块从最低档 P/E 300 开始，目标块完成的擦除次数达到下一档时切换。XML 的单位为 ns，下表换算为 µs。参见[默认设备配置](ssdconfig.xml)、[NoWL 配置](configs/wl178/pacs-nowl.xml)和 [Full 配置](configs/wl178/pacs-full.xml)。
 
-三目录配对批跑默认将 178 WL 结果写入独立的 `mqsim-soml-read-pe300-wl178-invalid90-all-traces` 目录。在 MQSim 目录运行：
+| 物理块已完成擦除次数 | 采用的 P/E 曲线 | 平均 tPROG（µs） | 最大 tPROG（µs） |
+| --- | ---: | ---: | ---: |
+| 0–999 | 300 | 1459.57 | 2047 |
+| 1000–2999 | 1000 | 1456.19 | 2092 |
+| 3000–4999 | 3000 | 1452.10 | 2047 |
+| 5000 及以上 | 5000 | 1447.79 | 2045 |
+
+旧格式也可使用单独的 `Wordline_Program_Latencies` 固定整次仿真的 WL 延迟。若旧配置同时指定两种表，该单表用于第一次达到 `Profile` 阈值前的写入。
+
+原配置的 P/E 300 表以报告第 9 页 P/E 1000 的 174 个可读箱体中点估计逐 WL 形状，WL0、88、89、177 用 P/E 300 均值补齐。三组新增表沿用该形状，按图示均值和峰值标定。P/E 1000 在原表均值两侧分别线性标定，使 WL100–104 的最低值也符合图示的 1214 µs。P/E 3000、5000 对整表线性缩放和平移。逐 WL 值均为估计，各表取整到 1 ns 后保持图示均值。NAND 编程和 PACS-Full 预测均查询目标块所在档的 WL，PACS-NoWL 预测使用该档均值。
+
+使用当前 MQSim 运行四档配置时，在 MQSim 目录编译，将 `workload.xml` 的 `File_Path` 指向本地已归一化的 trace。以下示例使用文件名为 `1612_2.csv` 的 trace 运行 PACS-Full。
+
+```bash
+make
+mkdir -p 1612_2
+./MQSim -i configs/wl178/pacs-full.xml -w workload.xml
+```
+
+历史三目录配对批跑使用冻结的模拟器，固定按 P/E 300 的 178 项表回放。脚本使用同目录下的 [P/E 300 配置快照](outputs/mqsim-soml-read-pe300-invalid90-all-traces/wl178-pe300)，沿用原设备 XML 的 SHA-256 和历史结果清单。其默认输出目录为 `mqsim-soml-read-pe300-wl178-invalid90-all-traces`。
 
 ```bash
 python3 outputs/mqsim-soml-read-pe300-invalid90-all-traces/run_all.py --profile wl178
@@ -57,13 +76,13 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 
 可用 `PACS_Cross_Channel_Screening_Beta` 为关键页筛选设置独立系数。显式配置后，筛选目标为 `T_local - Screening_Beta × tPROG_critical`，并列最晚的页始终纳入搜索。省略时筛选系数沿用收益门槛的 β。
 
-自适应模式从配置的 `Wordline_Program_Latencies` 取 tPROG，TLC 按预计写入的物理 `PageID / 3` 查表。缺少 WL 表时取配置的页类型编程时延。候选 Plane 使用各自的写前沿，按同请求内的分配顺序推进 PageID。候选页允许不同 TLC 页类型。同一 Die 上的各 Plane 共用 Die 就绪时间。预测逐页累加排队写入各自的 tPROG，并计入在途操作的剩余时间、读擦负载、通道传输和部分页覆盖写的读依赖。结果 XML 中自适应模式的 `Program_Latency_Source` 为 `CONFIGURED`，在线编程样本数为 0。
+自适应模式从 `Wordline_Program_Latencies` 或目标块擦除次数对应的 `Wordline_Program_Latencies_By_PE` 档取 tPROG，TLC 按预计写入的物理 `PageID / 3` 查表。缺少 WL 表时取配置的页类型编程时延。候选 Plane 使用各自的写前沿，按同请求内的分配顺序推进 PageID。候选页允许不同 TLC 页类型。同一 Die 上的各 Plane 共用 Die 就绪时间。预测逐页累加排队写入各自的 tPROG，并计入在途操作的剩余时间、读擦负载、通道传输和部分页覆盖写的读依赖。结果 XML 中自适应模式的 `Program_Latency_Source` 为 `CONFIGURED`，在线编程样本数为 0。
 
 结果 XML 的 `Adaptive_Search` 记录跨页写的关键页数分布、组合预测次数分布和预算耗尽次数。`Single_Page_Cross_Channel_Writes` 记录单页写的跨通道次数。`Single_Page_Cross_Plane_Writes` 和 `Cross_Plane_Multipage_Write_Pages` 分别记录单页写和跨页写中 Plane ID 相对 CWDP 初始地址发生变化的页数。预测误差取预计时长减去从分配决策到最后一个 NAND program 完成的实际时长。统计样本为按所选地址完成分配的跨页写请求。
 
 ### WL 感知消融
 
-在自适应模式中启用 `PACS_Use_Average_Program_Latency` 可运行 PACS-NoWL。等待的编程、在途编程的预计剩余时间、候选页编程和收益门槛都使用统一的平均 tPROG。均值取设备时延表，NAND 仍按物理 WL 执行。默认使用 PACS-Full 的逐 WL 预测。
+在自适应模式中启用 `PACS_Use_Average_Program_Latency` 可运行 PACS-NoWL。等待的编程、在途编程的预计剩余时间、候选页编程和收益门槛都使用目标块所在 P/E 档的平均 tPROG，NAND 仍按物理 WL 执行。结果 XML 的 `Average_Program_Latency_ns` 记录新块所用 WL 表的均值。默认使用 PACS-Full 的逐 WL 预测。
 
 启用 `PACS_WL_Decision_Stats` 后，在主策略分配前，对同一资源状态比较 CWDP、PACS-NoWL 和 PACS-Full。两个优化器的物理候选池、β 和搜索预算一致。关键页集合和搜索顺序按各自的预测时间计算。以 Plane 和该 Plane 内的写入序号比较页的目标位置，可识别同一 Plane 上因请求内前序页改址而改变的目标页。结果 XML 的 `WL_Decision_Stats` 分别记录单页和跨页请求、与实际选址一致的计划数、五类选址结果、改变页数分布和同 Die 改 Plane 数。
 
@@ -185,10 +204,10 @@ python3 -B outputs/mqsim-soml-read-wl178-no-cache-beta-serial/run_qd1_beta_sweep
 在 `Flash_Parameter_Set` 中加入 `Block_Latency_Profile_File` 可以给单个物理块设定 NAND 时延。文件每行用空白分隔，地址从 0 开始，时延单位为 ns。行末可以用 `#` 引入注释。
 
 ```text
-channel chip die plane block tBERS tPROG_WL0 tPROG_WL1 ... tPROG_WL255
+channel chip die plane block tBERS tPROG_WL0 tPROG_WL1 ... tPROG_WL177
 ```
 
-每行的 tPROG 数量与 `Wordline_Program_Latencies` 相同。当前 SOML Read 配置每块有 256 条模拟 WL。缺少逐块数据的物理块使用共用 WL 表和 `Block_Erase_Latency`。相同 profile 文件可输入各策略以对齐 NAND 时延。
+每行给出块中所有 WL 的 tPROG，上例对应当前 178 WL 配置。文件中显式指定的块在所有 P/E 档位都使用该行时延。其余块使用各自擦除次数对应的 WL 表和 `Block_Erase_Latency`。相同 profile 文件可输入各策略以对齐 NAND 时延。
 
 结果 XML 内的 `QSTR_MED` 记录快组、慢组、实际分配完毕的块组和签名统计。两个 `Extra_Superblock_*` 计数是按已组装块组计算的时延差总和。编程对每个 WL 取组内最大值减最小值再求和，擦除取组内最大值减最小值。
 
@@ -211,7 +230,7 @@ LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写
 <LEPA_WL_Aware_Enabled>true</LEPA_WL_Aware_Enabled>
 ```
 
-每个 die 按写 plane 指针取得候选页。估计成本包含按原权重计算的读和擦除负载、所有未完成写各自的 tPROG，以及候选 plane 当前写指针所指页的 tPROG。TLC 页按 `PageID / 3` 查询配置的 `Wordline_Program_Latencies`。当最优目标的估计成本比原目标至少低一次原目标候选页的编程时延时，选择最优目标。
+每个 die 按写 plane 指针取得候选页。估计成本包含按原权重计算的读和擦除负载、所有未完成写各自的 tPROG，以及候选 plane 当前写指针所指页的 tPROG。TLC 页按 `PageID / 3` 查询目标块当前 P/E 档的 WL 表。当最优目标的估计成本比原目标至少低一次原目标候选页的编程时延时，选择最优目标。
 
 `LEPA_WL_Aware_Enabled` 默认为 `false`。结果 XML 用 `WL_Aware` 标记此模式，并用 `Outstanding_Program_Time_ns` 记录回放结束时的未完成编程负载。
 
