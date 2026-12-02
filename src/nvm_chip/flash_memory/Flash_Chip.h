@@ -12,6 +12,7 @@
 #include "Die.h"
 #include "Flash_Command.h"
 #include "Block_Latency_Profile.h"
+#include "Wordline_Read_Latency_Profile.h"
 #include <vector>
 #include <stdexcept>
 
@@ -37,6 +38,11 @@ namespace NVM
 			void Set_block_latency_profile(const std::shared_ptr<const Block_Latency_Profile>& profile)
 			{
 				block_latency_profile = profile;
+			}
+
+			void Set_wordline_read_latency_profile(const std::shared_ptr<const Wordline_Read_Latency_Profile>& profile)
+			{
+				wordline_read_latency_profile = profile;
 			}
 
 			void StartCMDXfer()
@@ -110,6 +116,13 @@ namespace NVM
 				return _readLatency[Get_page_type(page_id)] + _RBSignalDelayRead;
 			}
 
+			sim_time_type Get_read_latency(const Physical_Page_Address& address) const
+			{
+				return wordline_read_latency_profile
+					? wordline_read_latency_profile->Read_time(address) + _RBSignalDelayRead
+					: Get_read_latency(address.PageID);
+			}
+
 			sim_time_type Get_nominal_program_latency(unsigned int page_type) const
 			{
 				return _programLatency[page_type] + _RBSignalDelayWrite;
@@ -160,9 +173,9 @@ namespace NVM
 					case CMD_READ_PAGE_COPYBACK_MULTIPLANE: {
 						sim_time_type latency = 0;
 						for (const auto& address : command.Address) {
-							latency = std::max(latency, _readLatency[Get_page_type(address.PageID)]);
+							latency = std::max(latency, Get_read_latency(address));
 						}
-						return latency + _RBSignalDelayRead;
+						return latency;
 					}
 					case CMD_PROGRAM_PAGE:
 					case CMD_PROGRAM_PAGE_MULTIPLANE:
@@ -230,6 +243,7 @@ namespace NVM
 			unsigned int page_no_per_block;                 //indicate how many pages in a block
 			const std::vector<sim_time_type> _wordlineProgramLatencies;
 			std::shared_ptr<const Block_Latency_Profile> block_latency_profile;
+			std::shared_ptr<const Wordline_Read_Latency_Profile> wordline_read_latency_profile;
 			sim_time_type *_readLatency, *_programLatency, _eraseLatency;
 			sim_time_type _suspendProgramLatency, _suspendEraseLatency;
 			sim_time_type _RBSignalDelayRead, _RBSignalDelayWrite, _RBSignalDelayErase;

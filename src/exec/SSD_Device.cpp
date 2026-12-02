@@ -116,6 +116,21 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 				wordline_program_latencies.begin(), wordline_program_latencies.end(), 0.0L) / wordline_program_latencies.size());
 			PRINT_MESSAGE("Using program latencies for " << wordline_program_latencies.size() << " wordlines")
 		}
+		// Read and program profiles consult the same physical block counter. It is
+		// incremented on GC erase completion and first queried during simulation.
+		const auto erase_count = [this](const NVM::FlashMemory::Physical_Page_Address& address) {
+			return fbm->Get_plane_bookkeeping_entry(address)->Blocks[address.BlockID].Erase_count;
+		};
+		using NVM::FlashMemory::Wordline_Read_Latency_Profile;
+		std::shared_ptr<const Wordline_Read_Latency_Profile> read_profile;
+		const auto& read_tables = parameters->Flash_Parameters.Wordline_Read_Latencies_By_PE;
+		if (!read_tables.empty()) {
+			const auto& condition = parameters->Flash_Parameters.Read_Temperature_Condition;
+			const auto& selected = read_tables.at(condition);
+			read_profile = std::make_shared<Wordline_Read_Latency_Profile>(selected, erase_count);
+			average_flash_read_latency = read_profile->Initial_mean();
+			PRINT_MESSAGE("Using " << condition << " wordline read latencies at " << selected.size() << " P/E levels (LP/MP/UP)")
+		}
 
 		//Step 2: create memory channels to connect chips to the controller
 		this->Channel_count = parameters->Flash_Channel_Count;
@@ -135,6 +150,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																		parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block,
 																read_latencies, write_latencies, wordline_program_latencies, parameters->Flash_Parameters.Block_Erase_Latency,
 																		parameters->Flash_Parameters.Suspend_Program_Time, parameters->Flash_Parameters.Suspend_Erase_Time);
+					chips[chip_cntr]->Set_wordline_read_latency_profile(read_profile);
 					Simulator->AddObject(chips[chip_cntr]); //Each simulation object (a child of MQSimEngine::Sim_Object) should be added to the engine
 				}
 				channels[channel_cntr] = new SSD_Components::ONFI_Channel_NVDDR2(channel_cntr, parameters->Chip_No_Per_Channel,
@@ -250,10 +266,6 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		const auto& profile_file = parameters->Flash_Parameters.Block_Latency_Profile_File;
 		const auto& pe_tables = parameters->Flash_Parameters.Wordline_Program_Latencies_By_PE;
 		if (parameters->QSTR_MED_Enabled || !profile_file.empty() || !pe_tables.empty()) {
-			// GC updates this counter on erase completion, before returning the block to the free pool.
-			const auto erase_count = [this](const NVM::FlashMemory::Physical_Page_Address& address) {
-				return fbm->Get_plane_bookkeeping_entry(address)->Blocks[address.BlockID].Erase_count;
-			};
 			block_profiles = std::make_shared<Block_Latency_Profile>(Channel_count, Chip_no_per_channel,
 				parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 				parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Wordline_Program_Latencies,

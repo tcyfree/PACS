@@ -2,6 +2,7 @@
 #define BLOCK_LATENCY_PROFILE_H
 
 #include <functional>
+#include <iterator>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -14,6 +15,14 @@ namespace NVM
 {
 	namespace FlashMemory
 	{
+		// Below the first measurement, use the earliest available curve for a new block.
+		template <typename Profile>
+		const Profile& Select_PE_profile(const std::map<unsigned int, Profile>& profiles, unsigned int completed_erases)
+		{
+			const auto next = profiles.upper_bound(completed_erases);
+			return (next == profiles.begin() ? next : std::prev(next))->second;
+		}
+
 		class Block_Latency_Profile
 		{
 		public:

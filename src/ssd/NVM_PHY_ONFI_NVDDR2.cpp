@@ -140,7 +140,7 @@ namespace SSD_Components {
 		const NVM::FlashMemory::Physical_Page_Address& address, unsigned int bytes) const
 	{
 		const auto* channel = channels[address.ChannelID];
-		return {channel->ReadCommandTime[1], channel->Chips[address.ChipID]->Get_read_latency(address.PageID),
+		return {channel->ReadCommandTime[1], channel->Chips[address.ChipID]->Get_read_latency(address),
 			NVDDR2DataOutTransferTime(bytes, channel)};
 	}
 
@@ -218,7 +218,7 @@ namespace SSD_Components {
 			}
 			case Transaction_Type::WRITE:
 				if (static_cast<const NVM_Transaction_Flash_WR&>(transaction).ExecutionMode == WriteExecutionModeType::COPYBACK) {
-					work = channel->ReadCommandTime[1] + chip->Get_read_latency(address.PageID) + channel->ProgramCommandTime[1];
+					work = channel->ReadCommandTime[1] + chip->Get_read_latency(address) + channel->ProgramCommandTime[1];
 				} else {
 					work = Estimate_pacs_write_transfer(address.ChannelID, transaction.Data_and_metadata_size_in_byte);
 				}

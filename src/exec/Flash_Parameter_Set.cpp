@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -11,6 +12,8 @@ NVM::FlashMemory::Command_Suspension_Mode Flash_Parameter_Set::CMD_Suspension_Su
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_LSB = 75000;
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_CSB = 75000;
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_MSB = 75000;
+std::string Flash_Parameter_Set::Read_Temperature_Condition;
+std::map<std::string, NVM::FlashMemory::Wordline_Read_Latency_Profile::PE_Tables> Flash_Parameter_Set::Wordline_Read_Latencies_By_PE;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_LSB = 750000;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_CSB = 750000;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_MSB = 750000;
@@ -29,6 +32,27 @@ unsigned int Flash_Parameter_Set::Page_Capacity = 8192;//Flash page capacity in 
 unsigned int Flash_Parameter_Set::Page_Metadat_Capacity = 1872;//Flash page capacity in bytes
 
 namespace {
+	const std::array<std::string, 3> read_page_types = {{"LP", "MP", "UP"}};
+
+	const char* profile_attribute(rapidxml::xml_node<>* profile, const char* name)
+	{
+		const auto* attribute = profile->first_attribute(name);
+		if (!attribute || attribute->next_attribute(name)) {
+			throw std::invalid_argument(std::string("Wordline latency Profile requires exactly one ") + name + " attribute");
+		}
+		return attribute->value();
+	}
+
+	std::string read_condition(const std::string& text)
+	{
+		std::istringstream input(text);
+		std::string condition, extra;
+		if (!(input >> condition) || input >> extra || (condition != "PT-25_RT85" && condition != "PT85_RT-25")) {
+			throw std::invalid_argument("Read temperature condition must be PT-25_RT85 or PT85_RT-25");
+		}
+		return condition;
+	}
+
 	unsigned long long positive_integer(const std::string& text, unsigned long long maximum, const char* field)
 	{
 		if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) {
@@ -141,6 +165,23 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	val = std::to_string(Page_Read_Latency_MSB);
 	xmlwriter.Write_attribute_string(attr, val);
 
+	if (!Wordline_Read_Latencies_By_PE.empty()) {
+		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Read_Temperature_Condition);
+		xmlwriter.Write_open_tag("Wordline_Read_Latencies_By_PE");
+		for (const auto& condition : Wordline_Read_Latencies_By_PE) {
+			for (const auto& profile : condition.second) {
+				for (std::size_t i = 0; i < read_page_types.size(); ++i) {
+					xmlwriter.Write_start_element_tag("Profile");
+					xmlwriter.Write_attribute_string_inline("condition", condition.first);
+					xmlwriter.Write_attribute_string_inline("cycles", std::to_string(profile.first));
+					xmlwriter.Write_attribute_string_inline("page_type", read_page_types[i]);
+					xmlwriter.Write_end_element_tag(format_latencies(profile.second[i]));
+				}
+			}
+		}
+		xmlwriter.Write_close_tag();
+	}
+
 	attr = "Page_Program_Latency_LSB";
 	val = std::to_string(Page_Program_Latency_LSB);
 	xmlwriter.Write_attribute_string(attr, val);
@@ -214,6 +255,8 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 
 void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 {
+	Read_Temperature_Condition.clear();
+	Wordline_Read_Latencies_By_PE.clear();
 	Wordline_Program_Latencies.clear();
 	Wordline_Program_Latencies_By_PE.clear();
 	Block_Latency_Profile_File.clear();
@@ -252,6 +295,11 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 			} else if (strcmp(param->name(), "Page_Read_Latency_MSB") == 0) {
 				std::string val = param->value();
 				Page_Read_Latency_MSB = std::stoull(val);
+			} else if (strcmp(param->name(), "Read_Temperature_Condition") == 0) {
+				if (!Read_Temperature_Condition.empty()) {
+					PRINT_ERROR("Specify Read_Temperature_Condition only once")
+				}
+				Read_Temperature_Condition = read_condition(param->value());
 			} else if (strcmp(param->name(), "Page_Program_Latency_LSB") == 0) {
 				std::string val = param->value();
 				Page_Program_Latency_LSB = std::stoull(val);
@@ -266,29 +314,36 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					PRINT_ERROR("Specify Wordline_Program_Latencies only once")
 				}
 				Wordline_Program_Latencies = read_latencies(param);
-			} else if (strcmp(param->name(), "Wordline_Program_Latencies_By_PE") == 0) {
-				if (!Wordline_Program_Latencies_By_PE.empty()) {
-					PRINT_ERROR("Specify Wordline_Program_Latencies_By_PE only once")
+			} else if (strcmp(param->name(), "Wordline_Program_Latencies_By_PE") == 0
+				|| strcmp(param->name(), "Wordline_Read_Latencies_By_PE") == 0) {
+				const bool read_table = strcmp(param->name(), "Wordline_Read_Latencies_By_PE") == 0;
+				if (read_table ? !Wordline_Read_Latencies_By_PE.empty() : !Wordline_Program_Latencies_By_PE.empty()) {
+					PRINT_ERROR("Specify " << param->name() << " only once")
+				}
+				if (!param->first_node("Profile")) {
+					PRINT_ERROR(param->name() << " requires at least one Profile")
 				}
 				for (auto profile = param->first_node(); profile; profile = profile->next_sibling()) {
 					if (profile->type() != rapidxml::node_element || strcmp(profile->name(), "Profile") != 0) {
-						PRINT_ERROR("Wordline_Program_Latencies_By_PE expects Profile elements")
+						PRINT_ERROR(param->name() << " expects Profile elements")
 					}
-					const auto cycles = profile->first_attribute("cycles");
-					if (!cycles) {
-						PRINT_ERROR("Missing cycles attribute on wordline latency Profile")
-					}
-					if (cycles->next_attribute("cycles")) {
-						PRINT_ERROR("Duplicate cycles attribute on wordline latency Profile")
-					}
-					const auto threshold = static_cast<unsigned int>(positive_integer(cycles->value(),
+					const auto threshold = static_cast<unsigned int>(positive_integer(profile_attribute(profile, "cycles"),
 						std::numeric_limits<unsigned int>::max(), "Profile cycles"));
-					if (!Wordline_Program_Latencies_By_PE.emplace(threshold, read_latencies(profile)).second) {
+					if (read_table) {
+						const auto condition = read_condition(profile_attribute(profile, "condition"));
+						const std::string page_type = profile_attribute(profile, "page_type");
+						const auto type = std::find(read_page_types.begin(), read_page_types.end(), page_type);
+						if (type == read_page_types.end()) {
+							PRINT_ERROR("Read Profile page_type must be LP, MP or UP")
+						}
+						auto& values = Wordline_Read_Latencies_By_PE[condition][threshold][type - read_page_types.begin()];
+						if (!values.empty()) {
+							PRINT_ERROR("Duplicate read Profile for " << condition << ", P/E " << threshold << ", " << page_type)
+						}
+						values = read_latencies(profile);
+					} else if (!Wordline_Program_Latencies_By_PE.emplace(threshold, read_latencies(profile)).second) {
 						PRINT_ERROR("Duplicate wordline latency Profile for P/E " << threshold)
 					}
-				}
-				if (Wordline_Program_Latencies_By_PE.empty()) {
-					PRINT_ERROR("Wordline_Program_Latencies_By_PE requires at least one Profile")
 				}
 			} else if (strcmp(param->name(), "Block_Latency_Profile_File") == 0) {
 				Block_Latency_Profile_File = param->value();
@@ -338,6 +393,27 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	for (const auto& profile : Wordline_Program_Latencies_By_PE) {
 		if (profile.second.size() != wordlines_per_block) {
 			PRINT_ERROR("Wordline latency Profile for P/E " << profile.first << " requires one entry per wordline in the block")
+		}
+	}
+	if (Read_Temperature_Condition.empty() != Wordline_Read_Latencies_By_PE.empty()) {
+		PRINT_ERROR("Specify both Read_Temperature_Condition and Wordline_Read_Latencies_By_PE")
+	}
+	if (!Wordline_Read_Latencies_By_PE.empty()) {
+		if (!Wordline_Read_Latencies_By_PE.count(Read_Temperature_Condition)) {
+			PRINT_ERROR("Missing wordline read profiles for " << Read_Temperature_Condition)
+		}
+		if (Flash_Technology != Flash_Technology_Type::TLC || Page_No_Per_Block == 0 || Page_No_Per_Block % 3 != 0) {
+			PRINT_ERROR("Wordline_Read_Latencies_By_PE requires TLC blocks with three pages per wordline")
+		}
+		for (const auto& condition : Wordline_Read_Latencies_By_PE) {
+			for (const auto& profile : condition.second) {
+				for (std::size_t i = 0; i < read_page_types.size(); ++i) {
+					if (profile.second[i].size() != wordlines_per_block) {
+						PRINT_ERROR("Read Profile for " << condition.first << ", P/E " << profile.first << ", "
+							<< read_page_types[i] << " requires one entry per wordline in the block")
+					}
+				}
+			}
 		}
 	}
 }

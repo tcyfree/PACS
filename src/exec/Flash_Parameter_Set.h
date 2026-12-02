@@ -6,6 +6,7 @@
 #include <vector>
 #include "../sim/Sim_Defs.h"
 #include "../nvm_chip/flash_memory/FlashTypes.h"
+#include "../nvm_chip/flash_memory/Wordline_Read_Latency_Profile.h"
 #include "Parameter_Set_Base.h"
 
 class Flash_Parameter_Set : Parameter_Set_Base
@@ -16,6 +17,8 @@ public:
 	static sim_time_type Page_Read_Latency_LSB;
 	static sim_time_type Page_Read_Latency_CSB;
 	static sim_time_type Page_Read_Latency_MSB;
+	static std::string Read_Temperature_Condition;
+	static std::map<std::string, NVM::FlashMemory::Wordline_Read_Latency_Profile::PE_Tables> Wordline_Read_Latencies_By_PE;
 	static sim_time_type Page_Program_Latency_LSB;
 	static sim_time_type Page_Program_Latency_CSB;
 	static sim_time_type Page_Program_Latency_MSB;

@@ -1,7 +1,6 @@
 #include "Block_Latency_Profile.h"
 
 #include <fstream>
-#include <iterator>
 #include <numeric>
 #include <sstream>
 #include <stdexcept>
@@ -115,12 +114,8 @@ namespace NVM
 				}
 			}
 			if (pe_profiles.size() > 1) {
-				const auto next = pe_profiles.upper_bound(erase_count(address));
-				if (next != pe_profiles.begin()) {
-					return std::prev(next)->second;
-				}
+				return Select_PE_profile(pe_profiles, erase_count(address));
 			}
-			// New blocks use the earliest calibrated curve, including below its measurement P/E.
 			return pe_profiles.begin()->second;
 		}
 
