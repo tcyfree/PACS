@@ -1361,6 +1361,8 @@ namespace SSD_Components
 		const bool cross_channel = pacs->Cross_channel_enabled() && domain.Channel_no > 1;
 		const bool online_profiling = pacs->Uses_online_program_profiling();
 		const auto& adaptive = pacs->Adaptive_options();
+		const bool need_average = adaptive.use_average_program_latency || adaptive.record_wl_decisions;
+		const bool need_configured = !adaptive.use_average_program_latency || adaptive.record_wl_decisions;
 		const auto plane_options = online_profiling ? 1U : domain.Plane_no;
 		if (domain.PlaneAllocationScheme != Flash_Plane_Allocation_Scheme_Type::CWDP
 			|| (domain.Chip_no < 2 && plane_options < 2 && !cross_channel)) {
@@ -1370,7 +1372,7 @@ namespace SSD_Components
 		struct Page {
 			LPA_type lpa;
 			Physical_Page_Address original, old_page;
-			NVM_PHY_ONFI_NVDDR2::PACS_Read_Timing read;
+			NVM_PHY_ONFI_NVDDR2::PACS_Read_Timing configured_read, average_read;
 			unsigned int write_bytes;
 			unsigned int reference_type;
 		};
@@ -1398,7 +1400,13 @@ namespace SSD_Components
 			const auto read_sectors = domain.Get_page_status(ideal_mapping_table, stream, write->LPA) & ~write->write_sectors_bitmap;
 			if (old_ppa != NO_PPA && read_sectors) {
 				page.old_page = Convert_ppa_to_address(old_ppa);
-				page.read = phy->Estimate_pacs_read(page.old_page, count_sector_no_from_status_bitmap(read_sectors) * SECTOR_SIZE_IN_BYTE);
+				const auto bytes = count_sector_no_from_status_bitmap(read_sectors) * SECTOR_SIZE_IN_BYTE;
+				if (need_configured) {
+					page.configured_read = phy->Estimate_pacs_read(page.old_page, bytes, false);
+				}
+				if (need_average) {
+					page.average_read = phy->Estimate_pacs_read(page.old_page, bytes, true);
+				}
 			}
 			original_plan.push_back(page.original);
 			pages.push_back(page);
@@ -1473,8 +1481,6 @@ namespace SSD_Components
 			}
 			return score;
 		};
-		const bool need_average = adaptive.use_average_program_latency || adaptive.record_wl_decisions;
-		const bool need_configured = !adaptive.use_average_program_latency || adaptive.record_wl_decisions;
 		std::vector<double> configured_die_ready(need_configured ? die_count : 0);
 		std::vector<double> average_die_ready(need_average ? die_count : 0);
 		std::vector<double> initial_channel_ready(channel_count);
@@ -1568,7 +1574,8 @@ namespace SSD_Components
 					}
 				}
 				program_times[i] = phy->Estimate_pacs_page_program(address, use_average);
-				pending[i] = pages[i].read.command ? Pending::READ_COMMAND : Pending::PROGRAM;
+				const auto& read = use_average ? pages[i].average_read : pages[i].configured_read;
+				pending[i] = read.command ? Pending::READ_COMMAND : Pending::PROGRAM;
 			}
 
 			// Reserve the bus only during command/data transfer. A source die stays occupied
@@ -1593,15 +1600,16 @@ namespace SSD_Components
 					return impossible;
 				}
 				const auto& page = pages[next];
+				const auto& read = use_average ? page.average_read : page.configured_read;
 				switch (pending[next]) {
 					case Pending::READ_COMMAND:
-						channel_ready[page.old_page.ChannelID] = start + page.read.command;
-						data_ready[next] = start + page.read.command + page.read.execution;
+						channel_ready[page.old_page.ChannelID] = start + read.command;
+						data_ready[next] = start + read.command + read.execution;
 						die_ready[die_index(page.old_page)] = impossible;
 						pending[next] = Pending::READ_DATA_OUT;
 						break;
 					case Pending::READ_DATA_OUT:
-						data_ready[next] = start + page.read.data_out;
+						data_ready[next] = start + read.data_out;
 						channel_ready[page.old_page.ChannelID] = die_ready[die_index(page.old_page)] = data_ready[next];
 						pending[next] = Pending::PROGRAM;
 						break;

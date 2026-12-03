@@ -16,10 +16,13 @@ namespace NVM
 			}
 			const auto wordlines = tables.begin()->second.front().size();
 			for (const auto& profile : tables) {
-				for (const auto& page_type : profile.second) {
+				auto& means = page_type_means[profile.first];
+				for (std::size_t type = 0; type < means.size(); ++type) {
+					const auto& page_type = profile.second[type];
 					if (wordlines == 0 || page_type.size() != wordlines) {
 						throw std::invalid_argument("Wordline read latency profiles require one latency per WL for each page type");
 					}
+					means[type] = static_cast<sim_time_type>(std::accumulate(page_type.begin(), page_type.end(), 0.0L) / wordlines);
 				}
 			}
 		}
@@ -28,6 +31,13 @@ namespace NVM
 		{
 			const auto& pages = tables.size() == 1 ? tables.begin()->second : Select_PE_profile(tables, erase_count(address));
 			return pages[address.PageID % pages.size()].at(address.PageID / pages.size());
+		}
+
+		sim_time_type Wordline_Read_Latency_Profile::Mean_read_time(const Physical_Page_Address& address) const
+		{
+			const auto& means = page_type_means.size() == 1 ? page_type_means.begin()->second
+				: Select_PE_profile(page_type_means, erase_count(address));
+			return means[address.PageID % means.size()];
 		}
 
 		sim_time_type Wordline_Read_Latency_Profile::Initial_mean() const

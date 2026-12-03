@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -22,6 +23,7 @@ std::map<unsigned int, std::vector<sim_time_type>> Flash_Parameter_Set::Wordline
 std::string Flash_Parameter_Set::Block_Latency_Profile_File;
 sim_time_type Flash_Parameter_Set::Block_Erase_Latency = 3800000;//Block erase latency in nano-seconds
 unsigned int Flash_Parameter_Set::Block_PE_Cycles_Limit = 10000;
+std::vector<unsigned int> Flash_Parameter_Set::Initial_Block_PE_Range_Starts;
 sim_time_type Flash_Parameter_Set::Suspend_Erase_Time = 700000;//in nano-seconds
 sim_time_type Flash_Parameter_Set::Suspend_Program_Time = 100000;//in nano-seconds
 unsigned int Flash_Parameter_Set::Die_No_Per_Chip = 2;
@@ -53,10 +55,10 @@ namespace {
 		return condition;
 	}
 
-	unsigned long long positive_integer(const std::string& text, unsigned long long maximum, const char* field)
+	unsigned long long unsigned_integer(const std::string& text, unsigned long long maximum, const char* field, unsigned int minimum = 1)
 	{
 		if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) {
-			throw std::invalid_argument(std::string(field) + " requires positive integers");
+			throw std::invalid_argument(std::string(field) + " requires unsigned decimal integers");
 		}
 		unsigned long long value;
 		try {
@@ -64,36 +66,43 @@ namespace {
 		} catch (const std::out_of_range&) {
 			throw std::out_of_range(std::string(field) + " value is too large");
 		}
-		if (value == 0 || value > maximum) {
+		if (value < minimum || value > maximum) {
 			throw std::out_of_range(std::string(field) + " value is outside the supported range");
 		}
 		return value;
 	}
 
-	std::vector<sim_time_type> read_latencies(rapidxml::xml_node<>* node)
+	template <typename Integer>
+	std::vector<Integer> read_integers(rapidxml::xml_node<>* node, Integer maximum, unsigned int minimum = 1)
 	{
 		std::string values;
 		for (auto child = node->first_node(); child; child = child->next_sibling()) {
 			if (child->type() == rapidxml::node_element) {
-				throw std::invalid_argument(std::string(node->name()) + " expects a list of nanoseconds");
+				throw std::invalid_argument(std::string(node->name()) + " expects a list of integers");
 			}
 			if (child->type() == rapidxml::node_data || child->type() == rapidxml::node_cdata) {
 				values.append(child->value(), child->value_size());
 			}
 		}
-		std::vector<sim_time_type> result;
+		std::vector<Integer> result;
 		std::istringstream latencies(node->first_node() ? values : node->value());
 		std::string value;
 		while (latencies >> value) {
-			result.push_back(positive_integer(value, INVALID_TIME - 1, node->name()));
+			result.push_back(static_cast<Integer>(unsigned_integer(value, maximum, node->name(), minimum)));
 		}
 		if (result.empty()) {
-			throw std::invalid_argument(std::string(node->name()) + " requires wordline latencies in nanoseconds");
+			throw std::invalid_argument(std::string(node->name()) + " requires at least one integer");
 		}
 		return result;
 	}
 
-	std::string format_latencies(const std::vector<sim_time_type>& values)
+	std::vector<sim_time_type> read_latencies(rapidxml::xml_node<>* node)
+	{
+		return read_integers<sim_time_type>(node, INVALID_TIME - 1);
+	}
+
+	template <typename Integer>
+	std::string format_integers(const std::vector<Integer>& values)
 	{
 		std::ostringstream latencies;
 		for (const auto value : values) {
@@ -175,7 +184,7 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 					xmlwriter.Write_attribute_string_inline("condition", condition.first);
 					xmlwriter.Write_attribute_string_inline("cycles", std::to_string(profile.first));
 					xmlwriter.Write_attribute_string_inline("page_type", read_page_types[i]);
-					xmlwriter.Write_end_element_tag(format_latencies(profile.second[i]));
+					xmlwriter.Write_end_element_tag(format_integers(profile.second[i]));
 				}
 			}
 		}
@@ -195,14 +204,14 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	xmlwriter.Write_attribute_string(attr, val);
 
 	if (!Wordline_Program_Latencies.empty()) {
-		xmlwriter.Write_attribute_string("Wordline_Program_Latencies", format_latencies(Wordline_Program_Latencies));
+		xmlwriter.Write_attribute_string("Wordline_Program_Latencies", format_integers(Wordline_Program_Latencies));
 	}
 	if (!Wordline_Program_Latencies_By_PE.empty()) {
 		xmlwriter.Write_open_tag("Wordline_Program_Latencies_By_PE");
 		for (const auto& profile : Wordline_Program_Latencies_By_PE) {
 			xmlwriter.Write_start_element_tag("Profile");
 			xmlwriter.Write_attribute_string_inline("cycles", std::to_string(profile.first));
-			xmlwriter.Write_end_element_tag(format_latencies(profile.second));
+			xmlwriter.Write_end_element_tag(format_integers(profile.second));
 		}
 		xmlwriter.Write_close_tag();
 	}
@@ -217,6 +226,9 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	attr = "Block_PE_Cycles_Limit";
 	val = std::to_string(Block_PE_Cycles_Limit);
 	xmlwriter.Write_attribute_string(attr, val);
+	if (!Initial_Block_PE_Range_Starts.empty()) {
+		xmlwriter.Write_attribute_string("Initial_Block_PE_Range_Starts", format_integers(Initial_Block_PE_Range_Starts));
+	}
 
 	attr = "Suspend_Erase_Time";
 	val = std::to_string(Suspend_Erase_Time);
@@ -260,6 +272,7 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	Wordline_Program_Latencies.clear();
 	Wordline_Program_Latencies_By_PE.clear();
 	Block_Latency_Profile_File.clear();
+	Initial_Block_PE_Range_Starts.clear();
 	try {
 		for (auto param = node->first_node(); param; param = param->next_sibling()) {
 			if (strcmp(param->name(), "Flash_Technology") == 0) {
@@ -327,7 +340,7 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					if (profile->type() != rapidxml::node_element || strcmp(profile->name(), "Profile") != 0) {
 						PRINT_ERROR(param->name() << " expects Profile elements")
 					}
-					const auto threshold = static_cast<unsigned int>(positive_integer(profile_attribute(profile, "cycles"),
+					const auto threshold = static_cast<unsigned int>(unsigned_integer(profile_attribute(profile, "cycles"),
 						std::numeric_limits<unsigned int>::max(), "Profile cycles"));
 					if (read_table) {
 						const auto condition = read_condition(profile_attribute(profile, "condition"));
@@ -351,8 +364,16 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				std::string val = param->value();
 				Block_Erase_Latency = std::stoull(val);
 			} else if (strcmp(param->name(), "Block_PE_Cycles_Limit") == 0) {
-				std::string val = param->value();
-				Block_PE_Cycles_Limit = std::stoul(val);
+				const auto limits = read_integers(param, std::numeric_limits<unsigned int>::max(), 0);
+				if (limits.size() != 1) {
+					PRINT_ERROR("Block_PE_Cycles_Limit requires one nonnegative integer")
+				}
+				Block_PE_Cycles_Limit = limits.front();
+			} else if (strcmp(param->name(), "Initial_Block_PE_Range_Starts") == 0) {
+				if (!Initial_Block_PE_Range_Starts.empty()) {
+					PRINT_ERROR("Specify Initial_Block_PE_Range_Starts only once")
+				}
+				Initial_Block_PE_Range_Starts = read_integers(param, std::numeric_limits<unsigned int>::max(), 0);
 			} else if (strcmp(param->name(), "Suspend_Erase_Time") == 0) {
 				std::string val = param->value();
 				Suspend_Erase_Time = std::stoull(val);
@@ -381,6 +402,13 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 		}
 	} catch (const std::exception& error) {
 		PRINT_ERROR("Error in the Flash_Parameter_Set: " << error.what())
+	}
+	if (!Initial_Block_PE_Range_Starts.empty()) {
+		const auto& starts = Initial_Block_PE_Range_Starts;
+		if (starts.front() != 0 || starts.back() >= Block_PE_Cycles_Limit
+			|| std::adjacent_find(starts.begin(), starts.end(), std::greater_equal<unsigned int>()) != starts.end()) {
+			PRINT_ERROR("Initial_Block_PE_Range_Starts must start at 0 and strictly increase below Block_PE_Cycles_Limit")
+		}
 	}
 	const auto pages_per_wordline = static_cast<unsigned int>(Flash_Technology);
 	if (!Initial_wordline_program_latencies().empty() && Page_No_Per_Block % pages_per_wordline != 0) {

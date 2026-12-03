@@ -39,8 +39,11 @@ namespace SSD_Components
 		sim_time_type Expected_finish_time;
 		sim_time_type Program_observation_start = INVALID_TIME;
 		sim_time_type PACS_program_start = T0;
+		sim_time_type PACS_average_read_finish = T0;
 		std::array<sim_time_type, 3> PACS_queued_programs{};
 		sim_time_type PACS_queued_fixed_work = 0;
+		sim_time_type PACS_queued_read_time = 0;
+		sim_time_type PACS_queued_average_read_time = 0;
 		sim_time_type PACS_queued_program_time = 0;
 		sim_time_type PACS_queued_average_program_time = 0;
 		struct Queue_Statistics {
@@ -129,6 +132,7 @@ namespace SSD_Components
 		double Estimate_pacs_page_program(const NVM::FlashMemory::Physical_Page_Address& address, bool use_average) const;
 		sim_time_type Estimate_pacs_write_transfer(flash_channel_ID_type channel, unsigned int bytes) const;
 		PACS_Read_Timing Estimate_pacs_read(const NVM::FlashMemory::Physical_Page_Address& address, unsigned int bytes) const;
+		PACS_Read_Timing Estimate_pacs_read(const NVM::FlashMemory::Physical_Page_Address& address, unsigned int bytes, bool use_average) const;
 		void Setup_triggers();
 		void Validate_simulation_config();
 		void Start_simulation();

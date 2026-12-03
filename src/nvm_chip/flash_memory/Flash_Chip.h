@@ -123,6 +123,13 @@ namespace NVM
 					: Get_read_latency(address.PageID);
 			}
 
+			sim_time_type Get_average_read_latency(const Physical_Page_Address& address) const
+			{
+				return wordline_read_latency_profile
+					? wordline_read_latency_profile->Mean_read_time(address) + _RBSignalDelayRead
+					: Get_read_latency(address.PageID);
+			}
+
 			sim_time_type Get_nominal_program_latency(unsigned int page_type) const
 			{
 				return _programLatency[page_type] + _RBSignalDelayWrite;
@@ -149,7 +156,7 @@ namespace NVM
 			sim_time_type Get_average_program_latency(const Physical_Page_Address& address, sim_time_type default_mean) const
 			{
 				return Has_PE_profiles()
-					? block_latency_profile->Mean_program_time(address) : default_mean;
+					? block_latency_profile->Mean_program_time(address) + _RBSignalDelayWrite : default_mean;
 			}
 
 			sim_time_type Get_nominal_erase_latency() const { return _eraseLatency + _RBSignalDelayErase; }

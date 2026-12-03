@@ -28,6 +28,7 @@ public:
 	static std::string Block_Latency_Profile_File;
 	static sim_time_type Block_Erase_Latency;//Block erase latency in nano-seconds
 	static unsigned int Block_PE_Cycles_Limit;
+	static std::vector<unsigned int> Initial_Block_PE_Range_Starts; // Inclusive lower endpoints, empty for fresh blocks
 	static sim_time_type Suspend_Erase_Time;//in nano-seconds
 	static sim_time_type Suspend_Program_Time;//in nano-seconds
 	static unsigned int Die_No_Per_Chip;

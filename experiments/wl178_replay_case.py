@@ -1,0 +1,189 @@
+"""Run and verify one WL178 temperature / PACS policy / trace / interval case."""
+
+import gzip
+import hashlib
+import json
+import shutil
+import subprocess
+import tempfile
+import time
+from functools import lru_cache
+from math import prod
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+@lru_cache(maxsize=32)
+def _template_hash(path, size, modified_ns):
+    # Identical immutable templates are shared by every run in the sweep.
+    return _sha256(path)
+
+
+def _fingerprint(path):
+    stat = path.stat()
+    return _template_hash(path, stat.st_size, stat.st_mtime_ns)
+
+
+def _expect(actual, expected, label):
+    if actual != expected:
+        raise ValueError(f'{label}: expected {expected!r}, observed {actual!r}')
+
+
+def _samples(tool, path, count):
+    # trace_tools checks the exact number of samples and sums them in 128 bits.
+    raw = subprocess.check_output([str(tool), 'samples', str(path), str(count)], text=True)
+    total, p99, p999 = raw.split()
+    total = int(total)
+    if not count:
+        _expect((total, p99, p999), (0, 'null', 'null'), str(path))
+        return 0, (None, None, None)
+    return total, (total / count / 1e6, int(p99) / 1e6, int(p999) / 1e6)
+
+
+def _verify_xml(xml, device, meta, mode):
+    root = ET.parse(xml)
+    flow = root.find('./Host/Host.IO_Flow')
+    pacs = root.find('.//PACS')
+    ftl = root.find('./SSDDevice/SSDDevice.FTL')
+    if flow is None or pacs is None or ftl is None:
+        raise ValueError('incomplete MQSim result XML')
+    reads, writes = meta['reads'], meta['writes']
+    for tag, count in [('Sys_Total_Generate_Requests', reads + writes),
+                       ('Sys_Total_Serviced_Requests', reads + writes),
+                       ('Total_Serviced_Read_Requests', reads),
+                       ('Total_Serviced_Write_Requests', writes)]:
+        _expect(int(flow.findtext(tag)), count, tag)
+    _expect(pacs.findtext('Program_Latency_Source'),
+            'AVERAGE' if mode == 'pacs-nowl' else 'CONFIGURED', 'PACS program latency')
+    _expect(pacs.findtext('Outstanding_Programs_At_End'), '0', 'pending NAND programs')
+    mean = pacs.findtext('Average_Program_Latency_ns')
+    if mode == 'pacs-nowl' or mean is not None:
+        initial = device.findtext('.//Wordline_Program_Latencies_By_PE/Profile[@cycles="300"]')
+        initial_values = list(map(int, initial.split()))
+        _expect(int(mean), sum(initial_values) // len(initial_values), 'P/E 300 mean tPROG')
+
+    def param(tag):
+        return int(device.findtext('.//' + tag))
+
+    planes = prod(param(tag) for tag in ('Flash_Channel_Count', 'Chip_No_Per_Channel',
+                                         'Die_No_Per_Chip', 'Plane_No_Per_Die'))
+    wear = root.find('./SSDDevice/Initial_Block_PE')
+    if wear is None:
+        raise ValueError('missing initial physical block P/E report')
+    seed = int(wear.findtext('Seed'))
+    _expect(seed, 321, 'initial block P/E seed')
+    fingerprint = wear.findtext('Map_Fingerprint')
+    if not fingerprint or not fingerprint.isdecimal() or int(fingerprint) >= 1 << 64:
+        raise ValueError(f'invalid initial block P/E map fingerprint {fingerprint!r}')
+    ranges = [{key.lower(): int(node.get(key)) for key in ('First', 'Last', 'Blocks')}
+              for node in wear.findall('Range')]
+    starts = [0, 1000, 3000, 5000]
+    _expect([r['first'] for r in ranges], starts, 'initial P/E ranges')
+    _expect([r['last'] for r in ranges], [n - 1 for n in starts[1:] + [param('Block_PE_Cycles_Limit')]],
+            'initial P/E range ends')
+    if any(r['blocks'] < 1 for r in ranges):
+        raise ValueError(f'invalid initial block P/E ranges {ranges}')
+    _expect(sum(r['blocks'] for r in ranges), planes * param('Block_No_Per_Plane'), 'initial P/E block count')
+    # Independently regenerated with seed 321 in physical address order for these 22,992 blocks.
+    _expect([r['blocks'] for r in ranges], [5761, 5789, 5723, 5719], 'seed 321 P/E range populations')
+    _expect(fingerprint, '14088594684099395307', 'seed 321 initial physical block P/E map')
+    invalid_per_plane = (param('Block_No_Per_Plane') * param('Page_No_Per_Block')
+                         * param('Preconditioning_Invalid_Physical_Page_Percentage') // 100)
+    invalid = int(ftl.get('Precondition_Initial_Invalid_Pages'))
+    _expect(invalid, planes * invalid_per_plane, 'preconditioned invalid pages')
+    transactions = int(root.findtext('.//SSDDevice.IO_Stream/Total_Write_Transactions'))
+    _expect(transactions, meta['write_pages'], 'host write page transactions')
+    gc = int(ftl.get('Total_GC_Executions'))
+    return {
+        'requests_completed': reads + writes, 'reads': reads, 'writes': writes,
+        'host_write_page_transactions': transactions, 'gc_executions': gc,
+        'initial_invalid_pages': invalid, 'program_latency_source': pacs.findtext('Program_Latency_Source'),
+        'initial_block_pe': {'seed': seed, 'map_fingerprint': fingerprint, 'ranges': ranges},
+    }, int(flow.findtext('Total_Device_Response_Time'))
+
+
+def run_case(*, trace, name, mode, condition, factor, config, workload, simulator,
+             trace_tool, meta, output, scratch):
+    """Return the verified metrics. output is dedicated to this run; scratch is shared."""
+    if mode not in ('pacs-nowl', 'pacs-full'):
+        raise ValueError(f'unknown PACS mode {mode}')
+    trace, config, workload, simulator, trace_tool = (
+        Path(path).resolve(strict=True) for path in (trace, config, workload, simulator, trace_tool))
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    identity = {'trace': name, 'mode': mode, 'temperature_condition': condition, 'factor': factor,
+                'input_sha256': meta['sha256'], 'config_sha256': _fingerprint(config),
+                'simulator_sha256': _fingerprint(simulator), 'workload_template_sha256': _fingerprint(workload),
+                'trace_tool_sha256': _fingerprint(trace_tool)}
+    metrics_path, archive = output / 'metrics.json', output / 'result.xml.gz'
+    if metrics_path.is_file():
+        prior = json.loads(metrics_path.read_text())
+        for key, value in identity.items():
+            _expect(prior.get(key), value, f'existing run {output}, {key}')
+        if archive.is_file() and prior.get('result_xml_sha256') == _sha256(archive):
+            return prior
+
+    device = ET.parse(config).find('.//Device_Parameter_Set')
+    _expect(device.findtext('.//Read_Temperature_Condition'), condition, 'selected temperature')
+    _expect(device.findtext('Seed'), '321', 'device seed')
+    _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
+            ['0', '1000', '3000', '5000'], 'initial P/E range starts')
+    _expect(device.findtext('PACS_Use_Average_Program_Latency'),
+            'true' if mode == 'pacs-nowl' else 'false', 'PACS configuration')
+    timings = device.findall('.//Wordline_Program_Latencies_By_PE/Profile')
+    _expect(sorted(int(p.get('cycles')) for p in timings), [300, 1000, 3000, 5000], 'program P/E')
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix='replay-', dir=scratch) as tmp:
+        work = Path(tmp)
+        # MQSim names sample files and its XML after the basename in the workload.
+        stem = trace.stem
+        samples = work / stem
+        samples.mkdir()
+        for index in (0, 3):
+            (samples / f'{stem}_latency_{index}.csv').symlink_to('/dev/null')
+        replay = ET.parse(workload)
+        replay.find('.//File_Path').text = str(trace)
+        replay.write(work / 'workload.xml', encoding='utf-8')
+        log_path = output / 'run.log'
+        with log_path.open('w') as log:
+            result = subprocess.run([str(simulator), '-i', str(config), '-w', 'workload.xml'],
+                                    cwd=work, stdin=subprocess.DEVNULL,
+                                    stdout=log, stderr=subprocess.STDOUT)
+        lines = log_path.read_text(errors='replace')
+        if result.returncode:
+            raise RuntimeError(f'MQSim exited {result.returncode}; see {log_path}\n{lines[-1200:]}')
+        for message in ('Simulation complete', 'Using program latencies for 178 wordlines',
+                        'Using 4 wordline program latency profiles by block erase count',
+                        'Initialized block P/E with seed 321',
+                        f'Using {condition} wordline read latencies at 4 P/E levels (LP/MP/UP)'):
+            if message not in lines:
+                raise ValueError(f'{log_path} does not contain {message!r}')
+        set_count, relay = device.findtext('Set_count'), replay.findtext('.//Relay_Count')
+        xml = work / f'w_{stem}_setsize{set_count}_reply_{relay}.xml'
+        counters, total_latency = _verify_xml(xml, device, meta, mode)
+        read_sum, read = _samples(trace_tool, samples / f'{stem}_latency_1.csv', meta['reads'])
+        write_sum, write = _samples(trace_tool, samples / f'{stem}_latency_2.csv', meta['writes'])
+        _expect((read_sum + write_sum) % (1 << 64), total_latency, 'sum of XML and sampled latencies')
+
+        temp_archive = output / 'result.xml.gz.tmp'
+        with xml.open('rb') as src, gzip.open(temp_archive, 'wb', compresslevel=3) as dest:
+            shutil.copyfileobj(src, dest)
+        temp_archive.replace(archive)
+    record = {**identity, **counters, 'latency_sum_ns': {'read': read_sum, 'write': write_sum},
+              'latency': {'average_write_latency_ms': write[0], 'p99_write_latency_ms': write[1],
+                          'p999_write_latency_ms': write[2], 'average_read_latency_ms': read[0],
+                          'read_p99_latency_ms': read[1], 'read_p999_latency_ms': read[2]},
+              'result_xml': archive.name, 'result_xml_sha256': _sha256(archive),
+              'elapsed_seconds': round(time.monotonic() - started, 3)}
+    tmp_metrics = metrics_path.with_suffix('.json.tmp')
+    tmp_metrics.write_text(json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False) + '\n')
+    tmp_metrics.replace(metrics_path)
+    return record

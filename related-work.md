@@ -2,7 +2,7 @@
 
 设备参数位于 `ssdconfig.xml` 的 `Device_Parameter_Set`。每次可启用一种写入分配策略。
 
-当前设备配置与两份 PACS 对照配置共用 Micron B47R TLC、40°C 的四组写延迟。每块 534 页，`PageID // 3` 对应 WL0–177。四档都列在 `Wordline_Program_Latencies_By_PE` 中，每个 `Profile` 的 `cycles` 标明该档的 P/E 次数。新块从最低档 P/E 300 开始，目标块完成的擦除次数达到下一档时切换。XML 的单位为 ns，下表换算为 µs。参见[默认设备配置](ssdconfig.xml)、[NoWL 配置](configs/wl178/pacs-nowl.xml)和 [Full 配置](configs/wl178/pacs-full.xml)。
+当前设备配置与两份 PACS 对照配置共用 Micron B47R TLC、40°C 的四组写延迟。每块 534 页，`PageID // 3` 对应 WL0–177。四档都列在 `Wordline_Program_Latencies_By_PE` 中，每个 `Profile` 的 `cycles` 标明该档的 P/E 次数。每个物理块按自己的初始 P/E 选档，随后每完成一次擦除加一，达到下一档时切换。XML 的单位为 ns，下表换算为 µs。参见[默认设备配置](ssdconfig.xml)、[NoWL 配置](configs/wl178/pacs-nowl.xml)和 [Full 配置](configs/wl178/pacs-full.xml)。
 
 | 物理块已完成擦除次数 | 采用的 P/E 曲线 | 平均 tPROG（µs） | 最大 tPROG（µs） |
 | --- | ---: | ---: | ---: |
@@ -10,6 +10,8 @@
 | 1000–2999 | 1000 | 1456.19 | 2092 |
 | 3000–4999 | 3000 | 1452.10 | 2047 |
 | 5000 及以上 | 5000 | 1447.79 | 2045 |
+
+三份配置在预填充之前以设备种子 `321` 初始化每个物理块的擦除计数。`Initial_Block_PE_Range_Starts` 设为 `0 1000 3000 5000`，上界取 `Block_PE_Cycles_Limit - 1`（9999）。每个块先等概率抽取上述四个区间之一，再在区间内均匀抽取一个整数。相同种子和几何下，同一物理地址在所有策略、温度、trace、倍率中获得相同的初始值。结果 XML 的 `Initial_Block_PE` 记录种子、各档块数和按物理地址顺序计算的初始磨损指纹。省略 `Initial_Block_PE_Range_Starts` 时所有块从零开始。
 
 旧格式也可使用单独的 `Wordline_Program_Latencies` 固定整次仿真的 WL 延迟。若旧配置同时指定两种表，该单表用于第一次达到 `Profile` 阈值前的写入。
 
@@ -24,7 +26,7 @@
 | 低写高读（默认） | `PT-25_RT85` | −25 °C | 85 °C |
 | 高写低读 | `PT85_RT-25` | 85 °C | −25 °C |
 
-每次读按目标物理块**已完成的擦除次数**选档，0–999 次取 P/E 300，1000–2999 次取 1000，3000–4999 次取 3000，5000 次起取 5000。块内 `PageID / 3`（整数除法）得到 WL 编号，`PageID % 3` 的 0、1、2 分别取 LP、MP、UP。多 Plane 同时读取时，阵列耗时取所访问各页中的最大值。PACS 预测已知物理地址的读请求也使用同一张表。
+每次读按目标物理块**已完成的擦除次数**选档，0–999 次取 P/E 300，1000–2999 次取 1000，3000–4999 次取 3000，5000 次起取 5000。块内 `PageID / 3`（整数除法）得到 WL 编号，`PageID % 3` 的 0、1、2 分别取 LP、MP、UP。多 Plane 同时读取时，阵列耗时取所访问各页中的最大值。PACS-Full 预测已知物理地址的读等待时使用同一张表，PACS-NoWL 取当前温度、当前块 P/E 档和对应页类型在 178 条 WL 上的平均读延迟。
 
 每组数值逐项取自工作表“逐WL读延迟”的 N 列，以 ns 计，已包含该页的 LDPC 重试耗时，最高为 1,099,000 ns。MQSim 直接将其用作阵列读延迟，另计就绪信号和总线传输。例如 P/E 3000、WL87 的 LP、MP、UP 在低写高读时为 327、665、194 µs，在高写低读时为 85、870、870 µs。[源工作簿](../outputs/page39-default-read/第39页_逐WL_LDPC读延迟_七级封顶.xlsx)
 
@@ -37,6 +39,14 @@ make
 mkdir -p 1612_2
 ./MQSim -i configs/wl178/pacs-full.xml -w workload.xml
 ```
+
+本轮双温度实验读取 `sortedTrace`、`24hour_200G`、`trace/2024`，排除 YCSB。每条可回放的 trace 均运行两种 PACS 策略及 1×、0.5×、0.2×、0.1×、0.05×、0.01× 六个到达间隔倍率。批跑按 SHA-256 和时间单位合并重复输入，并将别名和空文件写入清单。在 MQSim 目录运行以下命令可开始或恢复本轮实验。
+
+```bash
+python3 -B experiments/run_wl178_traces.py --jobs 12
+```
+
+结果目录为 `/home/HDD/Projects/PACS/MQSim/outputs/wl178-ldpc-random-pe-seed321-all-traces`。`progress.json` 记录已验证的组数，`latency-summary.csv` 汇总读写均值、P99 和 P99.9（ms）。每组的 `cases/<trace>/<倍率>x/<温度>/<策略>/` 留存原始结果 XML 压缩档、运行日志和精确统计，单一读写类型的 trace 在另一类型的指标列留空。
 
 历史三目录配对批跑使用冻结的模拟器，固定按 P/E 300 的 178 项表回放。脚本使用同目录下的 [P/E 300 配置快照](outputs/mqsim-soml-read-pe300-invalid90-all-traces/wl178-pe300)，沿用原设备 XML 的 SHA-256 和历史结果清单。其默认输出目录为 `mqsim-soml-read-pe300-wl178-invalid90-all-traces`。
 
@@ -97,7 +107,7 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 
 ### WL 感知消融
 
-在自适应模式中启用 `PACS_Use_Average_Program_Latency` 可运行 PACS-NoWL。等待的编程、在途编程的预计剩余时间、候选页编程和收益门槛都使用目标块所在 P/E 档的平均 tPROG，NAND 仍按物理 WL 执行。结果 XML 的 `Average_Program_Latency_ns` 记录新块所用 WL 表的均值。默认使用 PACS-Full 的逐 WL 预测。
+在自适应模式中启用 `PACS_Use_Average_Program_Latency` 可运行 PACS-NoWL。等待的编程、在途编程的预计剩余时间、候选页编程和收益门槛都使用目标块所在 P/E 档的平均 tPROG，NAND 仍按物理 WL 执行。结果 XML 的 `Average_Program_Latency_ns` 记录最低 P/E 档写延迟表的均值。默认使用 PACS-Full 的逐 WL 预测。
 
 启用 `PACS_WL_Decision_Stats` 后，在主策略分配前，对同一资源状态比较 CWDP、PACS-NoWL 和 PACS-Full。两个优化器的物理候选池、β 和搜索预算一致。关键页集合和搜索顺序按各自的预测时间计算。以 Plane 和该 Plane 内的写入序号比较页的目标位置，可识别同一 Plane 上因请求内前序页改址而改变的目标页。结果 XML 的 `WL_Decision_Stats` 分别记录单页和跨页请求、与实际选址一致的计划数、五类选址结果、改变页数分布和同 Die 改 Plane 数。
 

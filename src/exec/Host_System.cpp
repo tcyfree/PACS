@@ -8,6 +8,14 @@
 #include "../utils/StringTools.h"
 #include "../utils/Logical_Address_Partitioning_Unit.h"
 
+namespace {
+	bool fixed_prefill_without_workload_statistics()
+	{
+		return Device_Parameter_Set::Preconditioning_Invalid_Physical_Page_Percentage > 0
+			&& Device_Parameter_Set::Caching_Mechanism == SSD_Components::Caching_Mechanism::SIMPLE;
+	}
+}
+
 Host_System::Host_System(Host_Parameter_Set* parameters, bool preconditioning_required, SSD_Components::Host_Interface_Base* ssd_host_interface):
 	MQSimEngine::Sim_Object("Host"), preconditioning_required(preconditioning_required)
 {
@@ -168,6 +176,9 @@ void Host_System::Report_results_in_XML(std::string name_prefix, Utils::XmlWrite
 	std::string tmp;
 	tmp = ID();
 	xmlwriter.Write_open_tag(tmp);
+	if (fixed_prefill_without_workload_statistics()) {
+		xmlwriter.Write_attribute_string("Fixed_Prefill_Workload_Profile", "unused");
+	}
 
 	for (auto &flow : IO_flows) {
 		flow->Report_results_in_XML("Host", xmlwriter);
@@ -179,6 +190,10 @@ void Host_System::Report_results_in_XML(std::string name_prefix, Utils::XmlWrite
 std::vector<Utils::Workload_Statistics*> Host_System::get_workloads_statistics()
 {
 	std::vector<Utils::Workload_Statistics*> stats;
+	// The FTL populates a fixed number of invalid pages, and the simple cache has no warmup.
+	if (fixed_prefill_without_workload_statistics()) {
+		return stats;
+	}
 
 	for (auto &workload : IO_flows) {
 		Utils::Workload_Statistics* s = new Utils::Workload_Statistics;

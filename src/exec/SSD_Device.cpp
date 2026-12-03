@@ -179,6 +179,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		delete[] write_latencies;
 
 		//Steps 4 - 8: create FTL components and connect them together
+		const unsigned int initial_pe_seed = parameters->Seed;
 		SSD_Components::FTL *ftl = new SSD_Components::FTL(device->ID() + ".FTL", NULL, parameters->Flash_Channel_Count,
 														   parameters->Chip_No_Per_Channel, parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 														   parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block,
@@ -255,11 +256,20 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		}
 
 		//Step 6: create Flash_Block_Manager
+		const auto& range_starts = parameters->Flash_Parameters.Initial_Block_PE_Range_Starts;
+		if (!range_starts.empty()) {
+			initial_block_pe.reset(new SSD_Components::Initial_Block_PE(range_starts,
+				parameters->Flash_Parameters.Block_PE_Cycles_Limit, initial_pe_seed));
+		}
 		//SSD_Components::Flash_Block_Manager_Base *fbm;
 		fbm = new SSD_Components::Flash_Block_Manager(NULL, parameters->Flash_Parameters.Block_PE_Cycles_Limit,
 													  (unsigned int)io_flows->size(), parameters->Flash_Channel_Count, parameters->Chip_No_Per_Channel,
 													  parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
-													  parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block);
+													  parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block,
+													  initial_block_pe.get(), parameters->Dynamic_Wearleveling_Enabled);
+		if (initial_block_pe) {
+			PRINT_MESSAGE("Initialized block P/E with seed " << initial_pe_seed)
+		}
 		ftl->BlockManager = fbm;
 		using NVM::FlashMemory::Block_Latency_Profile;
 		std::shared_ptr<const Block_Latency_Profile> block_profiles;
@@ -548,6 +558,9 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 	xmlwriter.Write_open_tag(tmp);
 
 	this->Host_interface->Report_results_in_XML(ID(), xmlwriter);
+	if (initial_block_pe) {
+		initial_block_pe->Report(xmlwriter);
+	}
 	if (Memory_Type == NVM::NVM_Type::FLASH)
 	{
 		((SSD_Components::FTL *)this->Firmware)->Report_results_in_XML(ID(), xmlwriter);
@@ -590,7 +603,7 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 			}
 			erase_count[channel_cntr] = sum;
 		}
-		for(int i=0;i<=Channel_count;i++){
+		for(unsigned int i=0;i<Channel_count;i++){
 			xmlwriter.Write_start_element_tag("channel_erase_count");
 			std::string attr = "channel_"+std::to_string(i)+"_erase_count_is_";
 			std::string val = std::to_string(erase_count[i]);

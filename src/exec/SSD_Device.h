@@ -2,6 +2,7 @@
 #define SSD_DEVICE_H
 
 #include <vector>
+#include <memory>
 #include "../sim/Sim_Object.h"
 #include "../sim/Sim_Reporter.h"
 #include "../ssd/SSD_Defs.h"
@@ -56,6 +57,7 @@ public:
 	/**/SSD_Components::Flash_Block_Manager_Base* fbm;
 
 private:
+	std::unique_ptr<SSD_Components::Initial_Block_PE> initial_block_pe;
 	static SSD_Device * my_instance;//Used in static functions
 };
 

@@ -6,6 +6,12 @@
 
 namespace SSD_Components {
 	namespace {
+		bool is_array_read(command_code_type code)
+		{
+			return code == CMD_READ_PAGE || code == CMD_READ_PAGE_MULTIPLANE
+				|| code == CMD_READ_PAGE_COPYBACK || code == CMD_READ_PAGE_COPYBACK_MULTIPLANE;
+		}
+
 		bool is_host_read(const NVM_Transaction_Flash& transaction)
 		{
 			return transaction.Type == Transaction_Type::READ && transaction.Source == Transaction_Source_Type::USERIO
@@ -139,8 +145,15 @@ namespace SSD_Components {
 	NVM_PHY_ONFI_NVDDR2::PACS_Read_Timing NVM_PHY_ONFI_NVDDR2::Estimate_pacs_read(
 		const NVM::FlashMemory::Physical_Page_Address& address, unsigned int bytes) const
 	{
+		return Estimate_pacs_read(address, bytes, pacs && pacs->Adaptive_options().use_average_program_latency);
+	}
+
+	NVM_PHY_ONFI_NVDDR2::PACS_Read_Timing NVM_PHY_ONFI_NVDDR2::Estimate_pacs_read(
+		const NVM::FlashMemory::Physical_Page_Address& address, unsigned int bytes, bool use_average) const
+	{
 		const auto* channel = channels[address.ChannelID];
-		return {channel->ReadCommandTime[1], channel->Chips[address.ChipID]->Get_read_latency(address),
+		const auto* chip = channel->Chips[address.ChipID];
+		return {channel->ReadCommandTime[1], use_average ? chip->Get_average_read_latency(address) : chip->Get_read_latency(address),
 			NVDDR2DataOutTransferTime(bytes, channel)};
 	}
 
@@ -210,15 +223,20 @@ namespace SSD_Components {
 			count = enqueue ? count + amount : count - amount;
 		};
 		sim_time_type work = 0;
+		const auto update_read_array = [&]() {
+			update(die.PACS_queued_read_time, chip->Get_read_latency(address));
+			update(die.PACS_queued_average_read_time, chip->Get_average_read_latency(address));
+		};
 		switch (transaction.Type) {
 			case Transaction_Type::READ: {
-				const auto read = Estimate_pacs_read(address, transaction.Data_and_metadata_size_in_byte);
-				work = read.command + read.execution + read.data_out;
+				work = channel->ReadCommandTime[1] + NVDDR2DataOutTransferTime(transaction.Data_and_metadata_size_in_byte, channel);
+				update_read_array();
 				break;
 			}
 			case Transaction_Type::WRITE:
 				if (static_cast<const NVM_Transaction_Flash_WR&>(transaction).ExecutionMode == WriteExecutionModeType::COPYBACK) {
-					work = channel->ReadCommandTime[1] + chip->Get_read_latency(address) + channel->ProgramCommandTime[1];
+					work = channel->ReadCommandTime[1] + channel->ProgramCommandTime[1];
+					update_read_array();
 				} else {
 					work = Estimate_pacs_write_transfer(address.ChannelID, transaction.Data_and_metadata_size_in_byte);
 				}
@@ -257,7 +275,8 @@ namespace SSD_Components {
 		const auto& chip = bookKeepingTable[address.ChannelID][address.ChipID];
 		const auto& die = chip.Die_book_keeping_records[address.DieID];
 		const auto queued_program = use_average ? die.PACS_queued_average_program_time : die.PACS_queued_program_time;
-		double remaining = die.PACS_queued_fixed_work + queued_program;
+		const auto queued_read = use_average ? die.PACS_queued_average_read_time : die.PACS_queued_read_time;
+		double remaining = die.PACS_queued_fixed_work + queued_program + queued_read;
 		for (unsigned int type = 0; type < die.PACS_queued_programs.size(); ++type) {
 			if (die.PACS_queued_programs[type]) {
 				remaining += die.PACS_queued_programs[type] * estimate_pacs_program_for_type(address, type);
@@ -268,18 +287,23 @@ namespace SSD_Components {
 		}
 		const auto now = Simulator->Time();
 		const auto* command = die.ActiveCommand;
-		if (command->CommandCode == CMD_PROGRAM_PAGE || command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK) {
-			const auto& active = command->Address.front();
-			return remaining + std::max(0.0, double(die.PACS_program_start) - now + Estimate_pacs_page_program(active, use_average));
+		if (command->CommandCode == CMD_PROGRAM_PAGE || command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK
+			|| (use_average && (command->CommandCode == CMD_PROGRAM_PAGE_MULTIPLANE || command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE))) {
+			double execution = 0;
+			for (const auto& page : command->Address) {
+				execution = std::max(execution, Estimate_pacs_page_program(page, use_average));
+			}
+			return remaining + std::max(0.0, double(die.PACS_program_start) - now + execution);
 		}
-		const auto array_remaining = std::max(die.Expected_finish_time, now) - now;
+		const auto finish = use_average && is_array_read(command->CommandCode) ? die.PACS_average_read_finish : die.Expected_finish_time;
+		const auto array_remaining = std::max(finish, now) - now;
 		if (command->CommandCode == CMD_READ_PAGE) {
 			if (die.ActiveTransfer) {
 				return remaining + std::max(chip.Last_transfer_finish_time, now) - now;
 			}
 			const auto* read = die.ActiveTransactions.front();
 			return remaining + std::max(array_remaining, Estimate_pacs_channel_ready(address.ChannelID))
-				+ Estimate_pacs_read(read->Address, read->Data_and_metadata_size_in_byte).data_out;
+				+ NVDDR2DataOutTransferTime(read->Data_and_metadata_size_in_byte, channels[address.ChannelID]);
 		}
 		if (command->CommandCode == CMD_READ_PAGE_COPYBACK) {
 			const auto& active = command->Address.front();
@@ -673,6 +697,13 @@ namespace SSD_Components {
 				throw std::invalid_argument("NVM_PHY_ONFI_NVDDR2: Unhandled event specified!");
 		}
 
+		if (is_array_read(dieBKE->ActiveCommand->CommandCode)) {
+			sim_time_type average_latency = 0;
+			for (const auto& page : dieBKE->ActiveCommand->Address) {
+				average_latency = std::max(average_latency, targetChip->Get_average_read_latency(page));
+			}
+			dieBKE->PACS_average_read_finish = chipBKE->Last_transfer_finish_time + average_latency;
+		}
 		target_channel->SetStatus(BusChannelStatus::BUSY, targetChip);
 	}
 
@@ -872,6 +903,10 @@ namespace SSD_Components {
 	{
 		ChipBookKeepingEntry *chipBKE = &_my_instance->bookKeepingTable[chip->ChannelID][chip->ChipID];
 		DieBookKeepingEntry *dieBKE = &(chipBKE->Die_book_keeping_records[command->Address[0].DieID]);
+		if (is_array_read(command->CommandCode)) {
+			// The ready signal ends the array phase even if its estimated latency was longer.
+			dieBKE->PACS_average_read_finish = T0;
+		}
 
 		switch (command->CommandCode)
 		{

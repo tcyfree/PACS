@@ -231,15 +231,17 @@ namespace SSD_Components
 				//}
 
 
+				const bool completed_static_wl = _my_instance->block_manager->Block_has_ongoing_wl(transaction->Address);
 				_my_instance->block_manager->Add_erased_block_to_pool(transaction->Address);
 				_my_instance->block_manager->GC_WL_finished(transaction->Address);
 			
 				_my_instance->address_mapping_unit->Start_servicing_writes_for_overfull_plane(transaction->Address);//Must be inovked after above statements since it may lead to flash page consumption for waiting program transactions
-				//if (_my_instance->check_static_wl_required(transaction->Address)) {
-				_my_instance->run_static_wearleveling(transaction->Address);
-				//}
 				if (_my_instance->Stop_servicing_writes(transaction->Address)) {
 					_my_instance->Check_gc_required(pbke->Get_free_block_pool_size(), transaction->Address);
+				} else if (!completed_static_wl && pbke->Ongoing_erase_operations.size() < _my_instance->max_ongoing_gc_reqs_per_plane) {
+					// A foreground GC erase can trigger one static wear-leveling operation.
+					// Chaining a second one here can keep the simulator busy after the trace ends.
+					_my_instance->run_static_wearleveling(transaction->Address);
 				}
 				break;
 			} //switch (transaction->Type)
@@ -378,7 +380,7 @@ namespace SSD_Components
 	/*if (!is_safe_gc_wl_candidate(pbke, wl_candidate_block_id)) {
 		return;
 	}*/
-	/*WL*/if (!is_safe_gc_wl_candidate(pbke, wl_candidate_block_id, false)
+	/*WL*/if (wl_candidate_block_id == block_no_per_plane || !is_safe_gc_wl_candidate(pbke, wl_candidate_block_id, false)
 		|| pbke->Blocks[wl_candidate_block_id].Current_page_write_index != pages_no_per_block) {
 			//if (plane_address.ChannelID == 1 && plane_address.ChipID == 1 && plane_address.DieID == 1 && plane_address.PlaneID == 0) {
 			//	if (pbke->Blocks[wl_candidate_block_id].Current_page_write_index != pages_no_per_block) {

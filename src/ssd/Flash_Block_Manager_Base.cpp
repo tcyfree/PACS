@@ -1,5 +1,6 @@
 #include <stdexcept>
 #include "Flash_Block_Manager.h"
+#include "Stats.h"
 
 
 namespace SSD_Components
@@ -7,7 +8,7 @@ namespace SSD_Components
 	unsigned int Block_Pool_Slot_Type::Page_vector_size = 0;
 	Flash_Block_Manager_Base::Flash_Block_Manager_Base(GC_and_WL_Unit_Base* gc_and_wl_unit, unsigned int max_allowed_block_erase_count, unsigned int total_concurrent_streams_no,
 		unsigned int channel_count, unsigned int chip_no_per_channel, unsigned int die_no_per_chip, unsigned int plane_no_per_die,
-		unsigned int block_no_per_plane, unsigned int page_no_per_block)
+		unsigned int block_no_per_plane, unsigned int page_no_per_block, Initial_Block_PE* initial_pe, bool dynamic_wearleveling)
 		: gc_and_wl_unit(gc_and_wl_unit), max_allowed_block_erase_count(max_allowed_block_erase_count), total_concurrent_streams_no(total_concurrent_streams_no),
 		channel_count(channel_count), chip_no_per_channel(chip_no_per_channel), die_no_per_chip(die_no_per_chip), plane_no_per_die(plane_no_per_die),
 		block_no_per_plane(block_no_per_plane), pages_no_per_block(page_no_per_block)
@@ -40,7 +41,13 @@ namespace SSD_Components
 							plane_manager[channelID][chipID][dieID][planeID].Blocks[blockID].Current_status = Block_Service_Status::IDLE;
 							plane_manager[channelID][chipID][dieID][planeID].Blocks[blockID].Invalid_page_count = 0;
 
-							plane_manager[channelID][chipID][dieID][planeID].Blocks[blockID].Erase_count = 0;
+							auto& block = plane_manager[channelID][chipID][dieID][planeID].Blocks[blockID];
+							block.Erase_count = initial_pe ? initial_pe->Draw() : 0;
+							if (initial_pe) {
+								auto* histogram = Stats::Block_erase_histogram[channelID][chipID][dieID][planeID];
+								--histogram[0];
+								++histogram[block.Erase_count];
+							}
 							
 							
 							
@@ -57,7 +64,7 @@ namespace SSD_Components
 							for (unsigned int i = 0; i < Block_Pool_Slot_Type::Page_vector_size; i++) {
 								plane_manager[channelID][chipID][dieID][planeID].Blocks[blockID].Invalid_page_bitmap[i] = All_VALID_PAGE;
 							}
-							plane_manager[channelID][chipID][dieID][planeID].Add_to_free_block_pool(&plane_manager[channelID][chipID][dieID][planeID].Blocks[blockID], false);
+							plane_manager[channelID][chipID][dieID][planeID].Add_to_free_block_pool(&block, initial_pe && dynamic_wearleveling);
 						}
 
 						//Stats::Total_gc_executions += plane_manager[channelID][chipID][dieID][planeID].Total_GC_count;
@@ -168,56 +175,36 @@ namespace SSD_Components
 
 	unsigned int Flash_Block_Manager_Base::Get_min_max_erase_difference(const NVM::FlashMemory::Physical_Page_Address& plane_address)
 	{
-		PlaneBookKeepingType *plane_record = &plane_manager[plane_address.ChannelID][plane_address.ChipID][plane_address.DieID][plane_address.PlaneID];
-
-		unsigned int min_erased_block = Get_coldest_block_id(plane_address);
-		unsigned int max_erased_block = Get_hotest_block_id(plane_address);
-		// if (plane_address.ChannelID == 2 && plane_address.ChipID == 0 && plane_address.DieID == 0 && plane_address.PlaneID == 0) {
-		// 	std::cout << "MAX" << max_erased_block << "Erase Count " << plane_record->Blocks[max_erased_block].Erase_count << std::endl;
-		// 	std::cout << "MIN" << min_erased_block << "Erase Count" << plane_record->Blocks[min_erased_block].Erase_count << std::endl;
-		// }
-		return  plane_record->Blocks[max_erased_block].Erase_count - plane_record->Blocks[min_erased_block].Erase_count;
+		const auto coldest = Get_coldest_block_id(plane_address);
+		if (coldest == block_no_per_plane) {
+			return 0;
+		}
+		const auto* plane = Get_plane_bookkeeping_entry(plane_address);
+		return plane->Blocks[Get_hotest_block_id(plane_address)].Erase_count - plane->Blocks[coldest].Erase_count;
 	}
 
 	flash_block_ID_type Flash_Block_Manager_Base::Get_coldest_block_id(const NVM::FlashMemory::Physical_Page_Address& plane_address)
 	{
-		unsigned int min_erased_block = 0;
-
-		PlaneBookKeepingType *plane_record = &plane_manager[plane_address.ChannelID][plane_address.ChipID][plane_address.DieID][plane_address.PlaneID];
-		
-		for (unsigned int stream_id = 0; stream_id < gc_and_wl_unit->address_mapping_unit->Get_no_of_input_streams(); stream_id++) {
-			while (((&plane_record->Blocks[min_erased_block]) == plane_record->Translation_wf[stream_id])
-				|| ((&plane_record->Blocks[min_erased_block]) == plane_record->Data_wf[stream_id])
-				|| ((&plane_record->Blocks[min_erased_block]) == plane_record->GC_wf[stream_id])
-				|| (plane_record->Blocks[min_erased_block].Current_page_write_index != pages_no_per_block)
-				|| (plane_record->Blocks[min_erased_block].Ongoing_user_program_count > 0)) {
-				min_erased_block++;
+		const auto* plane = Get_plane_bookkeeping_entry(plane_address);
+		flash_block_ID_type coldest = block_no_per_plane;
+		for (flash_block_ID_type id = 0; id < block_no_per_plane; ++id) {
+			const auto* block = &plane->Blocks[id];
+			if (block->Current_page_write_index != pages_no_per_block || block->Ongoing_user_program_count > 0
+				|| block->Has_ongoing_gc_wl || (coldest != block_no_per_plane && block->Erase_count > plane->Blocks[coldest].Erase_count)) {
+				continue;
 			}
-		}
-
-		for (unsigned int stream_id = 0; stream_id < gc_and_wl_unit->address_mapping_unit->Get_no_of_input_streams(); stream_id++) {
-			//while ((&plane_record->Blocks[min_erased_block] == plane_record->Data_wf[stream_id])
-			//while ((&plane_record->Blocks[min_erased_block] == plane_record->Data_wf[stream_id])
-			//	|| (&plane_record->Blocks[min_erased_block] == plane_record->Translation_wf[stream_id])
-			//	|| (&plane_record->Blocks[min_erased_block] == plane_record->GC_wf[stream_id])) {
-			//	min_erased_block++;
-			//}
-
-
-			for (unsigned int i = min_erased_block + 1; i < block_no_per_plane; i++) {
-				if ((plane_record->Blocks[i].Erase_count <= plane_record->Blocks[min_erased_block].Erase_count)
-					&& ((&plane_record->Blocks[i]) != plane_record->Translation_wf[stream_id])
-					&& ((&plane_record->Blocks[i]) != plane_record->Data_wf[stream_id])
-					&& ((&plane_record->Blocks[i]) != plane_record->GC_wf[stream_id])
-					&& (plane_record->Blocks[i].Current_page_write_index == pages_no_per_block)
-					&& (plane_record->Blocks[i].Ongoing_user_program_count == 0)) {
-					min_erased_block = i;
-					//
+			bool is_frontier = false;
+			for (unsigned int stream = 0; stream < total_concurrent_streams_no; ++stream) {
+				if (block == plane->Data_wf[stream] || block == plane->GC_wf[stream] || block == plane->Translation_wf[stream]) {
+					is_frontier = true;
+					break;
 				}
 			}
+			if (!is_frontier) {
+				coldest = id;
+			}
 		}
-
-		return min_erased_block;
+		return coldest;
 	}
 
 	/**/flash_block_ID_type Flash_Block_Manager_Base::Get_hotest_block_id(const NVM::FlashMemory::Physical_Page_Address& plane_address)

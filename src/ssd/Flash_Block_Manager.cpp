@@ -2,14 +2,15 @@
 #include "../nvm_chip/flash_memory/Physical_Page_Address.h"
 #include "Flash_Block_Manager.h"
 #include "Stats.h"
+#include <algorithm>
 
 namespace SSD_Components
 {
 	Flash_Block_Manager::Flash_Block_Manager(GC_and_WL_Unit_Base* gc_and_wl_unit, unsigned int max_allowed_block_erase_count, unsigned int total_concurrent_streams_no,
 		unsigned int channel_count, unsigned int chip_no_per_channel, unsigned int die_no_per_chip, unsigned int plane_no_per_die,
-		unsigned int block_no_per_plane, unsigned int page_no_per_block)
+		unsigned int block_no_per_plane, unsigned int page_no_per_block, Initial_Block_PE* initial_pe, bool dynamic_wearleveling)
 		: Flash_Block_Manager_Base(gc_and_wl_unit, max_allowed_block_erase_count, total_concurrent_streams_no, channel_count, chip_no_per_channel, die_no_per_chip,
-			plane_no_per_die, block_no_per_plane, page_no_per_block)
+			plane_no_per_die, block_no_per_plane, page_no_per_block, initial_pe, dynamic_wearleveling)
 	{
 	}
 
@@ -257,7 +258,8 @@ namespace SSD_Components
 		plane_record->Free_pages_count += block->Invalid_page_count;
 		plane_record->Invalid_pages_count -= block->Invalid_page_count;
 
-		Stats::Block_erase_histogram[block_address.ChannelID][block_address.ChipID][block_address.DieID][block_address.PlaneID][block->Erase_count]--;
+		auto* histogram = Stats::Block_erase_histogram[block_address.ChannelID][block_address.ChipID][block_address.DieID][block_address.PlaneID];
+		--histogram[std::min(block->Erase_count, max_allowed_block_erase_count)];
 		
 		/*if (block_address.ChannelID == 1 && block_address.ChipID == 0 && block_address.DieID == 1 && block_address.PlaneID == 0 && block_address.BlockID == 0) {
 			std::cout << "²Á³ý1|0|1|0|0¿é" << std::endl;
@@ -268,7 +270,7 @@ namespace SSD_Components
 		}
 		block->Erase();
 
-		Stats:: Block_erase_histogram[block_address.ChannelID][block_address.ChipID][block_address.DieID][block_address.PlaneID][block->Erase_count]++;
+		++histogram[std::min(block->Erase_count, max_allowed_block_erase_count)];
 
 		/**/
 		if (block->Erase_count == 500) {

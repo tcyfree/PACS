@@ -569,6 +569,8 @@
 			</Wordline_Program_Latencies_By_PE>
 			<Block_Erase_Latency>10000000</Block_Erase_Latency>  <!--擦除延迟-->
 			<Block_PE_Cycles_Limit>10000</Block_PE_Cycles_Limit>		<!--擦除限制次数-->
+			<!-- Each physical block starts in one equally likely P/E range, uniformly within it, using the device seed. -->
+			<Initial_Block_PE_Range_Starts>0 1000 3000 5000</Initial_Block_PE_Range_Starts>
 			<Suspend_Erase_Time>700000</Suspend_Erase_Time>		<!--暂停正在进行的擦除操作所需的时间-->
 			<Suspend_Program_Time>100000</Suspend_Program_Time>  <!--暂停正在进行的程序操作所需的时间-->
 			<Die_No_Per_Chip>1</Die_No_Per_Chip> <!-- Each of the eight chips contains one die. -->

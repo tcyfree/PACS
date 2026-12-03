@@ -14,7 +14,8 @@ namespace SSD_Components
 	public:
 		Flash_Block_Manager(GC_and_WL_Unit_Base* gc_and_wl_unit, unsigned int max_allowed_block_erase_count, unsigned int total_concurrent_streams_no,
 			unsigned int channel_count, unsigned int chip_no_per_channel, unsigned int die_no_per_chip, unsigned int plane_no_per_die,
-			unsigned int block_no_per_plane, unsigned int page_no_per_block);
+			unsigned int block_no_per_plane, unsigned int page_no_per_block, Initial_Block_PE* initial_pe = nullptr,
+			bool dynamic_wearleveling = false);
 		~Flash_Block_Manager();
 		QSTR_MED* Enable_qstr_med(const std::shared_ptr<const QSTR_MED::Profile>& profile,
 			unsigned int pages_per_wordline, std::vector<std::vector<QSTR_MED::Address>> stream_planes);

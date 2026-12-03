@@ -120,12 +120,9 @@ namespace SSD_Components
 					IO_Traffic_Array[channel_cntr][chip_cntr][die_cntr] = new unsigned int[plane_no_per_die];
 					IO_Traffic_Array_Die[channel_cntr][chip_cntr][die_cntr] = 0;
 					for (unsigned int plane_cntr = 0; plane_cntr < plane_no_per_die; plane_cntr++) {
-						Block_erase_histogram[channel_cntr][chip_cntr][die_cntr][plane_cntr] = new unsigned int[max_allowed_block_erase_count];
+						Block_erase_histogram[channel_cntr][chip_cntr][die_cntr][plane_cntr] = new unsigned int[static_cast<std::size_t>(max_allowed_block_erase_count) + 1](); // Last bin includes counts at or beyond the limit.
 						IO_Traffic_Array[channel_cntr][chip_cntr][die_cntr][plane_cntr] = 0;
-						Block_erase_histogram[channel_cntr][chip_cntr][die_cntr][plane_cntr][0] = block_no_per_plane * page_no_per_block; //At the start of the simulation all pages have zero erase count
-						for (unsigned int i = 1; i < max_allowed_block_erase_count; ++i) {
-							Block_erase_histogram[channel_cntr][chip_cntr][die_cntr][plane_cntr][i] = 0;
-						}
+						Block_erase_histogram[channel_cntr][chip_cntr][die_cntr][plane_cntr][0] = block_no_per_plane;
 					}
 				}
 			}
