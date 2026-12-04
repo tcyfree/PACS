@@ -35,3 +35,5 @@ clean:
 	rm -f MQSim
 
 $(foreach bdir,$(BUILD_DIR),$(eval $(call make-goal,$(bdir))))
+
+build/nvm_chip/flash_memory/B47R_Latency_Model.o: src/nvm_chip/flash_memory/B47R_Read_Coefficients.inc

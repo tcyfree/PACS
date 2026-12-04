@@ -18,6 +18,7 @@ public:
 	static sim_time_type Page_Read_Latency_CSB;
 	static sim_time_type Page_Read_Latency_MSB;
 	static std::string Read_Temperature_Condition;
+	static bool B47R_Formula_Enabled;
 	static std::map<std::string, NVM::FlashMemory::Wordline_Read_Latency_Profile::PE_Tables> Wordline_Read_Latencies_By_PE;
 	static sim_time_type Page_Program_Latency_LSB;
 	static sim_time_type Page_Program_Latency_CSB;

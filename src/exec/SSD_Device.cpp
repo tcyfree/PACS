@@ -122,6 +122,16 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			return fbm->Get_plane_bookkeeping_entry(address)->Blocks[address.BlockID].Erase_count;
 		};
 		using NVM::FlashMemory::Wordline_Read_Latency_Profile;
+		using NVM::FlashMemory::B47R_Latency_Model;
+		std::shared_ptr<const B47R_Latency_Model> formula_model;
+		if (parameters->Flash_Parameters.B47R_Formula_Enabled) {
+			if (parameters->QSTR_MED_Enabled) throw std::invalid_argument("QSTR-MED needs a block latency table");
+			const auto& condition = parameters->Flash_Parameters.Read_Temperature_Condition;
+			formula_model = std::make_shared<B47R_Latency_Model>(condition, erase_count);
+			average_flash_read_latency = formula_model->Initial_mean_read();
+			average_flash_write_latency = formula_model->Initial_mean_program();
+			PRINT_MESSAGE("Using B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE formula at " << condition)
+		}
 		std::shared_ptr<const Wordline_Read_Latency_Profile> read_profile;
 		const auto& read_tables = parameters->Flash_Parameters.Wordline_Read_Latencies_By_PE;
 		if (!read_tables.empty()) {
@@ -151,6 +161,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																read_latencies, write_latencies, wordline_program_latencies, parameters->Flash_Parameters.Block_Erase_Latency,
 																		parameters->Flash_Parameters.Suspend_Program_Time, parameters->Flash_Parameters.Suspend_Erase_Time);
 					chips[chip_cntr]->Set_wordline_read_latency_profile(read_profile);
+					chips[chip_cntr]->Set_formula_model(formula_model);
 					Simulator->AddObject(chips[chip_cntr]); //Each simulation object (a child of MQSimEngine::Sim_Object) should be added to the engine
 				}
 				channels[channel_cntr] = new SSD_Components::ONFI_Channel_NVDDR2(channel_cntr, parameters->Chip_No_Per_Channel,
@@ -560,6 +571,10 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 	this->Host_interface->Report_results_in_XML(ID(), xmlwriter);
 	if (initial_block_pe) {
 		initial_block_pe->Report(xmlwriter);
+	}
+	if (Memory_Type == NVM::NVM_Type::FLASH && Flash_Parameter_Set::B47R_Formula_Enabled) {
+		xmlwriter.Write_attribute_string("Media_Latency_Model", "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE");
+		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Flash_Parameter_Set::Read_Temperature_Condition);
 	}
 	if (Memory_Type == NVM::NVM_Type::FLASH)
 	{

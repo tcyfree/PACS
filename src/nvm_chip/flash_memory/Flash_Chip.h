@@ -13,6 +13,7 @@
 #include "Flash_Command.h"
 #include "Block_Latency_Profile.h"
 #include "Wordline_Read_Latency_Profile.h"
+#include "B47R_Latency_Model.h"
 #include <vector>
 #include <stdexcept>
 
@@ -43,6 +44,11 @@ namespace NVM
 			void Set_wordline_read_latency_profile(const std::shared_ptr<const Wordline_Read_Latency_Profile>& profile)
 			{
 				wordline_read_latency_profile = profile;
+			}
+
+			void Set_formula_model(const std::shared_ptr<const B47R_Latency_Model>& model)
+			{
+				formula_model = model;
 			}
 
 			void StartCMDXfer()
@@ -118,6 +124,7 @@ namespace NVM
 
 			sim_time_type Get_read_latency(const Physical_Page_Address& address) const
 			{
+				if (formula_model) return formula_model->Read_time(address) + _RBSignalDelayRead;
 				return wordline_read_latency_profile
 					? wordline_read_latency_profile->Read_time(address) + _RBSignalDelayRead
 					: Get_read_latency(address.PageID);
@@ -125,6 +132,7 @@ namespace NVM
 
 			sim_time_type Get_average_read_latency(const Physical_Page_Address& address) const
 			{
+				if (formula_model) return formula_model->Mean_read_time(address) + _RBSignalDelayRead;
 				return wordline_read_latency_profile
 					? wordline_read_latency_profile->Mean_read_time(address) + _RBSignalDelayRead
 					: Get_read_latency(address.PageID);
@@ -142,7 +150,7 @@ namespace NVM
 
 			bool Has_PE_profiles() const
 			{
-				return block_latency_profile && block_latency_profile->Has_PE_profiles();
+				return formula_model || (block_latency_profile && block_latency_profile->Has_PE_profiles());
 			}
 
 			sim_time_type Get_configured_program_latency(const Physical_Page_Address& address) const
@@ -155,6 +163,7 @@ namespace NVM
 
 			sim_time_type Get_average_program_latency(const Physical_Page_Address& address, sim_time_type default_mean) const
 			{
+				if (formula_model) return formula_model->Mean_program_time(address) + _RBSignalDelayWrite;
 				return Has_PE_profiles()
 					? block_latency_profile->Mean_program_time(address) + _RBSignalDelayWrite : default_mean;
 			}
@@ -229,6 +238,7 @@ namespace NVM
 		private:
 			sim_time_type get_program_time(const Physical_Page_Address& address) const
 			{
+				if (formula_model) return formula_model->Program_time(address);
 				return block_latency_profile
 					? block_latency_profile->Program_times(address)[address.PageID / static_cast<unsigned int>(flash_technology)]
 					: get_configured_program_time(address.PageID);
@@ -251,6 +261,7 @@ namespace NVM
 			const std::vector<sim_time_type> _wordlineProgramLatencies;
 			std::shared_ptr<const Block_Latency_Profile> block_latency_profile;
 			std::shared_ptr<const Wordline_Read_Latency_Profile> wordline_read_latency_profile;
+			std::shared_ptr<const B47R_Latency_Model> formula_model;
 			sim_time_type *_readLatency, *_programLatency, _eraseLatency;
 			sim_time_type _suspendProgramLatency, _suspendEraseLatency;
 			sim_time_type _RBSignalDelayRead, _RBSignalDelayWrite, _RBSignalDelayErase;

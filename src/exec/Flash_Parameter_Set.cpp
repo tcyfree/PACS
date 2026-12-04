@@ -14,6 +14,7 @@ sim_time_type Flash_Parameter_Set::Page_Read_Latency_LSB = 75000;
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_CSB = 75000;
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_MSB = 75000;
 std::string Flash_Parameter_Set::Read_Temperature_Condition;
+bool Flash_Parameter_Set::B47R_Formula_Enabled = false;
 std::map<std::string, NVM::FlashMemory::Wordline_Read_Latency_Profile::PE_Tables> Flash_Parameter_Set::Wordline_Read_Latencies_By_PE;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_LSB = 750000;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_CSB = 750000;
@@ -174,6 +175,10 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	val = std::to_string(Page_Read_Latency_MSB);
 	xmlwriter.Write_attribute_string(attr, val);
 
+	if (B47R_Formula_Enabled) {
+		xmlwriter.Write_attribute_string("Media_Latency_Model", "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE");
+		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Read_Temperature_Condition);
+	}
 	if (!Wordline_Read_Latencies_By_PE.empty()) {
 		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Read_Temperature_Condition);
 		xmlwriter.Write_open_tag("Wordline_Read_Latencies_By_PE");
@@ -267,6 +272,7 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 
 void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 {
+	B47R_Formula_Enabled = false;
 	Read_Temperature_Condition.clear();
 	Wordline_Read_Latencies_By_PE.clear();
 	Wordline_Program_Latencies.clear();
@@ -308,6 +314,11 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 			} else if (strcmp(param->name(), "Page_Read_Latency_MSB") == 0) {
 				std::string val = param->value();
 				Page_Read_Latency_MSB = std::stoull(val);
+			} else if (strcmp(param->name(), "Media_Latency_Model") == 0) {
+				if (std::string(param->value()) != "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE") {
+					PRINT_ERROR("Unknown Media_Latency_Model: " << param->value())
+				}
+				B47R_Formula_Enabled = true;
 			} else if (strcmp(param->name(), "Read_Temperature_Condition") == 0) {
 				if (!Read_Temperature_Condition.empty()) {
 					PRINT_ERROR("Specify Read_Temperature_Condition only once")
@@ -423,7 +434,13 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 			PRINT_ERROR("Wordline latency Profile for P/E " << profile.first << " requires one entry per wordline in the block")
 		}
 	}
-	if (Read_Temperature_Condition.empty() != Wordline_Read_Latencies_By_PE.empty()) {
+	if (B47R_Formula_Enabled) {
+		if (Flash_Technology != Flash_Technology_Type::TLC || Page_No_Per_Block != 534
+			|| Read_Temperature_Condition.empty() || !Wordline_Read_Latencies_By_PE.empty()
+			|| !Initial_wordline_program_latencies().empty() || !Block_Latency_Profile_File.empty()) {
+			PRINT_ERROR("B47R formula requires TLC, 534 pages, a calibrated temperature and no latency tables")
+		}
+	} else if (Read_Temperature_Condition.empty() != Wordline_Read_Latencies_By_PE.empty()) {
 		PRINT_ERROR("Specify both Read_Temperature_Condition and Wordline_Read_Latencies_By_PE")
 	}
 	if (!Wordline_Read_Latencies_By_PE.empty()) {

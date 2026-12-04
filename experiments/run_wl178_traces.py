@@ -21,7 +21,6 @@ from wl178_replay_inputs import CONDITIONS, normalize, prepare_inputs
 
 
 FACTORS = {"1": 1, "0.5": 2, "0.2": 5, "0.1": 10, "0.05": 20, "0.01": 100}
-MODES = ("pacs-nowl", "pacs-full")
 METRICS = ("average_read_latency_ms", "read_p99_latency_ms", "read_p999_latency_ms",
            "average_write_latency_ms", "p99_write_latency_ms", "p999_write_latency_ms")
 OUTPUT = Path("/home/HDD/Projects/PACS/MQSim/outputs/wl178-ldpc-random-pe-seed321-all-traces")
@@ -61,7 +60,7 @@ def run_group(out, scratch, sources, profiles, name, factor, updates):
         trace = temp / (name + ".csv")
         meta = normalize(sources[name], trace, FACTORS[factor], out, profiles[CONDITIONS[0]])
         for condition in CONDITIONS:
-            for mode in MODES:
+            for mode in profiles[condition]["policy_options"]:
                 case = folder / condition / mode
                 run_case(trace=trace, name=name, mode=mode, condition=condition, factor=factor,
                          config=out / "config" / condition / (mode + ".xml"),
@@ -84,12 +83,12 @@ def summary(out, completed):
     staged.replace(dest)
 
 
-def find_completed(out, sources):
+def find_completed(out, sources, modes):
     completed = set()
     for path in (out / "cases").glob("*/*x/*/*/metrics.json"):
         name, factor_label, condition, mode, _ = path.relative_to(out / "cases").parts
         factor = factor_label[:-1]
-        if (name not in sources or factor not in FACTORS or condition not in CONDITIONS or mode not in MODES):
+        if (name not in sources or factor not in FACTORS or condition not in CONDITIONS or mode not in modes):
             raise ValueError(f"Unexpected result at {path}")
         record = read_json(path)
         archive = path.with_name("result.xml.gz")
@@ -103,8 +102,9 @@ def find_completed(out, sources):
 def schedule(out, jobs, sources, profiles, empty):
     scratch = out / "scratch"
     scratch.mkdir(exist_ok=True)
-    completed = find_completed(out, sources)
-    total = len(sources) * len(FACTORS) * len(CONDITIONS) * len(MODES)
+    modes = tuple(profiles[CONDITIONS[0]]["policy_options"])
+    completed = find_completed(out, sources, modes)
+    total = len(sources) * len(FACTORS) * len(CONDITIONS) * len(modes)
     names = sorted(sources, key=lambda n: (sources[n]["estimated_requests"], n))
     # Start some long traces early while shorter traces yield prompt results.
     order = []
@@ -114,7 +114,7 @@ def schedule(out, jobs, sources, profiles, empty):
         names = names[3:]
     todo = [(n, f) for f in FACTORS for n in order
             if not (group_dir(out, n, f) / "input.json").exists() or
-            any((n, f, c, m) not in completed for c in CONDITIONS for m in MODES)]
+            any((n, f, c, m) not in completed for c in CONDITIONS for m in modes)]
     state_path = out / "progress.json"
     prior = read_json(state_path) if state_path.exists() else {}
     start = prior.get("started_at", timestamp())
@@ -193,12 +193,14 @@ def schedule(out, jobs, sources, profiles, empty):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--formula-full", action="store_true", help="Use the calibrated B47R formulas with PACS-Full")
     parser.add_argument("--jobs", type=int, default=12)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    out = args.output.resolve()
+    default_out = OUTPUT.with_name("wl178-direct-read10-write14-continuous-pe-pacs-full-seed321-all-traces") if args.formula_full else OUTPUT
+    out = (args.output or default_out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with (out / "run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -206,8 +208,8 @@ def main():
                             level=logging.INFO)
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         try:
-            sources, empty, profiles = prepare_inputs(out)
-            expected = {"conditions": list(CONDITIONS), "interval_divisors": FACTORS, "policies": list(MODES),
+            sources, empty, profiles = prepare_inputs(out, args.formula_full)
+            expected = {"conditions": list(CONDITIONS), "interval_divisors": FACTORS, "policies": list(profiles[CONDITIONS[0]]["policy_options"]),
                         "sources": sources, "empty_files": empty, "excluded": ["YCSB"],
                         "initial_pe": {"seed": 321, "inclusive_bands": [[0, 999], [1000, 2999], [3000, 4999], [5000, 9999]],
                                        "sampling": "Equal probability per band, uniform integer within band; one draw per physical block."},

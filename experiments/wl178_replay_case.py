@@ -65,10 +65,19 @@ def _verify_xml(xml, device, meta, mode):
             'AVERAGE' if mode == 'pacs-nowl' else 'CONFIGURED', 'PACS program latency')
     _expect(pacs.findtext('Outstanding_Programs_At_End'), '0', 'pending NAND programs')
     mean = pacs.findtext('Average_Program_Latency_ns')
+    model = device.findtext('.//Media_Latency_Model')
+    if model:
+        _expect(root.findtext('./SSDDevice/Media_Latency_Model'), model, 'NAND media formula')
+        _expect(root.findtext('./SSDDevice/Read_Temperature_Condition'),
+                device.findtext('.//Read_Temperature_Condition'), 'NAND formula temperature')
     if mode == 'pacs-nowl' or mean is not None:
-        initial = device.findtext('.//Wordline_Program_Latencies_By_PE/Profile[@cycles="300"]')
-        initial_values = list(map(int, initial.split()))
-        _expect(int(mean), sum(initial_values) // len(initial_values), 'P/E 300 mean tPROG')
+        if model:
+            expected_mean = 1459571
+        else:
+            initial = device.findtext('.//Wordline_Program_Latencies_By_PE/Profile[@cycles="300"]')
+            initial_values = list(map(int, initial.split()))
+            expected_mean = sum(initial_values) // len(initial_values)
+        _expect(int(mean), expected_mean, 'P/E 300 mean tPROG')
 
     def param(tag):
         return int(device.findtext('.//' + tag))
@@ -139,7 +148,12 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     _expect(device.findtext('PACS_Use_Average_Program_Latency'),
             'true' if mode == 'pacs-nowl' else 'false', 'PACS configuration')
     timings = device.findall('.//Wordline_Program_Latencies_By_PE/Profile')
-    _expect(sorted(int(p.get('cycles')) for p in timings), [300, 1000, 3000, 5000], 'program P/E')
+    model = device.findtext('.//Media_Latency_Model')
+    if model:
+        _expect(model, 'B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE', 'media formula')
+        _expect(timings, [], 'no program latency table')
+    else:
+        _expect(sorted(int(p.get('cycles')) for p in timings), [300, 1000, 3000, 5000], 'program P/E')
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix='replay-', dir=scratch) as tmp:
         work = Path(tmp)
@@ -160,10 +174,11 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         lines = log_path.read_text(errors='replace')
         if result.returncode:
             raise RuntimeError(f'MQSim exited {result.returncode}; see {log_path}\n{lines[-1200:]}')
-        for message in ('Simulation complete', 'Using program latencies for 178 wordlines',
-                        'Using 4 wordline program latency profiles by block erase count',
-                        'Initialized block P/E with seed 321',
-                        f'Using {condition} wordline read latencies at 4 P/E levels (LP/MP/UP)'):
+        timing_messages = ([f'Using {model} formula at {condition}'] if model else
+                           ['Using program latencies for 178 wordlines',
+                            'Using 4 wordline program latency profiles by block erase count',
+                            f'Using {condition} wordline read latencies at 4 P/E levels (LP/MP/UP)'])
+        for message in ['Simulation complete', 'Initialized block P/E with seed 321', *timing_messages]:
             if message not in lines:
                 raise ValueError(f'{log_path} does not contain {message!r}')
         set_count, relay = device.findtext('Set_count'), replay.findtext('.//Relay_Count')
@@ -183,6 +198,8 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
                           'read_p99_latency_ms': read[1], 'read_p999_latency_ms': read[2]},
               'result_xml': archive.name, 'result_xml_sha256': _sha256(archive),
               'elapsed_seconds': round(time.monotonic() - started, 3)}
+    if model:
+        record['media_latency_model'] = model
     tmp_metrics = metrics_path.with_suffix('.json.tmp')
     tmp_metrics.write_text(json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False) + '\n')
     tmp_metrics.replace(metrics_path)

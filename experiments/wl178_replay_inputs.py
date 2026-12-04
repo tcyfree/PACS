@@ -97,17 +97,25 @@ def _geometry(device, workload):
         "Block_No_Per_Plane", "Page_No_Per_Block", "Page_Capacity"))
     if (device.findtext(".//Flash_Technology"), pages, size) != ("TLC", 534, 16384):
         raise ValueError("Expected 178 three-page TLC wordlines and 16 KiB pages")
-    write_profiles = device.findall(".//Wordline_Program_Latencies_By_PE/Profile")
-    writes = {int(p.attrib["cycles"]): _latencies(p) for p in write_profiles}
-    if set(writes) != set(PE_LEVELS) or len(write_profiles) != len(PE_LEVELS):
-        raise ValueError("Expected four calibrated write P/E levels")
-    reads = device.findall(".//Wordline_Read_Latencies_By_PE/Profile")
-    actual = {(p.attrib["condition"], int(p.attrib["cycles"]), p.attrib["page_type"]) for p in reads}
-    expected = {(cond, pe, page) for cond in CONDITIONS for pe in PE_LEVELS for page in ("LP", "MP", "UP")}
-    if actual != expected or len(reads) != len(expected):
-        raise ValueError("Expected read profiles for both temperatures, four P/E levels and three page types")
-    for profile in reads:
-        _latencies(profile)
+    formula = device.findtext(".//Media_Latency_Model")
+    if formula:
+        if formula != "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE" or any(device.find(".//" + tag) is not None for tag in
+                ("Wordline_Program_Latencies", "Wordline_Program_Latencies_By_PE", "Wordline_Read_Latencies_By_PE")):
+            raise ValueError("Expected the calibrated formula configuration without latency tables")
+        program_mean = 1459571  # Mean of 178 rounded PE300 program times in ns, truncated by MQSim.
+    else:
+        write_profiles = device.findall(".//Wordline_Program_Latencies_By_PE/Profile")
+        writes = {int(p.attrib["cycles"]): _latencies(p) for p in write_profiles}
+        if set(writes) != set(PE_LEVELS) or len(write_profiles) != len(PE_LEVELS):
+            raise ValueError("Expected four calibrated write P/E levels")
+        reads = device.findall(".//Wordline_Read_Latencies_By_PE/Profile")
+        actual = {(p.attrib["condition"], int(p.attrib["cycles"]), p.attrib["page_type"]) for p in reads}
+        expected = {(cond, pe, page) for cond in CONDITIONS for pe in PE_LEVELS for page in ("LP", "MP", "UP")}
+        if actual != expected or len(reads) != len(expected):
+            raise ValueError("Expected read profiles for both temperatures, four P/E levels and three page types")
+        for profile in reads:
+            _latencies(profile)
+        program_mean = sum(writes[PE_LEVELS[0]]) / 178
     total_planes = channels * chips * dies * planes
     percent = value("Preconditioning_Invalid_Physical_Page_Percentage")
     seed = value("Seed")
@@ -123,16 +131,18 @@ def _geometry(device, workload):
         "flash_technology": "TLC", "wordline_timings": pages // 3, "pe_levels": list(PE_LEVELS),
         "initial_block_pe_seed": seed, "initial_block_pe_range_starts": starts, "block_pe_cycles_limit": limit,
         "initial_block_pe_distribution": "uniform choice of range, then uniform integer within that range",
-        "program_mean_ns": sum(writes[PE_LEVELS[0]]) / 178,
+        "program_mean_ns": program_mean,
         "device_data_caching": workload.findtext(".//Device_Level_Data_Caching_Mode"),
         "independent_wordline_multiplane": device.findtext("Independent_Wordline_Multiplane") == "true",
     }
+    if formula:
+        settings["media_latency_model"] = formula
     prefill = dict(target_percent=percent, planes=total_planes, pages_per_plane=pages_per_plane,
                    invalid_pages_per_plane=pages_per_plane * percent // 100)
     return settings, prefill
 
 
-def snapshot_configs(out):
+def snapshot_configs(out, formula_full=False):
     """Snapshot the executable, workload, normalization tool and both policies in both conditions."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
@@ -146,13 +156,21 @@ def snapshot_configs(out):
         subprocess.run(["c++", "-O2", "-std=c++17", str(folder / "trace_tools.cpp"), "-o", str(tool)], check=True)
         _install(tool, folder / "trace_tools")
         common_hashes = {f: legacy.hashfile(folder / f) for f in ("MQSim", "workload.xml", "trace_tools.cpp", "trace_tools")}
+        if formula_full:
+            model_dir = REPO / "src/nvm_chip/flash_memory"
+            for source in (model_dir / "B47R_Latency_Model.cpp", model_dir / "B47R_Latency_Model.h",
+                           model_dir / "B47R_Read_Coefficients.inc", REPO / "experiments/fit_b47r_read_latency.py",
+                           REPO / "configs/wl178/direct-formula-fit.json"):
+                target = folder / "model" / source.name
+                _install(source, target)
+                common_hashes["model/" + source.name] = legacy.hashfile(target)
         workload = ET.parse(folder / "workload.xml")
         signature = None
         for condition in CONDITIONS:
             policies, hashes = {}, dict(common_hashes)
-            for mode in MODES:
+            for mode in (("pacs-full",) if formula_full else MODES):
                 filename = mode + ".xml"
-                source = REPO / "configs/wl178" / filename
+                source = REPO / "configs/wl178" / ("pacs-full-formula.xml" if formula_full else filename)
                 raw = source.read_bytes()
                 tree = ET.fromstring(raw)
                 device = tree.find("Device_Parameter_Set")
@@ -184,9 +202,9 @@ def snapshot_configs(out):
     return profiles
 
 
-def prepare_inputs(out):
+def prepare_inputs(out, formula_full=False):
     sources, empty = inventory()
-    return sources, empty, snapshot_configs(out)
+    return sources, empty, snapshot_configs(out, formula_full)
 
 
 def normalize(source, path, divisor, out, profile):
