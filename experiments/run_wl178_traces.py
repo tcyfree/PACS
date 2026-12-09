@@ -23,7 +23,7 @@ from wl178_replay_inputs import CONDITIONS, normalize, prepare_inputs
 FACTORS = {"1": 1, "0.5": 2, "0.2": 5, "0.1": 10, "0.05": 20, "0.01": 100}
 METRICS = ("average_read_latency_ms", "read_p99_latency_ms", "read_p999_latency_ms",
            "average_write_latency_ms", "p99_write_latency_ms", "p999_write_latency_ms")
-OUTPUT = Path(__file__).resolve().parents[1] / "outputs/wl178-pacs-avg-full-seed321-all-traces"
+OUTPUT = Path(__file__).resolve().parents[1] / "outputs/wl178-pacs-avg-fine-seed321-all-traces"
 
 
 def timestamp():

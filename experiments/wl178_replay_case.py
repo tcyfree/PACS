@@ -20,6 +20,7 @@ B47R_DIRECT_MODEL = 'B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE'
 READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
 PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
 AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
+PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine'}
 
 
 def coefficient_files(device, config):
@@ -115,8 +116,9 @@ def _verify_xml(xml, device, meta, mode, config=None):
     use_average = mode == 'pacs-avg'
     latency_source = 'AVERAGE' if use_average else 'CONFIGURED'
     _expect(pacs.findtext('Program_Latency_Source'), latency_source, 'PACS program latency')
-    if use_average or pacs.find('Policy') is not None:
-        _expect(pacs.findtext('Policy'), 'PACS-Avg' if use_average else 'PACS-Full', 'PACS policy')
+    if mode in PACS_POLICIES or pacs.find('Policy') is not None:
+        label = 'PACS-Full' if mode == 'pacs-full' else PACS_POLICIES[mode]
+        _expect(pacs.findtext('Policy'), label, 'PACS policy')
         _expect(pacs.findtext('Read_Latency_Source'), latency_source, 'PACS read latency')
     _expect(pacs.findtext('Outstanding_Programs_At_End'), '0', 'pending NAND programs')
     read_mean = pacs.findtext('Average_Read_Latency_ns')
@@ -188,7 +190,7 @@ def _verify_xml(xml, device, meta, mode, config=None):
 def run_case(*, trace, name, mode, condition, factor, config, workload, simulator,
              trace_tool, meta, output, scratch):
     """Return the verified metrics. output is dedicated to this run; scratch is shared."""
-    if mode not in ('pacs-avg', 'pacs-full'):
+    if mode not in PACS_POLICIES:
         raise ValueError(f'unknown PACS mode {mode}')
     trace, config, workload, simulator, trace_tool = (
         Path(path).resolve(strict=True) for path in (trace, config, workload, simulator, trace_tool))

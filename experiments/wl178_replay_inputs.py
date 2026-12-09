@@ -6,14 +6,14 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from wl178_replay_case import AVERAGE_LATENCY_FLAG, PACS_EXACT_MODEL, coefficient_files, exact_average_latencies
+from wl178_replay_case import AVERAGE_LATENCY_FLAG, PACS_EXACT_MODEL, PACS_POLICIES, coefficient_files, exact_average_latencies
 
 
 REPO = Path(__file__).resolve().parents[1]
 TRACE_ROOT = Path("/home/HDD/abtrace/Trace")
 DIRECTORIES = ("sortedTrace", "24hour_200G", "trace/2024")
 CONDITIONS = ("PT-25_RT85", "PT85_RT-25")
-MODES = ("pacs-avg", "pacs-full")
+MODES = tuple(PACS_POLICIES)
 PE_LEVELS = (300, 1000, 3000, 5000)
 OLDER_RUN = REPO / "outputs/mqsim-soml-read-pe300-invalid90-all-traces"
 TIMESTAMP_INVENTORY = REPO / "outputs/hm0-trace-similarity"
@@ -131,7 +131,7 @@ def snapshot_configs(out):
         subprocess.run(["c++", "-O2", "-std=c++17", str(folder / "trace_tools.cpp"), "-o", str(tool)], check=True)
         _install(tool, folder / "trace_tools")
         common_hashes = {f: legacy.hashfile(folder / f) for f in ("MQSim", "workload.xml", "trace_tools.cpp", "trace_tools")}
-        source = REPO / "configs/wl178/pacs-full.xml"
+        source = REPO / "configs/wl178/pacs-fine.xml"
         tree = ET.parse(source)
         device = tree.find("Device_Parameter_Set")
         flag = device.find(AVERAGE_LATENCY_FLAG)

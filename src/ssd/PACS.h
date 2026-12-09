@@ -38,10 +38,10 @@ namespace SSD_Components
 
 	struct PACS_Decision_Comparison {
 		std::size_t pages;
-		std::size_t cwdp_to_mean, cwdp_to_full, mean_to_full, mean_to_full_lanes, same_die_plane_changes;
-		double cwdp_finish, mean_plan_finish, full_finish;
+		std::size_t cwdp_to_mean, cwdp_to_fine, mean_to_fine, mean_to_fine_lanes, same_die_plane_changes;
+		double cwdp_finish, mean_plan_finish, fine_finish;
 		double single_page_program_gain;
-		PACS_Search_Statistics mean_search, full_search;
+		PACS_Search_Statistics mean_search, fine_search;
 	};
 
 	class PACS
@@ -129,8 +129,8 @@ namespace SSD_Components
 			uint64_t requests = 0, pages = 0, committed_plans = 0;
 			uint64_t changed_requests = 0, changed_pages = 0, changed_lanes = 0;
 			uint64_t non_wl_redirections = 0, same_die_plane_changes = 0;
-			uint64_t full_rejected = 0, mean_rejected = 0, full_only_below_beta = 0, mean_only_below_beta = 0;
-			uint64_t full_budget_exhausted = 0, mean_budget_exhausted = 0;
+			uint64_t fine_rejected = 0, mean_rejected = 0, fine_only_below_beta = 0, mean_only_below_beta = 0;
+			uint64_t fine_budget_exhausted = 0, mean_budget_exhausted = 0;
 			std::map<std::size_t, uint64_t> pages_changed_per_request;
 			Time_Summary original_program, selected_program, dynamic_gain, wl_gain, single_load_gain, single_program_gain;
 			Gap_Distribution candidate_program_gap, candidate_load_gap;

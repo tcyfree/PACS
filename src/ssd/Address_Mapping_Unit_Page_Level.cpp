@@ -1887,30 +1887,30 @@ namespace SSD_Components
 			return selected;
 		}
 		const auto& mean_plan = use_average ? selected.addresses : shadow.addresses;
-		const auto& full_plan = use_average ? shadow.addresses : selected.addresses;
+		const auto& fine_plan = use_average ? shadow.addresses : selected.addresses;
 
 		// Score all three placements with real WL times on the shared snapshot.
 		PACS_Decision_Comparison comparison{};
 		comparison.pages = pages.size();
 		comparison.mean_search = use_average ? selected_search : shadow_search;
-		comparison.full_search = use_average ? shadow_search : selected_search;
+		comparison.fine_search = use_average ? shadow_search : selected_search;
 		comparison.cwdp_finish = estimate_plan(original_plan, finish, false);
 		comparison.mean_plan_finish = estimate_plan(mean_plan, finish, false);
-		comparison.full_finish = estimate_plan(full_plan, finish, false);
+		comparison.fine_finish = estimate_plan(fine_plan, finish, false);
 
 		auto original_slots = initial_frontier;
 		auto mean_slots = initial_frontier;
-		auto full_slots = initial_frontier;
+		auto fine_slots = initial_frontier;
 		for (std::size_t i = 0; i < pages.size(); ++i) {
 			const auto& a = original_plan[i];
 			const auto& b = mean_plan[i];
-			const auto& c = full_plan[i];
+			const auto& c = fine_plan[i];
 			const auto a_lane = plane_index(a), b_lane = plane_index(b), c_lane = plane_index(c);
-			const auto a_slot = original_slots[a_lane], b_slot = mean_slots[b_lane]++, c_slot = full_slots[c_lane]++;
+			const auto a_slot = original_slots[a_lane], b_slot = mean_slots[b_lane]++, c_slot = fine_slots[c_lane]++;
 			comparison.cwdp_to_mean += a_lane != b_lane || a_slot != b_slot;
-			comparison.cwdp_to_full += a_lane != c_lane || a_slot != c_slot;
-			comparison.mean_to_full += b_lane != c_lane || b_slot != c_slot;
-			comparison.mean_to_full_lanes += b_lane != c_lane;
+			comparison.cwdp_to_fine += a_lane != c_lane || a_slot != c_slot;
+			comparison.mean_to_fine += b_lane != c_lane || b_slot != c_slot;
+			comparison.mean_to_fine_lanes += b_lane != c_lane;
 			comparison.same_die_plane_changes += die_index(a) == die_index(c) && a.PlaneID != c.PlaneID;
 
 			const double original_program = phy->Estimate_pacs_page_program(a, false);

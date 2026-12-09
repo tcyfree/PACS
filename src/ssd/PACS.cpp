@@ -132,33 +132,33 @@ namespace SSD_Components
 		++stats.requests;
 		stats.pages += comparison.pages;
 		const bool mean_redirected = comparison.cwdp_to_mean != 0;
-		const bool full_redirected = comparison.cwdp_to_full != 0;
-		const bool changed = comparison.mean_to_full != 0;
+		const bool fine_redirected = comparison.cwdp_to_fine != 0;
+		const bool changed = comparison.mean_to_fine != 0;
 		if (!mean_redirected) {
-			++stats.categories[full_redirected ? 2 : 0];
+			++stats.categories[fine_redirected ? 2 : 0];
 		} else if (!changed) {
 			++stats.categories[1];
 		} else {
-			++stats.categories[full_redirected ? 3 : 4];
+			++stats.categories[fine_redirected ? 3 : 4];
 		}
 		stats.changed_requests += changed;
-		stats.changed_pages += comparison.mean_to_full;
-		stats.changed_lanes += comparison.mean_to_full_lanes;
+		stats.changed_pages += comparison.mean_to_fine;
+		stats.changed_lanes += comparison.mean_to_fine_lanes;
 		stats.non_wl_redirections += mean_redirected;
 		stats.same_die_plane_changes += comparison.same_die_plane_changes;
-		++stats.pages_changed_per_request[comparison.mean_to_full];
-		stats.full_rejected += comparison.full_search.rejected_by_beta;
+		++stats.pages_changed_per_request[comparison.mean_to_fine];
+		stats.fine_rejected += comparison.fine_search.rejected_by_beta;
 		stats.mean_rejected += comparison.mean_search.rejected_by_beta;
-		stats.full_only_below_beta += comparison.full_search.only_below_beta;
+		stats.fine_only_below_beta += comparison.fine_search.only_below_beta;
 		stats.mean_only_below_beta += comparison.mean_search.only_below_beta;
-		stats.full_budget_exhausted += comparison.full_search.budget_exhausted;
+		stats.fine_budget_exhausted += comparison.fine_search.budget_exhausted;
 		stats.mean_budget_exhausted += comparison.mean_search.budget_exhausted;
 		stats.dynamic_gain.Observe(comparison.cwdp_finish - comparison.mean_plan_finish);
-		stats.wl_gain.Observe(comparison.mean_plan_finish - comparison.full_finish);
+		stats.wl_gain.Observe(comparison.mean_plan_finish - comparison.fine_finish);
 
-		if (comparison.pages == 1 && full_redirected) {
+		if (comparison.pages == 1 && fine_redirected) {
 			const double program_gain = comparison.single_page_program_gain;
-			const double load_gain = comparison.cwdp_finish - comparison.full_finish - program_gain;
+			const double load_gain = comparison.cwdp_finish - comparison.fine_finish - program_gain;
 			stats.single_load_gain.Observe(load_gain);
 			stats.single_program_gain.Observe(program_gain);
 			const auto sign_index = [](double gain) { return gain > 0 ? 2 : gain < 0 ? 0 : 1; };
@@ -244,24 +244,24 @@ namespace SSD_Components
 		count("WL_Decision_Changed_Pages", changed_pages);
 		count("WL_Decision_Changed_Page_Lanes", changed_lanes);
 		count("Non_WL_Redirections", non_wl_redirections);
-		count("CWDP_Equals_Avg_Equals_Full", categories[0]);
+		count("CWDP_Equals_Avg_Equals_Fine", categories[0]);
 		count("Non_WL_Only_Redirections", categories[1]);
 		count("WL_Triggered_Redirections", categories[2]);
 		count("WL_Changed_Redirections", categories[3]);
 		count("WL_Restored_CWDP", categories[4]);
 		count("Same_Die_Plane_Redirections", same_die_plane_changes);
-		count("Full_Rejected_By_Beta", full_rejected);
+		count("Fine_Rejected_By_Beta", fine_rejected);
 		count("Avg_Rejected_By_Beta", mean_rejected);
-		count("Full_Requests_Only_Below_Beta", full_only_below_beta);
+		count("Fine_Requests_Only_Below_Beta", fine_only_below_beta);
 		count("Avg_Requests_Only_Below_Beta", mean_only_below_beta);
-		count("Full_Budget_Exhausted_Requests", full_budget_exhausted);
+		count("Fine_Budget_Exhausted_Requests", fine_budget_exhausted);
 		count("Avg_Budget_Exhausted_Requests", mean_budget_exhausted);
 		candidate_program_gap.Report(xmlwriter, "Candidate_WL_Latency_Gap");
 		candidate_load_gap.Report(xmlwriter, "Candidate_Load_Gap");
 		original_program.Report(xmlwriter, "Original_Program_Latency");
 		selected_program.Report(xmlwriter, "Selected_Program_Latency");
 		dynamic_gain.Report(xmlwriter, "CWDP_Minus_Avg_Completion");
-		wl_gain.Report(xmlwriter, "Avg_Minus_Full_Completion");
+		wl_gain.Report(xmlwriter, "Avg_Minus_Fine_Completion");
 		if (single_load_gain.samples) {
 			single_load_gain.Report(xmlwriter, "Single_Redirected_Load_Gain");
 			single_program_gain.Report(xmlwriter, "Single_Redirected_Program_Gain");
@@ -341,7 +341,7 @@ namespace SSD_Components
 			xmlwriter.Write_attribute_string("EWMA_Alpha", std::to_string(alpha));
 		} else {
 			const auto latency_source = adaptive.use_average_latency ? "AVERAGE" : "CONFIGURED";
-			xmlwriter.Write_attribute_string("Policy", adaptive.use_average_latency ? "PACS-Avg" : "PACS-Full");
+			xmlwriter.Write_attribute_string("Policy", adaptive.use_average_latency ? "PACS-Avg" : "PACS-Fine");
 			xmlwriter.Write_attribute_string("Read_Latency_Source", latency_source);
 			xmlwriter.Write_attribute_string("Program_Latency_Source", latency_source);
 			if (adaptive.use_average_latency || adaptive.record_wl_decisions) {

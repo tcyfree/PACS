@@ -2,7 +2,7 @@
 
 设备参数位于 `ssdconfig.xml` 的 `Device_Parameter_Set`。每次可启用一种写入分配策略。
 
-PACS-Avg 和 PACS-Full 共用逐 WL 的 NAND 延迟。每块 534 页，`PageID // 3` 对应 WL0–177，两份系数 CSV 在 P/E 300、1000、3000、5000 处标定，运行时根据物理块已完成的擦除次数线性插值。参见 [PACS-Avg 配置](configs/wl178/pacs-avg.xml)和 [PACS-Full 配置](configs/wl178/pacs-full.xml)。
+PACS-Avg 和 PACS-Fine 共用逐 WL 的 NAND 延迟。每块 534 页，`PageID // 3` 对应 WL0–177，两份系数 CSV 在 P/E 300、1000、3000、5000 处标定，运行时根据物理块已完成的擦除次数线性插值。参见 [PACS-Avg 配置](configs/wl178/pacs-avg.xml)和 [PACS-Fine 配置](configs/wl178/pacs-fine.xml)。
 
 默认设备的四档 Micron B47R TLC 写延迟列在 `Wordline_Program_Latencies_By_PE` 中，物理块的擦除次数达到 `Profile` 阈值时切换档位。XML 的单位为 ns，下表换算为 µs。参见[默认设备配置](ssdconfig.xml)。
 
@@ -28,18 +28,18 @@ PACS-Avg 和 PACS-Full 共用逐 WL 的 NAND 延迟。每块 534 页，`PageID /
 | 低写高读（默认） | `PT-25_RT85` | −25 °C | 85 °C |
 | 高写低读 | `PT85_RT-25` | 85 °C | −25 °C |
 
-块内 `PageID / 3`（整数除法）得到 WL 编号，`PageID % 3` 的 0、1、2 分别取 LP、MP、UP。多 Plane 同时读取时，阵列耗时取所访问各页中的最大值。PACS-Full 对已知物理地址的读等待使用逐 WL 插值，PACS-Avg 对所有读请求使用固定的平均阵列延迟。
+块内 `PageID / 3`（整数除法）得到 WL 编号，`PageID % 3` 的 0、1、2 分别取 LP、MP、UP。多 Plane 同时读取时，阵列耗时取所访问各页中的最大值。PACS-Fine 对已知物理地址的读等待使用逐 WL 插值，PACS-Avg 对所有读请求使用固定的平均阵列延迟。
 
 每组数值逐项取自工作表“逐WL读延迟”的 N 列，以 ns 计，已包含该页的 LDPC 重试耗时，最高为 1,099,000 ns。MQSim 直接将其用作阵列读延迟，另计就绪信号和总线传输。例如 P/E 3000、WL87 的 LP、MP、UP 在低写高读时为 327、665、194 µs，在高写低读时为 85、870、870 µs。[源工作簿](../outputs/page39-default-read/第39页_逐WL_LDPC读延迟_七级封顶.xlsx)
 
 ### 运行示例
 
-在 MQSim 目录编译后，将 `workload.xml` 的 `File_Path` 指向本地已归一化的 trace。以下示例使用文件名为 `1612_2.csv` 的 trace 运行 PACS-Full。
+在 MQSim 目录编译后，将 `workload.xml` 的 `File_Path` 指向本地已归一化的 trace。以下示例使用文件名为 `1612_2.csv` 的 trace 运行 PACS-Fine。
 
 ```bash
 make
 mkdir -p 1612_2
-./MQSim -i configs/wl178/pacs-full.xml -w workload.xml
+./MQSim -i configs/wl178/pacs-fine.xml -w workload.xml
 ```
 
 本轮双温度实验读取 `sortedTrace`、`24hour_200G`、`trace/2024`，排除 YCSB。每条可回放的 trace 均运行两种 PACS 策略及 1×、0.5×、0.2×、0.1×、0.05×、0.01× 六个到达间隔倍率。批跑按 SHA-256 和时间单位合并重复输入，并将别名和空文件写入清单。在 MQSim 目录运行以下命令可开始或恢复本轮实验。
@@ -48,7 +48,7 @@ mkdir -p 1612_2
 python3 -B experiments/run_wl178_traces.py --jobs 12
 ```
 
-结果目录为 `outputs/wl178-pacs-avg-full-seed321-all-traces`。`progress.json` 记录已验证的组数，`latency-summary.csv` 汇总读写均值、P99 和 P99.9（ms）。每组的 `cases/<trace>/<倍率>x/<温度>/<策略>/` 留存原始结果 XML 压缩档、运行日志和精确统计，单一读写类型的 trace 在另一类型的指标列留空。
+结果目录为 `outputs/wl178-pacs-avg-fine-seed321-all-traces`。`progress.json` 记录已验证的组数，`latency-summary.csv` 汇总读写均值、P99 和 P99.9（ms）。每组的 `cases/<trace>/<倍率>x/<温度>/<策略>/` 留存原始结果 XML 压缩档、运行日志和精确统计，单一读写类型的 trace 在另一类型的指标列留空。
 
 历史三目录配对批跑使用冻结的模拟器，固定按 P/E 300 的 178 项表回放。脚本使用同目录下的 [P/E 300 配置快照](outputs/mqsim-soml-read-pe300-invalid90-all-traces/wl178-pe300)，沿用原设备 XML 的 SHA-256 和历史结果清单。其默认输出目录为 `mqsim-soml-read-pe300-wl178-invalid90-all-traces`。
 
@@ -109,9 +109,9 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 
 ### WL 感知消融
 
-在自适应模式中启用 `PACS_Use_Average_Latency` 可运行 PACS-Avg。排队、在途和候选操作的预测均使用同一对固定阵列延迟。四个 P/E 采样节点等权取平均，写延迟覆盖全部 WL，读延迟覆盖全部 WL、页类型和温度对，读样本先裁剪至 85–1099 µs。当前系数的均值取整为读 102,961 ns、写 1,453,913 ns，记录在结果 XML 的 `Average_Read_Latency_ns` 和 `Average_Program_Latency_ns` 中。PACS-Avg 与 PACS-Full 使用同一逐 WL NAND 执行模型。
+在自适应模式中启用 `PACS_Use_Average_Latency` 可运行 PACS-Avg。排队、在途和候选操作的预测均使用同一对固定阵列延迟。四个 P/E 采样节点等权取平均，写延迟覆盖全部 WL，读延迟覆盖全部 WL、页类型和温度对，读样本先裁剪至 85–1099 µs。当前系数的均值取整为读 102,961 ns、写 1,453,913 ns，记录在结果 XML 的 `Average_Read_Latency_ns` 和 `Average_Program_Latency_ns` 中。PACS-Avg 与 PACS-Fine 使用同一逐 WL NAND 执行模型。
 
-启用 `PACS_WL_Decision_Stats` 后，在主策略分配前，对同一资源状态比较 CWDP、PACS-Avg 和 PACS-Full。两个优化器的物理候选池、β 和搜索预算一致。关键页集合和搜索顺序按各自的预测时间计算。以 Plane 和该 Plane 内的写入序号比较页的目标位置，可识别同一 Plane 上因请求内前序页改址而改变的目标页。结果 XML 的 `WL_Decision_Stats` 分别记录单页和跨页请求、与实际选址一致的计划数、五类选址结果、改变页数分布和同 Die 改 Plane 数。
+启用 `PACS_WL_Decision_Stats` 后，在主策略分配前，对同一资源状态比较 CWDP、PACS-Avg 和 PACS-Fine。两个优化器的物理候选池、β 和搜索预算一致。关键页集合和搜索顺序按各自的预测时间计算。以 Plane 和该 Plane 内的写入序号比较页的目标位置，可识别同一 Plane 上因请求内前序页改址而改变的目标页。结果 XML 的 `WL_Decision_Stats` 分别记录单页和跨页请求、与实际选址一致的计划数、五类选址结果、改变页数分布和同 Die 改 Plane 数。
 
 候选差值按 CWDP 的请求内前序分配推进写前沿。每页在所有可写的候选地址上计算最大值减最小值。编程差来自候选物理页的逐 WL tPROG，负载差来自候选 Channel 和 Die 就绪时间两者的较晚值。两种差值均用上界包含的直方图区间。已评估的跨通道方案有正收益且收益低于门槛时计为 `Rejected_By_Beta`。整笔请求的反事实收益用同一逐 WL 模型重估三种方案的完工时间。对单页改址进一步拆分编程时间差和开始编程前的时间差。
 
