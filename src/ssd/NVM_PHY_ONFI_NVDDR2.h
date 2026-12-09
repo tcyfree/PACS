@@ -4,6 +4,7 @@
 #include <queue>
 #include <list>
 #include <memory>
+#include <unordered_map>
 #include "../sim/Sim_Defs.h"
 #include "../nvm_chip/flash_memory/FlashTypes.h"
 #include "../nvm_chip/flash_memory/Flash_Command.h"
@@ -39,6 +40,7 @@ namespace SSD_Components
 		sim_time_type Expected_finish_time;
 		sim_time_type Program_observation_start = INVALID_TIME;
 		sim_time_type PACS_program_start = T0;
+		sim_time_type PACS_read_start = T0;
 		sim_time_type PACS_average_read_finish = T0;
 		std::array<sim_time_type, 3> PACS_queued_programs{};
 		sim_time_type PACS_queued_fixed_work = 0;
@@ -46,6 +48,17 @@ namespace SSD_Components
 		sim_time_type PACS_queued_average_read_time = 0;
 		sim_time_type PACS_queued_program_time = 0;
 		sim_time_type PACS_queued_average_program_time = 0;
+		using Temperature_Read_Times = std::array<sim_time_type, NVM::FlashMemory::nand_temperature_count>;
+		struct Queued_Read_Page {
+			sim_time_type requests = 0;
+			Temperature_Read_Times latency{};
+		};
+		std::unordered_map<std::size_t, Queued_Read_Page> PACS_queued_read_pages;
+		Temperature_Read_Times PACS_queued_reads_by_temperature{};
+		void Update_temperature_read(const NVM::FlashMemory::Flash_Chip& chip,
+			const NVM::FlashMemory::Physical_Page_Address& address, bool enqueue);
+		void Refresh_temperature_read(const NVM::FlashMemory::Flash_Chip& chip,
+			const NVM::FlashMemory::Physical_Page_Address& address);
 		struct Queue_Statistics {
 			sim_time_type last_update = 0, last_program_time = 0;
 			uint64_t queued = 0, queued_user_writes = 0, queued_user_reads = 0;

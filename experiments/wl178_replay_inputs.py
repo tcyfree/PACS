@@ -1,5 +1,8 @@
 """Trace inventory and immutable MQSim input snapshots for the WL178 temperature replay."""
+from copy import deepcopy
+import csv
 import importlib.util
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,10 +16,20 @@ REPO = Path(__file__).resolve().parents[1]
 TRACE_ROOT = Path("/home/HDD/abtrace/Trace")
 DIRECTORIES = ("sortedTrace", "24hour_200G", "trace/2024")
 CONDITIONS = ("PT-25_RT85", "PT85_RT-25")
+DYNAMIC_SCENARIOS = {
+    "S1": (85, -25),
+    "S2": (-25, 85),
+    "S3": (0, -25),
+    "S4": (-25, 0),
+    "S5": (85, -25, 85, -25),
+    "S6": (-25, 0, 55, 85, 55, 0, -25),
+}
+TEMPERATURE_PROFILE = "temperature_profile.csv"
 MODES = tuple(PACS_POLICIES)
 PE_LEVELS = (300, 1000, 3000, 5000)
 OLDER_RUN = REPO / "outputs/mqsim-soml-read-pe300-invalid90-all-traces"
 TIMESTAMP_INVENTORY = REPO / "outputs/hm0-trace-similarity"
+WL178_TRACE_SET = REPO / "outputs/mqsim-soml-read-pe300-invalid90-lepa-pacs-1x/experiment.json"
 
 
 def _legacy_runner():
@@ -117,8 +130,8 @@ def _geometry(device, workload, averages):
     return settings, prefill
 
 
-def snapshot_configs(out):
-    """Snapshot the executable, workload, normalization tool and both policies in both conditions."""
+def snapshot_configs(out, conditions=CONDITIONS):
+    """Snapshot the executable, workload, normalization tool and policy templates."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
     for filename in ("MQSim", "workload.xml"):
@@ -132,11 +145,9 @@ def snapshot_configs(out):
         _install(tool, folder / "trace_tools")
         common_hashes = {f: legacy.hashfile(folder / f) for f in ("MQSim", "workload.xml", "trace_tools.cpp", "trace_tools")}
         source = REPO / "configs/wl178/pacs-fine.xml"
-        tree = ET.parse(source)
-        device = tree.find("Device_Parameter_Set")
-        flag = device.find(AVERAGE_LATENCY_FLAG)
-        temp_node = device.find(".//Read_Temperature_Condition")
-        if (device.findtext("PACS_Enabled"), flag.text, device.findtext(".//Media_Latency_Model")) != (
+        template = ET.parse(source)
+        device = template.find("Device_Parameter_Set")
+        if (device.findtext("PACS_Enabled"), device.findtext(AVERAGE_LATENCY_FLAG), device.findtext(".//Media_Latency_Model")) != (
                 "true", "false", PACS_EXACT_MODEL):
             raise ValueError(f"Unexpected PACS policy in {source}")
 
@@ -152,12 +163,28 @@ def snapshot_configs(out):
         averages = exact_average_latencies(snapshots)
 
         workload = ET.parse(folder / "workload.xml")
-        for condition in CONDITIONS:
-            temp_node.text = condition
+        for condition in conditions:
+            tree = deepcopy(template)
+            device = tree.find("Device_Parameter_Set")
+            flash = device.find("Flash_Parameter_Set")
+            temp_node = flash.find("Read_Temperature_Condition")
+            sequence = DYNAMIC_SCENARIOS.get(condition)
+            if sequence:
+                flash.remove(temp_node)
+                ET.SubElement(flash, "Temperature_Mode").text = "DYNAMIC"
+                ET.SubElement(flash, "Initial_Temperature").text = str(sequence[0])
+                ET.SubElement(flash, "Temperature_Profile_File").text = TEMPERATURE_PROFILE
+            else:
+                temp_node.text = condition
             policies, hashes = {}, dict(common_hashes)
-            for mode in MODES:
-                # Replay both policies with the same NAND timing inputs.
-                flag.text = str(mode == "pacs-avg").lower()
+            for mode in (*MODES, "baseline") if sequence else MODES:
+                if mode == "baseline":
+                    for node in list(device):
+                        if node.tag.startswith("PACS_"):
+                            device.remove(node)
+                    ET.SubElement(device, "PACS_Enabled").text = "false"
+                else:
+                    device.find(AVERAGE_LATENCY_FLAG).text = str(mode == "pacs-avg").lower()
                 filename = mode + ".xml"
                 policies[mode] = {node.tag: node.text for node in device if node.tag.startswith("PACS_") or
                                   node.tag in ("Preconditioning_Invalid_Physical_Page_Percentage", "Workload_Intensity_Stats_Enabled")}
@@ -167,17 +194,52 @@ def snapshot_configs(out):
                 _install(derived, target)
                 hashes[filename] = legacy.hashfile(target)
             settings, prefill = _geometry(device, workload, averages)
-            settings["read_temperature_condition"] = condition
+            if sequence:
+                settings["temperature_sequence_c"] = list(sequence)
+                settings["temperature_phase_timing"] = "Equal durations over the normalized trace arrival time span"
+            else:
+                settings["read_temperature_condition"] = condition
             profiles[condition] = {"config_dir": str(folder / condition), "settings": settings, "prefill": prefill,
                                    "policy_options": policies, "template_sha256": hashes}
     return profiles
 
 
-def prepare_inputs(out):
+def prepare_inputs(out, conditions=CONDITIONS, trace_names=None):
     sources, empty = inventory()
-    return sources, empty, snapshot_configs(out)
+    if trace_names is None and any(condition in DYNAMIC_SCENARIOS for condition in conditions):
+        trace_names = legacy.load(WL178_TRACE_SET)["traces"]
+    if trace_names is not None:
+        unknown = set(trace_names) - sources.keys()
+        if unknown:
+            raise ValueError("Unknown traces: " + ", ".join(sorted(unknown)))
+        sources = {name: sources[name] for name in trace_names}
+    return sources, empty, snapshot_configs(out, conditions)
+
+
+def materialize_dynamic_configs(condition, span_ns, profile, folder, scratch):
+    """Create one shared temperature CSV and runnable XML for each policy."""
+    sequence = DYNAMIC_SCENARIOS[condition]
+    if span_ns < len(sequence):
+        raise ValueError(f"Trace span of {span_ns} ns is too short for {condition}")
+    staged = scratch / TEMPERATURE_PROFILE
+    with staged.open("w", newline="") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(("Time_ns", "Temperature_C"))
+        writer.writerows((span_ns * index // len(sequence), temp) for index, temp in enumerate(sequence))
+    _install(staged, folder / TEMPERATURE_PROFILE)
+
+    for mode in profile["policy_options"]:
+        filename = mode + ".xml"
+        template = Path(profile["config_dir"]) / filename
+        tree = ET.parse(template)
+        device = tree.find("Device_Parameter_Set")
+        for tag, path in coefficient_files(device, template).items():
+            device.find(".//" + tag).text = os.path.relpath(path, folder)
+        staged = scratch / filename
+        tree.write(staged, encoding="utf-8", xml_declaration=True)
+        _install(staged, folder / filename)
 
 
 def normalize(source, path, divisor, out, profile):
-    """Scale arrival times for one normalized trace reused by all four configurations."""
+    """Scale arrival times for one normalized trace reused by all configurations."""
     return legacy.normalized(source, Path(path), divisor, source["sort"], profile, Path(out))

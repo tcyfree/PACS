@@ -53,6 +53,24 @@ namespace NVM
 		{
 			connectedReadyHandlers.push_back(function);
 		}
+
+		void Flash_Chip::Set_temperature_manager(const std::shared_ptr<Temperature_Manager>& manager)
+		{
+			temperature_manager = manager;
+			page_program_temperatures.assign(std::size_t(die_no) * plane_no_in_die * block_no_in_plane * page_no_per_block,
+				Nand_Temperature::Unset);
+		}
+
+		Nand_Temperature Flash_Chip::Current_temperature() const
+		{
+			return temperature_manager->Temperature_in_phase(temperature_manager->Phase_at(Simulator->Time()));
+		}
+
+		std::size_t Flash_Chip::Page_index(const Physical_Page_Address& address) const
+		{
+			const auto plane = std::size_t(address.DieID) * plane_no_in_die + address.PlaneID;
+			return (plane * block_no_in_plane + address.BlockID) * page_no_per_block + address.PageID;
+		}
 		
 		void Flash_Chip::Start_simulation()
 		{
@@ -75,6 +93,9 @@ namespace NVM
 		{
 			Physical_Page_Address* flash_address = (Physical_Page_Address*)address;
 			Dies[flash_address->DieID]->Planes[flash_address->PlaneID]->Blocks[flash_address->BlockID]->Pages[flash_address->PageID].Metadata.LPA = *(LPA_type*)status_info;
+			if (temperature_manager) {
+				page_program_temperatures[Page_index(*flash_address)] = temperature_manager->Initial_temperature();
+			}
 		}
 
 		/*Inconsistency*/void Flash_Chip::Change_fake_memory_status_preconditioning(const NVM_Memory_Address* address, const void* status_info)
@@ -142,12 +163,66 @@ namespace NVM
 			auto time = die->STAT_TotalProgramTime;
 			if (is_program(die->CurrentCMD)) {
 				const auto remaining = std::max(die->Expected_finish_time, now) - now;
-				time += Get_command_execution_latency(*die->CurrentCMD) - remaining;
+				time += die->CurrentCMD->Execution_time - remaining;
 			}
 			if (is_program(die->SuspendedCMD)) {
-				time += Get_command_execution_latency(*die->SuspendedCMD) - die->RemainingSuspendedExecTime;
+				time += die->SuspendedCMD->Execution_time - die->RemainingSuspendedExecTime;
 			}
 			return time;
+		}
+
+		sim_time_type Flash_Chip::read_at_temperature(const Physical_Page_Address& address, Nand_Temperature pt, Nand_Temperature rt) const
+		{
+			// MQSim can read a newly mapped page before its first modeled program.
+			if (pt == Nand_Temperature::Unset) pt = temperature_manager->Initial_temperature();
+			return formula_model->Read_time(address, pt, rt) + _RBSignalDelayRead;
+		}
+
+		sim_time_type Flash_Chip::Get_read_latency(const Physical_Page_Address& address, Nand_Temperature rt) const
+		{
+			return read_at_temperature(address, page_program_temperatures[Page_index(address)], rt);
+		}
+
+		sim_time_type Flash_Chip::Get_command_execution_latency(const Flash_Command& command) const
+		{
+			const auto phase = temperature_manager ? temperature_manager->Phase_at(Simulator->Time()) : 0;
+			return command_execution_latency(command, phase, false);
+		}
+
+		sim_time_type Flash_Chip::command_execution_latency(const Flash_Command& command, std::size_t phase, bool record_reads) const
+		{
+			sim_time_type latency = 0;
+			switch (command.CommandCode) {
+				case CMD_READ_PAGE:
+				case CMD_READ_PAGE_MULTIPLANE:
+				case CMD_READ_PAGE_COPYBACK:
+				case CMD_READ_PAGE_COPYBACK_MULTIPLANE:
+					if (temperature_manager) {
+						const auto rt = temperature_manager->Temperature_in_phase(phase);
+						for (const auto& address : command.Address) {
+							const auto pt = page_program_temperatures[Page_index(address)];
+							if (record_reads) temperature_manager->Record_read(phase, pt);
+							latency = std::max(latency, read_at_temperature(address, pt, rt));
+						}
+					} else {
+						for (const auto& address : command.Address) latency = std::max(latency, Get_read_latency(address));
+					}
+					return latency;
+				case CMD_PROGRAM_PAGE:
+				case CMD_PROGRAM_PAGE_MULTIPLANE:
+				case CMD_PROGRAM_PAGE_COPYBACK:
+				case CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE:
+					// A multi-plane command waits for its slowest plane.
+					for (const auto& address : command.Address) latency = std::max(latency, get_program_time(address));
+					return latency + _RBSignalDelayWrite;
+				case CMD_ERASE_BLOCK:
+				case CMD_ERASE_BLOCK_MULTIPLANE:
+					if (!block_latency_profile) return _eraseLatency + _RBSignalDelayErase;
+					for (const auto& address : command.Address) latency = std::max(latency, block_latency_profile->Erase_time(address));
+					return latency + _RBSignalDelayErase;
+				default:
+					throw std::invalid_argument("Unsupported command for flash chip.");
+			}
 		}
 
 		void Flash_Chip::start_command_execution(Flash_Command* command)
@@ -162,7 +237,10 @@ namespace NVM
 				PRINT_ERROR("Flash chip " << ID() << ": executing a flash operation on a busy die!")
 			}
 
-			targetDie->Expected_finish_time = Simulator->Time() + Get_command_execution_latency(*command);
+			const auto now = Simulator->Time();
+			if (temperature_manager) command->Temperature_phase = temperature_manager->Phase_at(now);
+			command->Execution_time = command_execution_latency(*command, command->Temperature_phase, true);
+			targetDie->Expected_finish_time = now + command->Execution_time;
 			targetDie->CommandFinishEvent = Simulator->Register_sim_event(targetDie->Expected_finish_time,
 				this, command, static_cast<int>(Chip_Sim_Event_Type::COMMAND_FINISHED));
 			targetDie->CurrentCMD = command;
@@ -182,7 +260,7 @@ namespace NVM
 		{
 			Die* targetDie = Dies[command->Address[0].DieID];
 
-			const auto execution_time = Get_command_execution_latency(*command);
+			const auto execution_time = command->Execution_time;
 			targetDie->Expected_finish_time = INVALID_TIME;
 			targetDie->CommandFinishEvent = NULL;
 			targetDie->CurrentCMD = NULL;
@@ -215,6 +293,11 @@ namespace NVM
 				case CMD_PROGRAM_PAGE_COPYBACK:
 				case CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE:
 					targetDie->STAT_TotalProgramTime += execution_time;
+					if (temperature_manager) {
+						const auto pt = temperature_manager->Temperature_in_phase(command->Temperature_phase);
+						for (const auto& address : command->Address) page_program_temperatures[Page_index(address)] = pt;
+						temperature_manager->Record_program(command->Temperature_phase, command->Address.size());
+					}
 					DEBUG("Channel " << this->ChannelID << " Chip " << this->ChipID << "- Finished executing program command")
 					for (unsigned int planeCntr = 0; planeCntr < command->Address.size(); planeCntr++) {
 						STAT_progamCount++;
@@ -230,6 +313,11 @@ namespace NVM
 						STAT_eraseCount++;
 						targetDie->Planes[command->Address[planeCntr].PlaneID]->Erase_count++;
 						Block* targetBlock = targetDie->Planes[command->Address[planeCntr].PlaneID]->Blocks[command->Address[planeCntr].BlockID];
+						if (temperature_manager) {
+							const auto& address = command->Address[planeCntr];
+							const auto first_page = Page_index(address) - address.PageID;
+							std::fill_n(page_program_temperatures.begin() + first_page, page_no_per_block, Nand_Temperature::Unset);
+						}
 						for (unsigned int i = 0; i < page_no_per_block; i++) {
 							//targetBlock->Pages[i].Metadata.SourceStreamID = NO_STREAM;
 							//targetBlock->Pages[i].Metadata.Status = FREE_PAGE;

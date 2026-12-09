@@ -14,11 +14,11 @@ INCLUDES  := $(addprefix -I,$(SRC_DIR))
 vpath %.cpp $(SRC_DIR)
 
 define make-goal
-$1/%.o: %.cpp
-	$(CC) $(CC_FLAGS) $(INCLUDES) -c $$< -o $$@
+$1/%.o: %.cpp | $1
+	$(CC) $(CC_FLAGS) $(INCLUDES) -MMD -MP -c $$< -o $$@
 endef
 
-.PHONY: all checkdirs clean
+.PHONY: all checkdirs clean force-dependency-generation
 
 all: checkdirs MQSim
 
@@ -35,5 +35,13 @@ clean:
 	rm -f MQSim
 
 $(foreach bdir,$(BUILD_DIR),$(eval $(call make-goal,$(bdir))))
+
+# Older checked-in objects do not have dependency files for the headers they used.
+DEP := $(OBJ:.o=.d)
+OBJECTS_WITHOUT_DEPS := $(filter-out $(patsubst %.d,%.o,$(wildcard $(DEP))),$(OBJ))
+ifneq ($(strip $(OBJECTS_WITHOUT_DEPS)),)
+$(OBJECTS_WITHOUT_DEPS): force-dependency-generation
+endif
+-include $(DEP)
 
 build/nvm_chip/flash_memory/B47R_Latency_Model.o: src/nvm_chip/flash_memory/B47R_Read_Coefficients.inc

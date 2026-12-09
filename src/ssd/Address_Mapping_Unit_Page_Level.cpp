@@ -938,7 +938,6 @@ namespace SSD_Components
 			}
 
 			allocate_page_in_plane_for_translation_write(transaction, (MVPN_type)transaction->LPA, true);
-			flash_controller->Change_flash_page_status_for_preconditioning(transaction->Address, transaction->LPA);
 			transaction->Physical_address_determined = true;
 		} else {
 			if (!domains[transaction->Stream_id]->Mapping_entry_accessible(ideal_mapping_table, transaction->Stream_id, transaction->LPA)) {
@@ -2625,7 +2624,6 @@ namespace SSD_Components
 			}
 
 			allocate_page_in_plane_for_translation_write(writeTR, mvpn, false);
-			flash_controller->Change_flash_page_status_for_preconditioning(writeTR->Address, writeTR->LPA);
 			
 			ftl->TSU->Submit_transaction(writeTR);
 

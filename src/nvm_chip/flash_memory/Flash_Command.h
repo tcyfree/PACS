@@ -37,6 +37,8 @@ namespace NVM
 			command_code_type CommandCode;
 			std::vector<Physical_Page_Address> Address;
 			std::vector<PageMetadata> Meta_data;
+				sim_time_type Execution_time = INVALID_TIME;
+				std::size_t Temperature_phase = 0;
 		};
 	}
 }

@@ -18,6 +18,9 @@ public:
 	static sim_time_type Page_Read_Latency_CSB;
 	static sim_time_type Page_Read_Latency_MSB;
 	static std::string Read_Temperature_Condition;
+	static std::string Temperature_Mode;
+	static std::string Initial_Temperature;
+	static std::string Temperature_Profile_File;
 	static const char* const B47R_Direct_Model;
 	static const char* const PACS_Exact_Model;
 	static std::string Media_Latency_Model;

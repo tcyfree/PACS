@@ -51,6 +51,11 @@ namespace NVM
 				formula_model = model;
 			}
 
+			void Set_temperature_manager(const std::shared_ptr<Temperature_Manager>& manager);
+			bool Has_dynamic_temperature() const { return bool(temperature_manager); }
+			Nand_Temperature Current_temperature() const;
+			std::size_t Page_index(const Physical_Page_Address& address) const;
+
 			void StartCMDXfer()
 			{
 				this->lastTransferStart = Simulator->Time();
@@ -124,11 +129,13 @@ namespace NVM
 
 			sim_time_type Get_read_latency(const Physical_Page_Address& address) const
 			{
+				if (temperature_manager) return Get_read_latency(address, Current_temperature());
 				if (formula_model) return formula_model->Read_time(address) + _RBSignalDelayRead;
 				return wordline_read_latency_profile
 					? wordline_read_latency_profile->Read_time(address) + _RBSignalDelayRead
 					: Get_read_latency(address.PageID);
 			}
+			sim_time_type Get_read_latency(const Physical_Page_Address& address, Nand_Temperature rt) const;
 
 			sim_time_type Get_average_read_latency(sim_time_type mean) const
 			{
@@ -174,46 +181,7 @@ namespace NVM
 			// Cumulative NAND program time, including the executed part of a live command.
 			sim_time_type Get_die_program_time(flash_die_ID_type die_id, sim_time_type now) const;
 
-			sim_time_type Get_command_execution_latency(const Flash_Command& command) const
-			{
-				switch (command.CommandCode)
-				{
-					case CMD_READ_PAGE:
-					case CMD_READ_PAGE_MULTIPLANE:
-					case CMD_READ_PAGE_COPYBACK:
-					case CMD_READ_PAGE_COPYBACK_MULTIPLANE: {
-						sim_time_type latency = 0;
-						for (const auto& address : command.Address) {
-							latency = std::max(latency, Get_read_latency(address));
-						}
-						return latency;
-					}
-					case CMD_PROGRAM_PAGE:
-					case CMD_PROGRAM_PAGE_MULTIPLANE:
-					case CMD_PROGRAM_PAGE_COPYBACK:
-					case CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE: {
-						// Consecutive pages share a wordline. A multi-plane command waits for its slowest plane.
-						sim_time_type latency = 0;
-						for (const auto& address : command.Address) {
-							latency = std::max(latency, get_program_time(address));
-						}
-						return latency + _RBSignalDelayWrite;
-					}
-					case CMD_ERASE_BLOCK:
-					case CMD_ERASE_BLOCK_MULTIPLANE: {
-						if (!block_latency_profile) {
-							return _eraseLatency + _RBSignalDelayErase;
-						}
-						sim_time_type latency = 0;
-						for (const auto& address : command.Address) {
-							latency = std::max(latency, block_latency_profile->Erase_time(address));
-						}
-						return latency + _RBSignalDelayErase;
-					}
-					default:
-						throw std::invalid_argument("Unsupported command for flash chip.");
-				}
-			}
+			sim_time_type Get_command_execution_latency(const Flash_Command& command) const;
 
 			void Suspend(flash_die_ID_type dieID);
 			void Resume(flash_die_ID_type dieID);
@@ -231,6 +199,8 @@ namespace NVM
 			/**/unsigned int get_block_no_in_plane();
 				
 		private:
+			sim_time_type command_execution_latency(const Flash_Command& command, std::size_t phase, bool record_reads) const;
+			sim_time_type read_at_temperature(const Physical_Page_Address& address, Nand_Temperature pt, Nand_Temperature rt) const;
 			sim_time_type get_program_time(const Physical_Page_Address& address) const
 			{
 				if (formula_model) return formula_model->Program_time(address);
@@ -257,6 +227,8 @@ namespace NVM
 			std::shared_ptr<const Block_Latency_Profile> block_latency_profile;
 			std::shared_ptr<const Wordline_Read_Latency_Profile> wordline_read_latency_profile;
 			std::shared_ptr<const B47R_Latency_Model> formula_model;
+			std::shared_ptr<Temperature_Manager> temperature_manager;
+			std::vector<Nand_Temperature> page_program_temperatures;
 			sim_time_type *_readLatency, *_programLatency, _eraseLatency;
 			sim_time_type _suspendProgramLatency, _suspendEraseLatency;
 			sim_time_type _RBSignalDelayRead, _RBSignalDelayWrite, _RBSignalDelayErase;

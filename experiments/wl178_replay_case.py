@@ -100,12 +100,40 @@ def _samples(tool, path, count):
     return total, (total / count / 1e6, int(p99) / 1e6, int(p999) / 1e6)
 
 
-def _verify_xml(xml, device, meta, mode, config=None):
+def _verify_temperature_profile(root, profile):
+    _expect(root.findtext('./SSDDevice/Temperature_Mode'), 'DYNAMIC', 'NAND temperature mode')
+    with profile.open(newline='') as file:
+        expected = [(int(row['Time_ns']), int(row['Temperature_C'])) for row in csv.DictReader(file)]
+    phases = []
+    for node in root.findall('./SSDDevice/Temperature_Profile/Phase'):
+        temperature = int(node.findtext('Temperature_C'))
+        reads = {int(read.get('PT_C')): int(read.get('Pages')) for read in node.findall('Read')}
+        _expect(set(reads), {-25, 0, 55, 85}, 'program temperature counters')
+        total = int(node.findtext('Read_Pages'))
+        cross = int(node.findtext('Cross_Temperature_Read_Pages'))
+        without_pt = int(node.findtext('Reads_Without_PT'))
+        _expect(total, sum(reads.values()) + without_pt, 'NAND page reads')
+        _expect(cross, total - without_pt - reads[temperature], 'cross-temperature NAND page reads')
+        phases.append({'time_ns': int(node.findtext('Time_ns')), 'temperature_c': temperature,
+                       'read_pages': total, 'cross_temperature_read_pages': cross,
+                       'program_pages': int(node.findtext('Program_Pages')),
+                       'reads_without_pt': without_pt, 'reads_by_pt_c': reads})
+    _expect([(phase['time_ns'], phase['temperature_c']) for phase in phases], expected, 'actual NAND temperature phases')
+    reads = sum(phase['read_pages'] for phase in phases)
+    cross = sum(phase['cross_temperature_read_pages'] for phase in phases)
+    without_pt = sum(phase['reads_without_pt'] for phase in phases)
+    reads_with_pt = reads - without_pt
+    return {'temperature_phases': phases, 'nand_read_pages': reads, 'cross_temperature_read_pages': cross,
+            'nand_reads_without_pt': without_pt,
+            'cross_temperature_read_ratio': cross / reads_with_pt if reads_with_pt else None}
+
+
+def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     root = ET.parse(xml)
     flow = root.find('./Host/Host.IO_Flow')
     pacs = root.find('.//PACS')
     ftl = root.find('./SSDDevice/SSDDevice.FTL')
-    if flow is None or pacs is None or ftl is None:
+    if flow is None or ftl is None or (pacs is None) != (mode == 'baseline'):
         raise ValueError('incomplete MQSim result XML')
     reads, writes = meta['reads'], meta['writes']
     for tag, count in [('Sys_Total_Generate_Requests', reads + writes),
@@ -115,19 +143,25 @@ def _verify_xml(xml, device, meta, mode, config=None):
         _expect(int(flow.findtext(tag)), count, tag)
     use_average = mode == 'pacs-avg'
     latency_source = 'AVERAGE' if use_average else 'CONFIGURED'
-    _expect(pacs.findtext('Program_Latency_Source'), latency_source, 'PACS program latency')
-    if mode in PACS_POLICIES or pacs.find('Policy') is not None:
-        label = 'PACS-Full' if mode == 'pacs-full' else PACS_POLICIES[mode]
-        _expect(pacs.findtext('Policy'), label, 'PACS policy')
-        _expect(pacs.findtext('Read_Latency_Source'), latency_source, 'PACS read latency')
-    _expect(pacs.findtext('Outstanding_Programs_At_End'), '0', 'pending NAND programs')
-    read_mean = pacs.findtext('Average_Read_Latency_ns')
-    program_mean = pacs.findtext('Average_Program_Latency_ns')
+    read_mean = program_mean = None
+    if pacs is not None:
+        _expect(pacs.findtext('Program_Latency_Source'), latency_source, 'PACS program latency')
+        if mode in PACS_POLICIES or pacs.find('Policy') is not None:
+            label = 'PACS-Full' if mode == 'pacs-full' else PACS_POLICIES[mode]
+            _expect(pacs.findtext('Policy'), label, 'PACS policy')
+            _expect(pacs.findtext('Read_Latency_Source'), latency_source, 'PACS read latency')
+        _expect(pacs.findtext('Outstanding_Programs_At_End'), '0', 'pending NAND programs')
+        read_mean = pacs.findtext('Average_Read_Latency_ns')
+        program_mean = pacs.findtext('Average_Program_Latency_ns')
     model = device.findtext('.//Media_Latency_Model')
+    temperatures = {}
     if model:
         _expect(root.findtext('./SSDDevice/Media_Latency_Model'), model, 'NAND media formula')
-        _expect(root.findtext('./SSDDevice/Read_Temperature_Condition'),
-                device.findtext('.//Read_Temperature_Condition'), 'NAND formula temperature')
+        if temperature_profile is None:
+            _expect(root.findtext('./SSDDevice/Read_Temperature_Condition'),
+                    device.findtext('.//Read_Temperature_Condition'), 'NAND formula temperature')
+        else:
+            temperatures = _verify_temperature_profile(root, temperature_profile)
     averages = {}
     if use_average or read_mean is not None:
         if read_mean is None or program_mean is None:
@@ -182,16 +216,16 @@ def _verify_xml(xml, device, meta, mode, config=None):
     return {
         'requests_completed': reads + writes, 'reads': reads, 'writes': writes,
         'host_write_page_transactions': transactions, 'gc_executions': gc,
-        'initial_invalid_pages': invalid, 'program_latency_source': pacs.findtext('Program_Latency_Source'),
-        'initial_block_pe': {'seed': seed, 'map_fingerprint': fingerprint, 'ranges': ranges}, **averages,
+        'initial_invalid_pages': invalid, 'program_latency_source': latency_source if pacs is not None else None,
+        'initial_block_pe': {'seed': seed, 'map_fingerprint': fingerprint, 'ranges': ranges}, **averages, **temperatures,
     }, int(flow.findtext('Total_Device_Response_Time'))
 
 
 def run_case(*, trace, name, mode, condition, factor, config, workload, simulator,
              trace_tool, meta, output, scratch):
     """Return the verified metrics. output is dedicated to this run; scratch is shared."""
-    if mode not in PACS_POLICIES:
-        raise ValueError(f'unknown PACS mode {mode}')
+    if mode != 'baseline' and mode not in PACS_POLICIES:
+        raise ValueError(f'unknown policy {mode}')
     trace, config, workload, simulator, trace_tool = (
         Path(path).resolve(strict=True) for path in (trace, config, workload, simulator, trace_tool))
     output = Path(output)
@@ -204,6 +238,10 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
                 'trace_tool_sha256': _fingerprint(trace_tool)}
     if model == PACS_EXACT_MODEL:
         identity['coefficients_sha256'] = {tag: _fingerprint(path) for tag, path in coefficient_files(device, config).items()}
+    temperature_profile = None
+    if device.findtext('.//Temperature_Mode') == 'DYNAMIC':
+        temperature_profile = (config.parent / device.findtext('.//Temperature_Profile_File')).resolve(strict=True)
+        identity['temperature_profile_sha256'] = _fingerprint(temperature_profile)
     metrics_path, archive = output / 'metrics.json', output / 'result.xml.gz'
     if metrics_path.is_file():
         prior = json.loads(metrics_path.read_text())
@@ -212,12 +250,16 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         if archive.is_file() and prior.get('result_xml_sha256') == _sha256(archive):
             return prior
 
-    _expect(device.findtext('.//Read_Temperature_Condition'), condition, 'selected temperature')
+    if temperature_profile is None:
+        _expect(device.findtext('.//Read_Temperature_Condition'), condition, 'selected temperature')
     _expect(device.findtext('Seed'), '321', 'device seed')
     _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
             ['0', '1000', '3000', '5000'], 'initial P/E range starts')
     average_flag = device.findtext(AVERAGE_LATENCY_FLAG, device.findtext('PACS_Use_Average_Program_Latency'))
-    _expect(average_flag, 'true' if mode == 'pacs-avg' else 'false', 'PACS configuration')
+    if mode == 'baseline':
+        _expect(device.findtext('PACS_Enabled'), 'false', 'Baseline configuration')
+    else:
+        _expect(average_flag, 'true' if mode == 'pacs-avg' else 'false', 'PACS configuration')
     timings = device.findall('.//Wordline_Program_Latencies_By_PE/Profile')
     if model:
         if model not in (PACS_EXACT_MODEL, B47R_DIRECT_MODEL):
@@ -245,16 +287,20 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         lines = log_path.read_text(errors='replace')
         if result.returncode:
             raise RuntimeError(f'MQSim exited {result.returncode}; see {log_path}\n{lines[-1200:]}')
-        timing_messages = ([f'Using {model} formula at {condition}'] if model else
-                           ['Using program latencies for 178 wordlines',
-                            'Using 4 wordline program latency profiles by block erase count',
-                            f'Using {condition} wordline read latencies at 4 P/E levels (LP/MP/UP)'])
+        if temperature_profile is not None:
+            timing_messages = [f'Using {model} formula with dynamic temperature']
+        elif model:
+            timing_messages = [f'Using {model} formula at {condition}']
+        else:
+            timing_messages = ['Using program latencies for 178 wordlines',
+                               'Using 4 wordline program latency profiles by block erase count',
+                               f'Using {condition} wordline read latencies at 4 P/E levels (LP/MP/UP)']
         for message in ['Simulation complete', 'Initialized block P/E with seed 321', *timing_messages]:
             if message not in lines:
                 raise ValueError(f'{log_path} does not contain {message!r}')
         set_count, relay = device.findtext('Set_count'), replay.findtext('.//Relay_Count')
         xml = work / f'w_{stem}_setsize{set_count}_reply_{relay}.xml'
-        counters, total_latency = _verify_xml(xml, device, meta, mode, config)
+        counters, total_latency = _verify_xml(xml, device, meta, mode, config, temperature_profile)
         read_sum, read = _samples(trace_tool, samples / f'{stem}_latency_1.csv', meta['reads'])
         write_sum, write = _samples(trace_tool, samples / f'{stem}_latency_2.csv', meta['writes'])
         _expect((read_sum + write_sum) % (1 << 64), total_latency, 'sum of XML and sampled latencies')

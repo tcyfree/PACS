@@ -14,12 +14,10 @@ namespace {
 constexpr std::size_t wordline_count = 178;
 constexpr std::size_t pages_per_wordline = 3;
 constexpr std::size_t page_count = wordline_count * pages_per_wordline;
-constexpr std::size_t temperature_count = 4;
 constexpr unsigned int pe_nodes[] = {300, 1000, 3000, 5000};
 constexpr int64_t min_read_ns = 85 * SIM_TIME_TO_MICROSECONDS_COEFF;
 constexpr int64_t max_read_ns = 1099 * SIM_TIME_TO_MICROSECONDS_COEFF;
 using Anchors = std::array<int64_t, 4>;
-const std::array<std::string, temperature_count> temperatures = {{"-25", "0", "55", "85"}};
 const std::array<std::string, pages_per_wordline> page_types = {{"LP", "MP", "UP"}};
 
 struct ReadFit { int64_t intercept, slope; };
@@ -101,14 +99,13 @@ std::size_t index_of(const std::array<std::string, N>& keys, const std::string& 
     return position - keys.begin();
 }
 
-std::pair<std::size_t, std::size_t> temperature_pair(const std::string& condition)
+std::pair<Nand_Temperature, Nand_Temperature> temperature_pair(const std::string& condition)
 {
-    for (std::size_t pt = 0; pt < temperatures.size(); ++pt) {
-        for (std::size_t rt = 0; rt < temperatures.size(); ++rt) {
-            if (condition == "PT" + temperatures[pt] + "_RT" + temperatures[rt]) return {pt, rt};
-        }
+    const auto separator = condition.find("_RT");
+    if (condition.compare(0, 2, "PT") != 0 || separator == std::string::npos) {
+        throw std::invalid_argument("PACS_EXACT_PE requires PT<temperature>_RT<temperature>");
     }
-    throw std::invalid_argument("PACS_EXACT_PE requires PT<temperature>_RT<temperature> with temperatures -25, 0, 55 or 85");
+    return {Parse_nand_temperature(condition.substr(2, separator - 2)), Parse_nand_temperature(condition.substr(separator + 3))};
 }
 
 Anchors read_anchors(const std::string* coefficients)
@@ -132,14 +129,13 @@ Anchors read_anchors(const std::string* coefficients)
 }
 
 struct B47R_Latency_Model::Exact_Coefficients {
+    using Read_At_Temperature = std::array<std::array<Anchors, wordline_count>, pages_per_wordline>;
     std::array<Anchors, wordline_count> program;
-    std::array<std::array<Anchors, wordline_count>, pages_per_wordline> read;
+    std::array<std::array<Read_At_Temperature, nand_temperature_count>, nand_temperature_count> read;
     sim_time_type average_read, average_program;
 
-    Exact_Coefficients(const std::string& condition, const std::string& read_file, const std::string& program_file)
+    Exact_Coefficients(const std::string& read_file, const std::string& program_file)
     {
-        const auto selected = temperature_pair(condition);
-
         std::array<bool, wordline_count> program_seen{};
         int64_t program_sum = 0;
         read_csv<5>(program_file, "WL,b0_us,b1_us,b2_us,b3_us", [&](const std::array<std::string, 5>& row) {
@@ -159,24 +155,24 @@ struct B47R_Latency_Model::Exact_Coefficients {
         // Each measured P/E node and each row have equal weight in the PACS-Avg estimate.
         average_program = rounded(program_sum, program_seen.size() * program.front().size());
 
-        std::array<bool, temperature_count * temperature_count * page_count> read_seen{};
+        std::array<bool, nand_temperature_count * nand_temperature_count * page_count> read_seen{};
         int64_t read_sum = 0;
         read_csv<8>(read_file, "PT_C,RT_C,Page,WL,a0_us,a1_us,a2_us,a3_us", [&](const std::array<std::string, 8>& row) {
-            const auto pt = index_of(temperatures, row[0], "PT_C");
-            const auto rt = index_of(temperatures, row[1], "RT_C");
+            const auto pt = static_cast<std::size_t>(Parse_nand_temperature(row[0]));
+            const auto rt = static_cast<std::size_t>(Parse_nand_temperature(row[1]));
             const auto page_type = index_of(page_types, row[2], "Page");
             const auto wl = wordline_id(row[3]);
-            const auto key = ((pt * temperatures.size() + rt) * pages_per_wordline + page_type) * wordline_count + wl;
+            const auto key = ((pt * nand_temperature_count + rt) * pages_per_wordline + page_type) * wordline_count + wl;
             if (read_seen[key]) throw std::invalid_argument("duplicate read row for PT_C, RT_C, Page and WL");
             const auto anchors = read_anchors(row.data() + 4);
             for (const auto ns : anchors) read_sum += clip_read(ns);
-            if (pt == selected.first && rt == selected.second) read[page_type][wl] = anchors;
+            read[pt][rt][page_type][wl] = anchors;
             read_seen[key] = true;
         });
         if (std::find(read_seen.begin(), read_seen.end(), false) != read_seen.end()) {
             throw std::invalid_argument(read_file + ": expected a read row for each PT_C, RT_C, Page and WL combination");
         }
-        average_read = rounded(read_sum, read_seen.size() * read.front().front().size());
+        average_read = rounded(read_sum, read_seen.size() * Anchors{}.size());
     }
 };
 
@@ -220,8 +216,20 @@ B47R_Latency_Model::B47R_Latency_Model(const std::string& condition, Block_Laten
 
 B47R_Latency_Model::B47R_Latency_Model(const std::string& condition, Block_Latency_Profile::Erase_Count count,
     const std::string& read_coefficients_file, const std::string& program_coefficients_file)
-    : erase_count(std::move(count)),
-      exact_coefficients(std::make_shared<Exact_Coefficients>(condition, read_coefficients_file, program_coefficients_file))
+    : B47R_Latency_Model(temperature_pair(condition), std::move(count), read_coefficients_file, program_coefficients_file)
+{
+}
+
+B47R_Latency_Model::B47R_Latency_Model(Nand_Temperature initial_temperature, Block_Latency_Profile::Erase_Count count,
+    const std::string& read_coefficients_file, const std::string& program_coefficients_file)
+    : B47R_Latency_Model(std::make_pair(initial_temperature, initial_temperature), std::move(count), read_coefficients_file, program_coefficients_file)
+{
+}
+
+B47R_Latency_Model::B47R_Latency_Model(std::pair<Nand_Temperature, Nand_Temperature> condition,
+    Block_Latency_Profile::Erase_Count count, const std::string& read_coefficients_file, const std::string& program_coefficients_file)
+    : exact_condition(condition), erase_count(std::move(count)),
+      exact_coefficients(std::make_shared<Exact_Coefficients>(read_coefficients_file, program_coefficients_file))
 {
     Initialize_means();
 }
@@ -229,17 +237,20 @@ B47R_Latency_Model::B47R_Latency_Model(const std::string& condition, Block_Laten
 void B47R_Latency_Model::Initialize_means()
 {
     if (!erase_count) throw std::invalid_argument("A P/E latency formula requires a block erase counter");
-    for (unsigned int page = 0; page < page_count; ++page) initial_read += Read_ns_at(page, pe_nodes[0]);
+    for (unsigned int page = 0; page < page_count; ++page) {
+        initial_read += Read_ns_at(page, pe_nodes[0], exact_condition.first, exact_condition.second);
+    }
     for (unsigned int page = 0; page < page_count; page += pages_per_wordline) initial_program += Program_ns_at(page, pe_nodes[0]);
     initial_read /= page_count;
     initial_program /= wordline_count;
 }
 
-sim_time_type B47R_Latency_Model::Read_ns_at(unsigned int page, unsigned int erases) const
+sim_time_type B47R_Latency_Model::Read_ns_at(unsigned int page, unsigned int erases, Nand_Temperature pt, Nand_Temperature rt) const
 {
     if (!exact_coefficients) return Read_ns(temperature, page, erases);
 
-    const auto& anchors = exact_coefficients->read[page % pages_per_wordline][page / pages_per_wordline];
+    const auto& anchors = exact_coefficients->read[static_cast<std::size_t>(pt)][static_cast<std::size_t>(rt)]
+        [page % pages_per_wordline][page / pages_per_wordline];
     const auto pe = interval(erases);
     // Completed segments contribute their full increments, represented by the lower anchor.
     const auto ns = pe.blend(anchors[pe.lower], anchors[pe.lower + 1]);
@@ -281,7 +292,12 @@ sim_time_type B47R_Latency_Model::Average_program() const
 
 sim_time_type B47R_Latency_Model::Read_time(const Physical_Page_Address& a) const
 {
-    return Read_ns_at(a.PageID, erase_count(a));
+    return Read_time(a, exact_condition.first, exact_condition.second);
+}
+
+sim_time_type B47R_Latency_Model::Read_time(const Physical_Page_Address& a, Nand_Temperature pt, Nand_Temperature rt) const
+{
+    return Read_ns_at(a.PageID, erase_count(a), pt, rt);
 }
 sim_time_type B47R_Latency_Model::Program_time(const Physical_Page_Address& a) const
 {

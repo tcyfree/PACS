@@ -14,6 +14,9 @@ sim_time_type Flash_Parameter_Set::Page_Read_Latency_LSB = 75000;
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_CSB = 75000;
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_MSB = 75000;
 std::string Flash_Parameter_Set::Read_Temperature_Condition;
+std::string Flash_Parameter_Set::Temperature_Mode;
+std::string Flash_Parameter_Set::Initial_Temperature;
+std::string Flash_Parameter_Set::Temperature_Profile_File;
 const char* const Flash_Parameter_Set::B47R_Direct_Model = "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE";
 const char* const Flash_Parameter_Set::PACS_Exact_Model = "PACS_EXACT_PE";
 std::string Flash_Parameter_Set::Media_Latency_Model;
@@ -186,7 +189,13 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 
 	if (!Media_Latency_Model.empty()) {
 		xmlwriter.Write_attribute_string("Media_Latency_Model", Media_Latency_Model);
-		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Read_Temperature_Condition);
+		if (Temperature_Mode == "DYNAMIC") {
+			xmlwriter.Write_attribute_string("Temperature_Mode", Temperature_Mode);
+			if (!Initial_Temperature.empty()) xmlwriter.Write_attribute_string("Initial_Temperature", Initial_Temperature);
+			xmlwriter.Write_attribute_string("Temperature_Profile_File", Temperature_Profile_File);
+		} else {
+			xmlwriter.Write_attribute_string("Read_Temperature_Condition", Read_Temperature_Condition);
+		}
 		if (Media_Latency_Model == PACS_Exact_Model) {
 			xmlwriter.Write_attribute_string("PACS_Read_Coefficients_File", PACS_Read_Coefficients_File);
 			xmlwriter.Write_attribute_string("PACS_Program_Coefficients_File", PACS_Program_Coefficients_File);
@@ -289,6 +298,9 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	PACS_Read_Coefficients_File.clear();
 	PACS_Program_Coefficients_File.clear();
 	Read_Temperature_Condition.clear();
+	Temperature_Mode.clear();
+	Initial_Temperature.clear();
+	Temperature_Profile_File.clear();
 	Wordline_Read_Latencies_By_PE.clear();
 	Wordline_Program_Latencies.clear();
 	Wordline_Program_Latencies_By_PE.clear();
@@ -346,6 +358,21 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					PRINT_ERROR("Specify Read_Temperature_Condition only once")
 				}
 				Read_Temperature_Condition = read_condition(param->value());
+			} else if (strcmp(param->name(), "Temperature_Mode") == 0) {
+				if (!Temperature_Mode.empty()) throw std::invalid_argument("Specify Temperature_Mode only once");
+				Temperature_Mode = read_condition(param->value());
+				if (Temperature_Mode != "STATIC" && Temperature_Mode != "DYNAMIC") {
+					throw std::invalid_argument("Temperature_Mode must be STATIC or DYNAMIC");
+				}
+			} else if (strcmp(param->name(), "Initial_Temperature") == 0) {
+				if (!Initial_Temperature.empty()) throw std::invalid_argument("Specify Initial_Temperature only once");
+				Initial_Temperature = read_condition(param->value());
+			} else if (strcmp(param->name(), "Temperature_Profile_File") == 0) {
+				if (!Temperature_Profile_File.empty()) throw std::invalid_argument("Specify Temperature_Profile_File only once");
+				const std::string value = param->value();
+				const auto start = value.find_first_not_of(" \t\r\n");
+				if (start == std::string::npos) throw std::invalid_argument("Temperature_Profile_File must be a path");
+				Temperature_Profile_File = value.substr(start, value.find_last_not_of(" \t\r\n") - start + 1);
 			} else if (strcmp(param->name(), "Page_Program_Latency_LSB") == 0) {
 				std::string val = param->value();
 				Page_Program_Latency_LSB = std::stoull(val);
@@ -459,11 +486,19 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 			PRINT_ERROR("Wordline latency Profile for P/E " << profile.first << " requires one entry per wordline in the block")
 		}
 	}
+	const bool dynamic_temperature = Temperature_Mode == "DYNAMIC";
+	if (dynamic_temperature) {
+		if (Media_Latency_Model != PACS_Exact_Model || Temperature_Profile_File.empty() || !Read_Temperature_Condition.empty()) {
+			PRINT_ERROR("DYNAMIC temperature requires PACS_EXACT_PE and Temperature_Profile_File in place of Read_Temperature_Condition")
+		}
+	} else if (!Initial_Temperature.empty() || !Temperature_Profile_File.empty()) {
+		PRINT_ERROR("Initial_Temperature and Temperature_Profile_File require Temperature_Mode DYNAMIC")
+	}
 	if (!Media_Latency_Model.empty()) {
 		if (Flash_Technology != Flash_Technology_Type::TLC || Page_No_Per_Block != 534
-			|| Read_Temperature_Condition.empty() || !Wordline_Read_Latencies_By_PE.empty()
+			|| (!dynamic_temperature && Read_Temperature_Condition.empty()) || !Wordline_Read_Latencies_By_PE.empty()
 			|| !Initial_wordline_program_latencies().empty() || !Block_Latency_Profile_File.empty()) {
-			PRINT_ERROR(Media_Latency_Model << " requires TLC, 534 pages per block, a read temperature condition and no latency tables")
+			PRINT_ERROR(Media_Latency_Model << " requires TLC, 534 pages per block, a temperature configuration and no latency tables")
 		}
 	} else if (Read_Temperature_Condition.empty() != Wordline_Read_Latencies_By_PE.empty()) {
 		PRINT_ERROR("Specify both Read_Temperature_Condition and Wordline_Read_Latencies_By_PE")

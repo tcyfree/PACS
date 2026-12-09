@@ -17,6 +17,16 @@ namespace SSD_Components {
 			return transaction.Type == Transaction_Type::READ && transaction.Source == Transaction_Source_Type::USERIO
 				&& transaction.UserIORequest && transaction.UserIORequest->Type == UserRequestType::READ;
 		}
+
+		DieBookKeepingEntry::Temperature_Read_Times read_times_by_temperature(const NVM::FlashMemory::Flash_Chip& chip,
+			const NVM::FlashMemory::Physical_Page_Address& address)
+		{
+			DieBookKeepingEntry::Temperature_Read_Times timings;
+			for (std::size_t rt = 0; rt < timings.size(); ++rt) {
+				timings[rt] = chip.Get_read_latency(address, static_cast<NVM::FlashMemory::Nand_Temperature>(rt));
+			}
+			return timings;
+		}
 	}
 
 	/*hack: using this style to emulate event/delegate*/
@@ -204,6 +214,38 @@ namespace SSD_Components {
 		}
 	}
 
+	void DieBookKeepingEntry::Update_temperature_read(const NVM::FlashMemory::Flash_Chip& chip,
+		const NVM::FlashMemory::Physical_Page_Address& address, bool enqueue)
+	{
+		const auto page_index = chip.Page_index(address);
+		if (enqueue) {
+			auto& page = PACS_queued_read_pages[page_index];
+			if (page.requests == 0) page.latency = read_times_by_temperature(chip, address);
+			++page.requests;
+			for (std::size_t rt = 0; rt < page.latency.size(); ++rt) PACS_queued_reads_by_temperature[rt] += page.latency[rt];
+			return;
+		}
+		const auto entry = PACS_queued_read_pages.find(page_index);
+		if (entry == PACS_queued_read_pages.end()) throw std::logic_error("PACS observed a dispatch without a queued read");
+		auto& page = entry->second;
+		for (std::size_t rt = 0; rt < page.latency.size(); ++rt) PACS_queued_reads_by_temperature[rt] -= page.latency[rt];
+		if (--page.requests == 0) PACS_queued_read_pages.erase(entry);
+	}
+
+	void DieBookKeepingEntry::Refresh_temperature_read(const NVM::FlashMemory::Flash_Chip& chip,
+		const NVM::FlashMemory::Physical_Page_Address& address)
+	{
+		const auto entry = PACS_queued_read_pages.find(chip.Page_index(address));
+		if (entry == PACS_queued_read_pages.end()) return;
+		auto& page = entry->second;
+		const auto timings = read_times_by_temperature(chip, address);
+		for (std::size_t rt = 0; rt < page.latency.size(); ++rt) {
+			PACS_queued_reads_by_temperature[rt] -= page.requests * page.latency[rt];
+			PACS_queued_reads_by_temperature[rt] += page.requests * timings[rt];
+		}
+		page.latency = timings;
+	}
+
 	void NVM_PHY_ONFI_NVDDR2::Update_flash_queue(const NVM_Transaction_Flash& transaction, bool enqueue)
 	{
 		const auto& address = transaction.Address;
@@ -226,7 +268,11 @@ namespace SSD_Components {
 		};
 		sim_time_type work = 0;
 		const auto update_read_array = [&]() {
-			update(die.PACS_queued_read_time, chip->Get_read_latency(address));
+			if (chip->Has_dynamic_temperature()) {
+				die.Update_temperature_read(*chip, address, enqueue);
+			} else {
+				update(die.PACS_queued_read_time, chip->Get_read_latency(address));
+			}
 			if (pacs) {
 				update(die.PACS_queued_average_read_time, chip->Get_average_read_latency(pacs->Adaptive_options().average_read_latency));
 			}
@@ -277,9 +323,13 @@ namespace SSD_Components {
 	double NVM_PHY_ONFI_NVDDR2::Estimate_pacs_die_ready(const NVM::FlashMemory::Physical_Page_Address& address, bool use_average) const
 	{
 		const auto& chip = bookKeepingTable[address.ChannelID][address.ChipID];
+		const auto* media = channels[address.ChannelID]->Chips[address.ChipID];
 		const auto& die = chip.Die_book_keeping_records[address.DieID];
 		const auto queued_program = use_average ? die.PACS_queued_average_program_time : die.PACS_queued_program_time;
-		const auto queued_read = use_average ? die.PACS_queued_average_read_time : die.PACS_queued_read_time;
+		auto queued_read = use_average ? die.PACS_queued_average_read_time : die.PACS_queued_read_time;
+		if (!use_average && media->Has_dynamic_temperature()) {
+			queued_read = die.PACS_queued_reads_by_temperature[static_cast<std::size_t>(media->Current_temperature())];
+		}
 		double remaining = die.PACS_queued_fixed_work + queued_program + queued_read;
 		for (unsigned int type = 0; type < die.PACS_queued_programs.size(); ++type) {
 			if (die.PACS_queued_programs[type]) {
@@ -291,15 +341,27 @@ namespace SSD_Components {
 		}
 		const auto now = Simulator->Time();
 		const auto* command = die.ActiveCommand;
-		if (command->CommandCode == CMD_PROGRAM_PAGE || command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK
-			|| (use_average && (command->CommandCode == CMD_PROGRAM_PAGE_MULTIPLANE || command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE))) {
+		const bool single_program = command->CommandCode == CMD_PROGRAM_PAGE || command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK;
+		const bool multiplane_program = command->CommandCode == CMD_PROGRAM_PAGE_MULTIPLANE
+			|| command->CommandCode == CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE;
+		if ((single_program || multiplane_program) && !use_average && media->Has_dynamic_temperature()) {
+			return remaining + (std::max(die.Expected_finish_time, now) - now);
+		}
+		if (single_program || (use_average && multiplane_program)) {
 			double execution = 0;
 			for (const auto& page : command->Address) {
 				execution = std::max(execution, Estimate_pacs_page_program(page, use_average));
 			}
 			return remaining + std::max(0.0, double(die.PACS_program_start) - now + execution);
 		}
-		const auto finish = use_average && is_array_read(command->CommandCode) ? die.PACS_average_read_finish : die.Expected_finish_time;
+		auto finish = die.Expected_finish_time;
+		if (is_array_read(command->CommandCode)) {
+			if (use_average) {
+				finish = die.PACS_average_read_finish;
+			} else if (media->Has_dynamic_temperature() && command->Execution_time == INVALID_TIME) {
+				finish = die.PACS_read_start + media->Get_command_execution_latency(*command);
+			}
+		}
 		const auto array_remaining = std::max(finish, now) - now;
 		if (command->CommandCode == CMD_READ_PAGE) {
 			if (die.ActiveTransfer) {
@@ -701,9 +763,12 @@ namespace SSD_Components {
 				throw std::invalid_argument("NVM_PHY_ONFI_NVDDR2: Unhandled event specified!");
 		}
 
-		if (pacs && is_array_read(dieBKE->ActiveCommand->CommandCode)) {
-			const auto average_latency = targetChip->Get_average_read_latency(pacs->Adaptive_options().average_read_latency);
-			dieBKE->PACS_average_read_finish = chipBKE->Last_transfer_finish_time + average_latency;
+		if (is_array_read(dieBKE->ActiveCommand->CommandCode)) {
+			dieBKE->PACS_read_start = chipBKE->Last_transfer_finish_time;
+			if (pacs) {
+				const auto average_latency = targetChip->Get_average_read_latency(pacs->Adaptive_options().average_read_latency);
+				dieBKE->PACS_average_read_finish = dieBKE->PACS_read_start + average_latency;
+			}
 		}
 		target_channel->SetStatus(BusChannelStatus::BUSY, targetChip);
 	}
@@ -731,14 +796,31 @@ namespace SSD_Components {
 		ONFI_Channel_NVDDR2* targetChannel = channels[channel_id];
 		NVM::FlashMemory::Flash_Chip* targetChip = targetChannel->Chips[dieBKE->ActiveTransactions.front()->Address.ChipID];
 		ChipBookKeepingEntry *chipBKE = &bookKeepingTable[channel_id][targetChip->ChipID];
+		const auto capture_array_execution = [&]() {
+			const auto now = Simulator->Time();
+			if (targetChip->Has_dynamic_temperature()) {
+				const auto finish = now + dieBKE->ActiveCommand->Execution_time;
+				if (dieBKE->Expected_finish_time != finish) {
+					dieBKE->Expected_finish_time = finish;
+					chipBKE->Expected_command_exec_finish_time = finish;
+					for (unsigned int die = 0; die < die_no_per_chip; ++die) {
+						const auto& entry = chipBKE->Die_book_keeping_records[die];
+						if (!entry.Free) {
+							chipBKE->Expected_command_exec_finish_time = std::max(chipBKE->Expected_command_exec_finish_time, entry.Expected_finish_time);
+						}
+					}
+				}
+			}
+			for (auto* transaction : dieBKE->ActiveTransactions) {
+				transaction->STAT_execution_time = dieBKE->Expected_finish_time - now;
+			}
+		};
 
 		switch ((NVDDR2_SimEventType)ev->Type) {
 			case NVDDR2_SimEventType::READ_CMD_ADDR_TRANSFERRED:
 				//DEBUG2("Chip " << targetChip->ChannelID << ", " << targetChip->ChipID << ", " << dieBKE->ActiveTransactions.front()->Address.DieID << ": READ_CMD_ADDR_TRANSFERRED ")
 				targetChip->EndCMDXfer(dieBKE->ActiveCommand);
-				for (auto tr : dieBKE->ActiveTransactions) {
-					tr->STAT_execution_time = dieBKE->Expected_finish_time - Simulator->Time();
-				}
+				capture_array_execution();
 				chipBKE->OngoingDieCMDTransfers.pop();
 				chipBKE->No_of_active_dies++;
 				if (chipBKE->OngoingDieCMDTransfers.size() > 0) {
@@ -752,9 +834,7 @@ namespace SSD_Components {
 			case NVDDR2_SimEventType::ERASE_SETUP_COMPLETED:
 				//DEBUG2("Chip " << targetChip->ChannelID << ", " << targetChip->ChipID << ", " << dieBKE->ActiveTransactions.front()->Address.DieID << ": ERASE_SETUP_COMPLETED ")
 				targetChip->EndCMDXfer(dieBKE->ActiveCommand);
-				for (auto &tr : dieBKE->ActiveTransactions) {
-					tr->STAT_execution_time = dieBKE->Expected_finish_time - Simulator->Time();
-				}
+				capture_array_execution();
 				chipBKE->OngoingDieCMDTransfers.pop();
 				chipBKE->No_of_active_dies++;
 				if (chipBKE->OngoingDieCMDTransfers.size() > 0) {
@@ -775,9 +855,7 @@ namespace SSD_Components {
 					dieBKE->Program_observation_start = Simulator->Time();
 				}
 				targetChip->EndCMDDataInXfer(dieBKE->ActiveCommand);
-				for (auto &tr : dieBKE->ActiveTransactions) {
-					tr->STAT_execution_time = dieBKE->Expected_finish_time - Simulator->Time();
-				}
+				capture_array_execution();
 				chipBKE->OngoingDieCMDTransfers.pop();
 				chipBKE->No_of_active_dies++;
 				if (chipBKE->OngoingDieCMDTransfers.size() > 0)
@@ -993,6 +1071,9 @@ namespace SSD_Components {
 		case CMD_PROGRAM_PAGE_COPYBACK_MULTIPLANE:
 		{
 			DEBUG("Chip " << chip->ChannelID << ", " << chip->ChipID << ": finished program command")
+			if (chip->Has_dynamic_temperature()) {
+				for (const auto& address : command->Address) dieBKE->Refresh_temperature_read(*chip, address);
+			}
 
 			if (auto* pacs = _my_instance->Get_pacs()) {
 				if (pacs->Uses_online_program_profiling()) {

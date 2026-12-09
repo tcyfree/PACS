@@ -145,7 +145,16 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 				const auto read_file = relative_to_configuration(configuration_file, parameters->Flash_Parameters.PACS_Read_Coefficients_File);
 				const auto program_file = relative_to_configuration(configuration_file, parameters->Flash_Parameters.PACS_Program_Coefficients_File);
 				try {
-					formula_model = std::make_shared<B47R_Latency_Model>(condition, erase_count, read_file, program_file);
+					using namespace NVM::FlashMemory;
+					if (parameters->Flash_Parameters.Temperature_Mode == "DYNAMIC") {
+						const auto& initial = parameters->Flash_Parameters.Initial_Temperature;
+						const auto profile = relative_to_configuration(configuration_file, parameters->Flash_Parameters.Temperature_Profile_File);
+						temperature_manager = std::make_shared<Temperature_Manager>(profile,
+							initial.empty() ? Nand_Temperature::Unset : Parse_nand_temperature(initial));
+						formula_model = std::make_shared<B47R_Latency_Model>(temperature_manager->Initial_temperature(), erase_count, read_file, program_file);
+					} else {
+						formula_model = std::make_shared<B47R_Latency_Model>(condition, erase_count, read_file, program_file);
+					}
 				} catch (const std::exception& error) {
 					PRINT_ERROR(error.what())
 				}
@@ -154,7 +163,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			}
 			average_flash_read_latency = formula_model->Initial_mean_read();
 			average_flash_write_latency = formula_model->Initial_mean_program();
-			PRINT_MESSAGE("Using " << media_model << " formula at " << condition)
+			PRINT_MESSAGE("Using " << media_model << (temperature_manager ? " formula with dynamic temperature" : " formula at " + condition))
 		}
 		std::shared_ptr<const Wordline_Read_Latency_Profile> read_profile;
 		const auto& read_tables = parameters->Flash_Parameters.Wordline_Read_Latencies_By_PE;
@@ -222,6 +231,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																		parameters->Flash_Parameters.Suspend_Program_Time, parameters->Flash_Parameters.Suspend_Erase_Time);
 					chips[chip_cntr]->Set_wordline_read_latency_profile(read_profile);
 					chips[chip_cntr]->Set_formula_model(formula_model);
+					if (temperature_manager) chips[chip_cntr]->Set_temperature_manager(temperature_manager);
 					Simulator->AddObject(chips[chip_cntr]); //Each simulation object (a child of MQSimEngine::Sim_Object) should be added to the engine
 				}
 				channels[channel_cntr] = new SSD_Components::ONFI_Channel_NVDDR2(channel_cntr, parameters->Chip_No_Per_Channel,
@@ -631,7 +641,12 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 	}
 	if (Memory_Type == NVM::NVM_Type::FLASH && !Flash_Parameter_Set::Media_Latency_Model.empty()) {
 		xmlwriter.Write_attribute_string("Media_Latency_Model", Flash_Parameter_Set::Media_Latency_Model);
-		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Flash_Parameter_Set::Read_Temperature_Condition);
+		if (temperature_manager) {
+			xmlwriter.Write_attribute_string("Temperature_Mode", "DYNAMIC");
+			temperature_manager->Report(xmlwriter);
+		} else {
+			xmlwriter.Write_attribute_string("Read_Temperature_Condition", Flash_Parameter_Set::Read_Temperature_Condition);
+		}
 	}
 	if (Memory_Type == NVM::NVM_Type::FLASH)
 	{

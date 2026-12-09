@@ -1,4 +1,5 @@
 MQSim
+/build/**/*.d
 /outputs/**/MQSim-lepa
 
 Micron_B47R_TLC_40C_All_Wordlines.xlsx
