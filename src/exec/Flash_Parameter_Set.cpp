@@ -14,7 +14,11 @@ sim_time_type Flash_Parameter_Set::Page_Read_Latency_LSB = 75000;
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_CSB = 75000;
 sim_time_type Flash_Parameter_Set::Page_Read_Latency_MSB = 75000;
 std::string Flash_Parameter_Set::Read_Temperature_Condition;
-bool Flash_Parameter_Set::B47R_Formula_Enabled = false;
+const char* const Flash_Parameter_Set::B47R_Direct_Model = "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE";
+const char* const Flash_Parameter_Set::PACS_Exact_Model = "PACS_EXACT_PE";
+std::string Flash_Parameter_Set::Media_Latency_Model;
+std::string Flash_Parameter_Set::PACS_Read_Coefficients_File;
+std::string Flash_Parameter_Set::PACS_Program_Coefficients_File;
 std::map<std::string, NVM::FlashMemory::Wordline_Read_Latency_Profile::PE_Tables> Flash_Parameter_Set::Wordline_Read_Latencies_By_PE;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_LSB = 750000;
 sim_time_type Flash_Parameter_Set::Page_Program_Latency_CSB = 750000;
@@ -46,12 +50,17 @@ namespace {
 		return attribute->value();
 	}
 
+	bool is_legacy_read_condition(const std::string& condition)
+	{
+		return condition == "PT-25_RT85" || condition == "PT85_RT-25";
+	}
+
 	std::string read_condition(const std::string& text)
 	{
 		std::istringstream input(text);
 		std::string condition, extra;
-		if (!(input >> condition) || input >> extra || (condition != "PT-25_RT85" && condition != "PT85_RT-25")) {
-			throw std::invalid_argument("Read temperature condition must be PT-25_RT85 or PT85_RT-25");
+		if (!(input >> condition) || input >> extra) {
+			throw std::invalid_argument("Expected one read temperature condition");
 		}
 		return condition;
 	}
@@ -175,9 +184,13 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	val = std::to_string(Page_Read_Latency_MSB);
 	xmlwriter.Write_attribute_string(attr, val);
 
-	if (B47R_Formula_Enabled) {
-		xmlwriter.Write_attribute_string("Media_Latency_Model", "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE");
+	if (!Media_Latency_Model.empty()) {
+		xmlwriter.Write_attribute_string("Media_Latency_Model", Media_Latency_Model);
 		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Read_Temperature_Condition);
+		if (Media_Latency_Model == PACS_Exact_Model) {
+			xmlwriter.Write_attribute_string("PACS_Read_Coefficients_File", PACS_Read_Coefficients_File);
+			xmlwriter.Write_attribute_string("PACS_Program_Coefficients_File", PACS_Program_Coefficients_File);
+		}
 	}
 	if (!Wordline_Read_Latencies_By_PE.empty()) {
 		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Read_Temperature_Condition);
@@ -272,7 +285,9 @@ void Flash_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 
 void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 {
-	B47R_Formula_Enabled = false;
+	Media_Latency_Model.clear();
+	PACS_Read_Coefficients_File.clear();
+	PACS_Program_Coefficients_File.clear();
 	Read_Temperature_Condition.clear();
 	Wordline_Read_Latencies_By_PE.clear();
 	Wordline_Program_Latencies.clear();
@@ -315,10 +330,17 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				std::string val = param->value();
 				Page_Read_Latency_MSB = std::stoull(val);
 			} else if (strcmp(param->name(), "Media_Latency_Model") == 0) {
-				if (std::string(param->value()) != "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE") {
-					PRINT_ERROR("Unknown Media_Latency_Model: " << param->value())
+				if (!Media_Latency_Model.empty()) {
+					PRINT_ERROR("Specify Media_Latency_Model only once")
 				}
-				B47R_Formula_Enabled = true;
+				Media_Latency_Model = param->value();
+				if (Media_Latency_Model != B47R_Direct_Model && Media_Latency_Model != PACS_Exact_Model) {
+					PRINT_ERROR("Unknown Media_Latency_Model: " << Media_Latency_Model)
+				}
+			} else if (strcmp(param->name(), "PACS_Read_Coefficients_File") == 0) {
+				PACS_Read_Coefficients_File = param->value();
+			} else if (strcmp(param->name(), "PACS_Program_Coefficients_File") == 0) {
+				PACS_Program_Coefficients_File = param->value();
 			} else if (strcmp(param->name(), "Read_Temperature_Condition") == 0) {
 				if (!Read_Temperature_Condition.empty()) {
 					PRINT_ERROR("Specify Read_Temperature_Condition only once")
@@ -355,6 +377,9 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 						std::numeric_limits<unsigned int>::max(), "Profile cycles"));
 					if (read_table) {
 						const auto condition = read_condition(profile_attribute(profile, "condition"));
+						if (!is_legacy_read_condition(condition)) {
+							PRINT_ERROR("Read Profile condition must be PT-25_RT85 or PT85_RT-25")
+						}
 						const std::string page_type = profile_attribute(profile, "page_type");
 						const auto type = std::find(read_page_types.begin(), read_page_types.end(), page_type);
 						if (type == read_page_types.end()) {
@@ -434,14 +459,26 @@ void Flash_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 			PRINT_ERROR("Wordline latency Profile for P/E " << profile.first << " requires one entry per wordline in the block")
 		}
 	}
-	if (B47R_Formula_Enabled) {
+	if (!Media_Latency_Model.empty()) {
 		if (Flash_Technology != Flash_Technology_Type::TLC || Page_No_Per_Block != 534
 			|| Read_Temperature_Condition.empty() || !Wordline_Read_Latencies_By_PE.empty()
 			|| !Initial_wordline_program_latencies().empty() || !Block_Latency_Profile_File.empty()) {
-			PRINT_ERROR("B47R formula requires TLC, 534 pages, a calibrated temperature and no latency tables")
+			PRINT_ERROR(Media_Latency_Model << " requires TLC, 534 pages per block, a read temperature condition and no latency tables")
 		}
 	} else if (Read_Temperature_Condition.empty() != Wordline_Read_Latencies_By_PE.empty()) {
 		PRINT_ERROR("Specify both Read_Temperature_Condition and Wordline_Read_Latencies_By_PE")
+	}
+	if (Media_Latency_Model == PACS_Exact_Model) {
+		if (PACS_Read_Coefficients_File.empty() || PACS_Program_Coefficients_File.empty()) {
+			PRINT_ERROR("PACS_EXACT_PE requires both PACS_Read_Coefficients_File and PACS_Program_Coefficients_File")
+		}
+	} else {
+		if (!PACS_Read_Coefficients_File.empty() || !PACS_Program_Coefficients_File.empty()) {
+			PRINT_ERROR("PACS coefficients files require Media_Latency_Model PACS_EXACT_PE")
+		}
+		if (!Read_Temperature_Condition.empty() && !is_legacy_read_condition(Read_Temperature_Condition)) {
+			PRINT_ERROR("Read temperature condition must be PT-25_RT85 or PT85_RT-25")
+		}
 	}
 	if (!Wordline_Read_Latencies_By_PE.empty()) {
 		if (!Wordline_Read_Latencies_By_PE.count(Read_Temperature_Condition)) {

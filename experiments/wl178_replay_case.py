@@ -1,5 +1,7 @@
 """Run and verify one WL178 temperature / PACS policy / trace / interval case."""
 
+import csv
+from decimal import Decimal, ROUND_HALF_UP
 import gzip
 import hashlib
 import json
@@ -11,6 +13,30 @@ from functools import lru_cache
 from math import prod
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+
+PACS_EXACT_MODEL = 'PACS_EXACT_PE'
+B47R_DIRECT_MODEL = 'B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE'
+READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
+PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
+
+
+def coefficient_files(device, config):
+    files = {}
+    for tag in (READ_COEFFICIENTS, PROGRAM_COEFFICIENTS):
+        text = device.findtext('.//' + tag)
+        if not text:
+            raise ValueError(f'{config} requires {tag}')
+        files[tag] = (config.parent / text).resolve(strict=True)
+    return files
+
+
+def exact_program_mean(program_file):
+    with program_file.open(encoding='utf-8-sig', newline='') as stream:
+        values = [int((Decimal(row['b0_us']) * 1000).to_integral_value(rounding=ROUND_HALF_UP))
+                  for row in csv.DictReader(stream)]
+    _expect(len(values), 178, 'PACS program coefficient rows')
+    return sum(values) // len(values)
 
 
 def _sha256(path):
@@ -48,7 +74,7 @@ def _samples(tool, path, count):
     return total, (total / count / 1e6, int(p99) / 1e6, int(p999) / 1e6)
 
 
-def _verify_xml(xml, device, meta, mode):
+def _verify_xml(xml, device, meta, mode, config=None):
     root = ET.parse(xml)
     flow = root.find('./Host/Host.IO_Flow')
     pacs = root.find('.//PACS')
@@ -71,7 +97,9 @@ def _verify_xml(xml, device, meta, mode):
         _expect(root.findtext('./SSDDevice/Read_Temperature_Condition'),
                 device.findtext('.//Read_Temperature_Condition'), 'NAND formula temperature')
     if mode == 'pacs-nowl' or mean is not None:
-        if model:
+        if model == PACS_EXACT_MODEL:
+            expected_mean = exact_program_mean(coefficient_files(device, config)[PROGRAM_COEFFICIENTS])
+        elif model == B47R_DIRECT_MODEL:
             expected_mean = 1459571
         else:
             initial = device.findtext('.//Wordline_Program_Latencies_By_PE/Profile[@cycles="300"]')
@@ -128,10 +156,14 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         Path(path).resolve(strict=True) for path in (trace, config, workload, simulator, trace_tool))
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
+    device = ET.parse(config).find('.//Device_Parameter_Set')
+    model = device.findtext('.//Media_Latency_Model')
     identity = {'trace': name, 'mode': mode, 'temperature_condition': condition, 'factor': factor,
                 'input_sha256': meta['sha256'], 'config_sha256': _fingerprint(config),
                 'simulator_sha256': _fingerprint(simulator), 'workload_template_sha256': _fingerprint(workload),
                 'trace_tool_sha256': _fingerprint(trace_tool)}
+    if model == PACS_EXACT_MODEL:
+        identity['coefficients_sha256'] = {tag: _fingerprint(path) for tag, path in coefficient_files(device, config).items()}
     metrics_path, archive = output / 'metrics.json', output / 'result.xml.gz'
     if metrics_path.is_file():
         prior = json.loads(metrics_path.read_text())
@@ -140,7 +172,6 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         if archive.is_file() and prior.get('result_xml_sha256') == _sha256(archive):
             return prior
 
-    device = ET.parse(config).find('.//Device_Parameter_Set')
     _expect(device.findtext('.//Read_Temperature_Condition'), condition, 'selected temperature')
     _expect(device.findtext('Seed'), '321', 'device seed')
     _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
@@ -148,9 +179,9 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     _expect(device.findtext('PACS_Use_Average_Program_Latency'),
             'true' if mode == 'pacs-nowl' else 'false', 'PACS configuration')
     timings = device.findall('.//Wordline_Program_Latencies_By_PE/Profile')
-    model = device.findtext('.//Media_Latency_Model')
     if model:
-        _expect(model, 'B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE', 'media formula')
+        if model not in (PACS_EXACT_MODEL, B47R_DIRECT_MODEL):
+            raise ValueError(f'Unknown NAND media formula {model}')
         _expect(timings, [], 'no program latency table')
     else:
         _expect(sorted(int(p.get('cycles')) for p in timings), [300, 1000, 3000, 5000], 'program P/E')
@@ -183,7 +214,7 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
                 raise ValueError(f'{log_path} does not contain {message!r}')
         set_count, relay = device.findtext('Set_count'), replay.findtext('.//Relay_Count')
         xml = work / f'w_{stem}_setsize{set_count}_reply_{relay}.xml'
-        counters, total_latency = _verify_xml(xml, device, meta, mode)
+        counters, total_latency = _verify_xml(xml, device, meta, mode, config)
         read_sum, read = _samples(trace_tool, samples / f'{stem}_latency_1.csv', meta['reads'])
         write_sum, write = _samples(trace_tool, samples / f'{stem}_latency_2.csv', meta['writes'])
         _expect((read_sum + write_sum) % (1 << 64), total_latency, 'sum of XML and sampled latencies')

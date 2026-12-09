@@ -23,7 +23,7 @@ from wl178_replay_inputs import CONDITIONS, normalize, prepare_inputs
 FACTORS = {"1": 1, "0.5": 2, "0.2": 5, "0.1": 10, "0.05": 20, "0.01": 100}
 METRICS = ("average_read_latency_ms", "read_p99_latency_ms", "read_p999_latency_ms",
            "average_write_latency_ms", "p99_write_latency_ms", "p999_write_latency_ms")
-OUTPUT = Path("/home/HDD/Projects/PACS/MQSim/outputs/wl178-ldpc-random-pe-seed321-all-traces")
+OUTPUT = Path(__file__).resolve().parents[1] / "outputs/wl178-pacs-exact-pe-seed321-all-traces"
 
 
 def timestamp():
@@ -194,13 +194,11 @@ def schedule(out, jobs, sources, profiles, empty):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--formula-full", action="store_true", help="Use the calibrated B47R formulas with PACS-Full")
     parser.add_argument("--jobs", type=int, default=12)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    default_out = OUTPUT.with_name("wl178-direct-read10-write14-continuous-pe-pacs-full-seed321-all-traces") if args.formula_full else OUTPUT
-    out = (args.output or default_out).resolve()
+    out = (args.output or OUTPUT).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with (out / "run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -208,7 +206,7 @@ def main():
                             level=logging.INFO)
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         try:
-            sources, empty, profiles = prepare_inputs(out, args.formula_full)
+            sources, empty, profiles = prepare_inputs(out)
             expected = {"conditions": list(CONDITIONS), "interval_divisors": FACTORS, "policies": list(profiles[CONDITIONS[0]]["policy_options"]),
                         "sources": sources, "empty_files": empty, "excluded": ["YCSB"],
                         "initial_pe": {"seed": 321, "inclusive_bands": [[0, 999], [1000, 2999], [3000, 4999], [5000, 9999]],

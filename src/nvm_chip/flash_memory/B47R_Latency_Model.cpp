@@ -1,11 +1,26 @@
 #include "B47R_Latency_Model.h"
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
+#include <fstream>
+#include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 
 namespace NVM { namespace FlashMemory {
 namespace {
+constexpr std::size_t wordline_count = 178;
+constexpr std::size_t pages_per_wordline = 3;
+constexpr std::size_t temperature_count = 4;
+constexpr unsigned int pe_nodes[] = {300, 1000, 3000, 5000};
+constexpr int64_t min_read_ns = 85 * SIM_TIME_TO_MICROSECONDS_COEFF;
+constexpr int64_t max_read_ns = 1099 * SIM_TIME_TO_MICROSECONDS_COEFF;
+using Anchors = std::array<int64_t, 4>;
+const std::array<std::string, temperature_count> temperatures = {{"-25", "0", "55", "85"}};
+const std::array<std::string, pages_per_wordline> page_types = {{"LP", "MP", "UP"}};
+
 struct ReadFit { int64_t intercept, slope; };
 const ReadFit fits[2][3][10][4] = {
 #include "B47R_Read_Coefficients.inc"
@@ -22,16 +37,133 @@ struct WearInterval {
 
 WearInterval interval(unsigned int erases)
 {
-    if (erases < 1000) return {0, int(std::max(erases, 300u)) - 300, 700};
-    if (erases < 3000) return {1, int(erases) - 1000, 2000};
-    return {2, int(std::min(erases, 5000u)) - 3000, 2000};
+    const unsigned int e = std::max(pe_nodes[0], std::min(pe_nodes[3], erases));
+    const unsigned int lower = e < pe_nodes[1] ? 0 : e < pe_nodes[2] ? 1 : 2;
+    return {lower, int(e - pe_nodes[lower]), int(pe_nodes[lower + 1] - pe_nodes[lower])};
 }
 
 int64_t rounded(int64_t numerator, int64_t denominator)
 {
     return (numerator + denominator / 2) / denominator;
 }
+
+template <std::size_t Columns, typename Read_Row>
+void read_csv(const std::string& filename, const std::string& header, Read_Row read_row)
+{
+    std::ifstream input(filename);
+    if (!input) throw std::invalid_argument("Cannot open PACS coefficients file " + filename);
+
+    std::string line;
+    std::getline(input, line);
+    if (line.compare(0, 3, "\xef\xbb\xbf") == 0) line.erase(0, 3);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line != header) throw std::invalid_argument(filename + ": expected CSV header " + header);
+
+    for (std::size_t line_number = 2; std::getline(input, line); ++line_number) {
+        if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+        try {
+            std::istringstream row(line);
+            std::array<std::string, Columns> cells;
+            for (auto& cell : cells) {
+                if (!std::getline(row, cell, ',')) throw std::invalid_argument("missing CSV field");
+                const auto first = cell.find_first_not_of(" \t\r");
+                if (first == std::string::npos) throw std::invalid_argument("empty CSV field");
+                cell = cell.substr(first, cell.find_last_not_of(" \t\r") - first + 1);
+            }
+            if (!row.eof()) throw std::invalid_argument("extra CSV field");
+            read_row(cells);
+        } catch (const std::exception& error) {
+            throw std::invalid_argument(filename + ":" + std::to_string(line_number) + ": " + error.what());
+        }
+    }
+    if (input.bad()) throw std::runtime_error("Cannot read PACS coefficients file " + filename);
 }
+
+std::size_t wordline_id(const std::string& text)
+{
+    if (text.find_first_not_of("0123456789") != std::string::npos) throw std::invalid_argument("WL must be in 0..177");
+    const auto wl = std::stoul(text);
+    if (wl >= wordline_count) throw std::invalid_argument("WL must be in 0..177");
+    return wl;
+}
+
+template <std::size_t N>
+std::size_t index_of(const std::array<std::string, N>& keys, const std::string& key, const char* column)
+{
+    const auto position = std::find(keys.begin(), keys.end(), key);
+    if (position == keys.end()) throw std::invalid_argument(std::string("unsupported ") + column + " value " + key);
+    return position - keys.begin();
+}
+
+std::pair<std::size_t, std::size_t> temperature_pair(const std::string& condition)
+{
+    for (std::size_t pt = 0; pt < temperatures.size(); ++pt) {
+        for (std::size_t rt = 0; rt < temperatures.size(); ++rt) {
+            if (condition == "PT" + temperatures[pt] + "_RT" + temperatures[rt]) return {pt, rt};
+        }
+    }
+    throw std::invalid_argument("PACS_EXACT_PE requires PT<temperature>_RT<temperature> with temperatures -25, 0, 55 or 85");
+}
+
+Anchors read_anchors(const std::string* coefficients)
+{
+    Anchors anchors;
+    int64_t sum_ns = 0;
+    // Leave headroom for summing four signed coefficients and weighting by the P/E interval.
+    constexpr auto limit = std::numeric_limits<int64_t>::max() / (4 * (pe_nodes[3] - pe_nodes[2] + 1));
+    for (std::size_t i = 0; i < anchors.size(); ++i) {
+        std::size_t used;
+        const long double ns = std::stold(coefficients[i], &used) * SIM_TIME_TO_MICROSECONDS_COEFF;
+        if (used != coefficients[i].size() || !std::isfinite(ns) || std::abs(ns) > limit) {
+            throw std::invalid_argument("invalid latency coefficient " + coefficients[i]);
+        }
+        // The CSV coefficients are given to whole nanoseconds (three decimals in microseconds).
+        sum_ns += std::llround(ns);
+        anchors[i] = sum_ns;
+    }
+    return anchors;
+}
+}
+
+struct B47R_Latency_Model::Exact_Coefficients {
+    std::array<Anchors, wordline_count> program;
+    std::array<std::array<Anchors, wordline_count>, pages_per_wordline> read;
+
+    Exact_Coefficients(const std::string& condition, const std::string& read_file, const std::string& program_file)
+    {
+        const auto selected = temperature_pair(condition);
+
+        std::array<bool, wordline_count> program_seen{};
+        read_csv<5>(program_file, "WL,b0_us,b1_us,b2_us,b3_us", [&](const std::array<std::string, 5>& row) {
+            const auto wl = wordline_id(row[0]);
+            if (program_seen[wl]) throw std::invalid_argument("duplicate program WL " + row[0]);
+            program[wl] = read_anchors(row.data() + 1);
+            for (const auto ns : program[wl]) {
+                if (ns <= 0) throw std::invalid_argument("program latency must be positive at every P/E node");
+            }
+            program_seen[wl] = true;
+        });
+        if (std::find(program_seen.begin(), program_seen.end(), false) != program_seen.end()) {
+            throw std::invalid_argument(program_file + ": expected a program row for each WL in 0..177");
+        }
+
+        std::array<bool, temperature_count * temperature_count * pages_per_wordline * wordline_count> read_seen{};
+        read_csv<8>(read_file, "PT_C,RT_C,Page,WL,a0_us,a1_us,a2_us,a3_us", [&](const std::array<std::string, 8>& row) {
+            const auto pt = index_of(temperatures, row[0], "PT_C");
+            const auto rt = index_of(temperatures, row[1], "RT_C");
+            const auto page_type = index_of(page_types, row[2], "Page");
+            const auto wl = wordline_id(row[3]);
+            const auto key = ((pt * temperatures.size() + rt) * pages_per_wordline + page_type) * wordline_count + wl;
+            if (read_seen[key]) throw std::invalid_argument("duplicate read row for PT_C, RT_C, Page and WL");
+            const auto anchors = read_anchors(row.data() + 4);
+            if (pt == selected.first && rt == selected.second) read[page_type][wl] = anchors;
+            read_seen[key] = true;
+        });
+        if (std::find(read_seen.begin(), read_seen.end(), false) != read_seen.end()) {
+            throw std::invalid_argument(read_file + ": expected a read row for each PT_C, RT_C, Page and WL combination");
+        }
+    }
+};
 
 sim_time_type B47R_Latency_Model::Read_ns(unsigned int temperature, unsigned int page, unsigned int erases)
 {
@@ -64,42 +196,76 @@ sim_time_type B47R_Latency_Model::Program_ns(unsigned int page, unsigned int era
 }
 
 B47R_Latency_Model::B47R_Latency_Model(const std::string& condition, Block_Latency_Profile::Erase_Count count)
-    : temperature(condition == "PT85_RT-25"), erase_count(std::move(count)), means(5001)
+    : temperature(condition == "PT85_RT-25"), erase_count(std::move(count)), means(pe_nodes[3] + 1)
 {
-    if (!erase_count || (condition != "PT85_RT-25" && condition != "PT-25_RT85"))
-        throw std::invalid_argument("B47R formula requires a calibrated temperature and a block erase counter");
-    // Only aggregate (NoWL) expectations are cached. Each addressed NAND operation
-    // evaluates its fitted read or program formula using the block's current wear.
-    for (unsigned int page = 0; page < 534; ++page) initial_read += Read_ns(temperature, page, 300);
-    initial_read /= 534;
+    if (condition != "PT85_RT-25" && condition != "PT-25_RT85")
+        throw std::invalid_argument("B47R formula requires a calibrated temperature");
+    Initialize_read_mean();
+}
+
+B47R_Latency_Model::B47R_Latency_Model(const std::string& condition, Block_Latency_Profile::Erase_Count count,
+    const std::string& read_coefficients_file, const std::string& program_coefficients_file)
+    : erase_count(std::move(count)), means(pe_nodes[3] + 1),
+      exact_coefficients(std::make_shared<Exact_Coefficients>(condition, read_coefficients_file, program_coefficients_file))
+{
+    Initialize_read_mean();
+}
+
+void B47R_Latency_Model::Initialize_read_mean()
+{
+    if (!erase_count) throw std::invalid_argument("A P/E latency formula requires a block erase counter");
+    constexpr auto page_count = wordline_count * pages_per_wordline;
+    for (unsigned int page = 0; page < page_count; ++page) initial_read += Read_ns_at(page, pe_nodes[0]);
+    initial_read /= page_count;
+}
+
+sim_time_type B47R_Latency_Model::Read_ns_at(unsigned int page, unsigned int erases) const
+{
+    if (!exact_coefficients) return Read_ns(temperature, page, erases);
+
+    const auto& anchors = exact_coefficients->read[page % pages_per_wordline][page / pages_per_wordline];
+    const auto pe = interval(erases);
+    // Completed segments contribute their full increments, represented by the lower anchor.
+    const auto ns = pe.blend(anchors[pe.lower], anchors[pe.lower + 1]);
+    return rounded(std::max(min_read_ns * pe.width, std::min(max_read_ns * pe.width, ns)), pe.width);
+}
+
+sim_time_type B47R_Latency_Model::Program_ns_at(unsigned int page, unsigned int erases) const
+{
+    if (!exact_coefficients) return Program_ns(page, erases);
+
+    const auto& anchors = exact_coefficients->program[page / pages_per_wordline];
+    const auto pe = interval(erases);
+    return rounded(pe.blend(anchors[pe.lower], anchors[pe.lower + 1]), pe.width);
 }
 
 const B47R_Latency_Model::Means& B47R_Latency_Model::Means_at(unsigned int erases) const
 {
-    const auto e = std::max(300u, std::min(5000u, erases));
+    const auto e = std::max(pe_nodes[0], std::min(pe_nodes[3], erases));
     auto& m = means[e];
     if (!m.program) {
-        for (unsigned int page = 0; page < 534; ++page) {
-            m.read[page%3] += Read_ns(temperature, page, e);
-            if (page%3 == 0) m.program += Program_ns(page,e);
+        for (unsigned int page = 0; page < wordline_count * pages_per_wordline; ++page) {
+            const auto page_type = page % pages_per_wordline;
+            m.read[page_type] += Read_ns_at(page, e);
+            if (page_type == 0) m.program += Program_ns_at(page, e);
         }
-        for (auto& r : m.read) r /= 178;
-        m.program /= 178;
+        for (auto& r : m.read) r /= wordline_count;
+        m.program /= wordline_count;
     }
     return m;
 }
 
 sim_time_type B47R_Latency_Model::Read_time(const Physical_Page_Address& a) const
 {
-    return Read_ns(temperature, a.PageID, erase_count(a));
+    return Read_ns_at(a.PageID, erase_count(a));
 }
 sim_time_type B47R_Latency_Model::Program_time(const Physical_Page_Address& a) const
 {
-    return Program_ns(a.PageID, erase_count(a));
+    return Program_ns_at(a.PageID, erase_count(a));
 }
 sim_time_type B47R_Latency_Model::Mean_read_time(const Physical_Page_Address& a) const
 {
-    return Means_at(erase_count(a)).read[a.PageID % 3];
+    return Means_at(erase_count(a)).read[a.PageID % pages_per_wordline];
 }
 sim_time_type B47R_Latency_Model::Mean_program_time(const Physical_Page_Address& a) const
 {

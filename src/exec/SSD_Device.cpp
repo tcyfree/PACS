@@ -22,7 +22,20 @@
 
 SSD_Device *SSD_Device::my_instance; //Used in static functions
 
-SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Parameter_Set *> *io_flows) : MQSimEngine::Sim_Object("SSDDevice")
+namespace {
+	std::string relative_to_configuration(const std::string& configuration_file, const std::string& path)
+	{
+		const auto separator = configuration_file.find_last_of("/\\");
+		if (separator == std::string::npos || path.empty() || path.front() == '/' || path.front() == '\\'
+			|| (path.size() >= 2 && path[1] == ':')) {
+			return path;
+		}
+		return configuration_file.substr(0, separator + 1) + path;
+	}
+}
+
+SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Parameter_Set *> *io_flows,
+	const std::string& configuration_file) : MQSimEngine::Sim_Object("SSDDevice")
 {
 	SSD_Device *device = this;
 	my_instance = device; //used for static functions
@@ -124,13 +137,24 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		using NVM::FlashMemory::Wordline_Read_Latency_Profile;
 		using NVM::FlashMemory::B47R_Latency_Model;
 		std::shared_ptr<const B47R_Latency_Model> formula_model;
-		if (parameters->Flash_Parameters.B47R_Formula_Enabled) {
+		const auto& media_model = parameters->Flash_Parameters.Media_Latency_Model;
+		if (!media_model.empty()) {
 			if (parameters->QSTR_MED_Enabled) throw std::invalid_argument("QSTR-MED needs a block latency table");
 			const auto& condition = parameters->Flash_Parameters.Read_Temperature_Condition;
-			formula_model = std::make_shared<B47R_Latency_Model>(condition, erase_count);
+			if (media_model == Flash_Parameter_Set::PACS_Exact_Model) {
+				const auto read_file = relative_to_configuration(configuration_file, parameters->Flash_Parameters.PACS_Read_Coefficients_File);
+				const auto program_file = relative_to_configuration(configuration_file, parameters->Flash_Parameters.PACS_Program_Coefficients_File);
+				try {
+					formula_model = std::make_shared<B47R_Latency_Model>(condition, erase_count, read_file, program_file);
+				} catch (const std::exception& error) {
+					PRINT_ERROR(error.what())
+				}
+			} else {
+				formula_model = std::make_shared<B47R_Latency_Model>(condition, erase_count);
+			}
 			average_flash_read_latency = formula_model->Initial_mean_read();
 			average_flash_write_latency = formula_model->Initial_mean_program();
-			PRINT_MESSAGE("Using B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE formula at " << condition)
+			PRINT_MESSAGE("Using " << media_model << " formula at " << condition)
 		}
 		std::shared_ptr<const Wordline_Read_Latency_Profile> read_profile;
 		const auto& read_tables = parameters->Flash_Parameters.Wordline_Read_Latencies_By_PE;
@@ -572,8 +596,8 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 	if (initial_block_pe) {
 		initial_block_pe->Report(xmlwriter);
 	}
-	if (Memory_Type == NVM::NVM_Type::FLASH && Flash_Parameter_Set::B47R_Formula_Enabled) {
-		xmlwriter.Write_attribute_string("Media_Latency_Model", "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE");
+	if (Memory_Type == NVM::NVM_Type::FLASH && !Flash_Parameter_Set::Media_Latency_Model.empty()) {
+		xmlwriter.Write_attribute_string("Media_Latency_Model", Flash_Parameter_Set::Media_Latency_Model);
 		xmlwriter.Write_attribute_string("Read_Temperature_Condition", Flash_Parameter_Set::Read_Temperature_Condition);
 	}
 	if (Memory_Type == NVM::NVM_Type::FLASH)

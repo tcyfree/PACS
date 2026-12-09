@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
+from wl178_replay_case import PACS_EXACT_MODEL, PROGRAM_COEFFICIENTS, coefficient_files, exact_program_mean
+
 
 REPO = Path(__file__).resolve().parents[1]
 TRACE_ROOT = Path("/home/HDD/abtrace/Trace")
@@ -83,39 +85,13 @@ def _install(source, target):
         stage.unlink(missing_ok=True)
 
 
-def _latencies(profile):
-    values = [int(value) for value in profile.text.split()]
-    if len(values) != 178 or min(values) <= 0:
-        raise ValueError(f"Invalid WL178 timings in {profile.attrib}")
-    return values
-
-
-def _geometry(device, workload):
+def _geometry(device, workload, program_mean):
     value = lambda name: int(device.findtext(".//" + name))
     channels, chips, dies, planes, blocks, pages, size = map(value, (
         "Flash_Channel_Count", "Chip_No_Per_Channel", "Die_No_Per_Chip", "Plane_No_Per_Die",
         "Block_No_Per_Plane", "Page_No_Per_Block", "Page_Capacity"))
     if (device.findtext(".//Flash_Technology"), pages, size) != ("TLC", 534, 16384):
         raise ValueError("Expected 178 three-page TLC wordlines and 16 KiB pages")
-    formula = device.findtext(".//Media_Latency_Model")
-    if formula:
-        if formula != "B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE" or any(device.find(".//" + tag) is not None for tag in
-                ("Wordline_Program_Latencies", "Wordline_Program_Latencies_By_PE", "Wordline_Read_Latencies_By_PE")):
-            raise ValueError("Expected the calibrated formula configuration without latency tables")
-        program_mean = 1459571  # Mean of 178 rounded PE300 program times in ns, truncated by MQSim.
-    else:
-        write_profiles = device.findall(".//Wordline_Program_Latencies_By_PE/Profile")
-        writes = {int(p.attrib["cycles"]): _latencies(p) for p in write_profiles}
-        if set(writes) != set(PE_LEVELS) or len(write_profiles) != len(PE_LEVELS):
-            raise ValueError("Expected four calibrated write P/E levels")
-        reads = device.findall(".//Wordline_Read_Latencies_By_PE/Profile")
-        actual = {(p.attrib["condition"], int(p.attrib["cycles"]), p.attrib["page_type"]) for p in reads}
-        expected = {(cond, pe, page) for cond in CONDITIONS for pe in PE_LEVELS for page in ("LP", "MP", "UP")}
-        if actual != expected or len(reads) != len(expected):
-            raise ValueError("Expected read profiles for both temperatures, four P/E levels and three page types")
-        for profile in reads:
-            _latencies(profile)
-        program_mean = sum(writes[PE_LEVELS[0]]) / 178
     total_planes = channels * chips * dies * planes
     percent = value("Preconditioning_Invalid_Physical_Page_Percentage")
     seed = value("Seed")
@@ -132,17 +108,16 @@ def _geometry(device, workload):
         "initial_block_pe_seed": seed, "initial_block_pe_range_starts": starts, "block_pe_cycles_limit": limit,
         "initial_block_pe_distribution": "uniform choice of range, then uniform integer within that range",
         "program_mean_ns": program_mean,
+        "media_latency_model": device.findtext(".//Media_Latency_Model"),
         "device_data_caching": workload.findtext(".//Device_Level_Data_Caching_Mode"),
         "independent_wordline_multiplane": device.findtext("Independent_Wordline_Multiplane") == "true",
     }
-    if formula:
-        settings["media_latency_model"] = formula
     prefill = dict(target_percent=percent, planes=total_planes, pages_per_plane=pages_per_plane,
                    invalid_pages_per_plane=pages_per_plane * percent // 100)
     return settings, prefill
 
 
-def snapshot_configs(out, formula_full=False):
+def snapshot_configs(out):
     """Snapshot the executable, workload, normalization tool and both policies in both conditions."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
@@ -156,55 +131,49 @@ def snapshot_configs(out, formula_full=False):
         subprocess.run(["c++", "-O2", "-std=c++17", str(folder / "trace_tools.cpp"), "-o", str(tool)], check=True)
         _install(tool, folder / "trace_tools")
         common_hashes = {f: legacy.hashfile(folder / f) for f in ("MQSim", "workload.xml", "trace_tools.cpp", "trace_tools")}
-        if formula_full:
-            model_dir = REPO / "src/nvm_chip/flash_memory"
-            for source in (model_dir / "B47R_Latency_Model.cpp", model_dir / "B47R_Latency_Model.h",
-                           model_dir / "B47R_Read_Coefficients.inc", REPO / "experiments/fit_b47r_read_latency.py",
-                           REPO / "configs/wl178/direct-formula-fit.json"):
-                target = folder / "model" / source.name
-                _install(source, target)
-                common_hashes["model/" + source.name] = legacy.hashfile(target)
+        source = REPO / "configs/wl178/pacs-full.xml"
+        tree = ET.parse(source)
+        device = tree.find("Device_Parameter_Set")
+        flag = device.find("PACS_Use_Average_Program_Latency")
+        temp_node = device.find(".//Read_Temperature_Condition")
+        if (device.findtext("PACS_Enabled"), flag.text, device.findtext(".//Media_Latency_Model")) != (
+                "true", "false", PACS_EXACT_MODEL):
+            raise ValueError(f"Unexpected PACS policy in {source}")
+
+        coefficients = coefficient_files(device, source)
+        for tag, path in coefficients.items():
+            relative = Path("coefficients") / path.name
+            target = folder / relative
+            _install(path, target)
+            common_hashes[relative.as_posix()] = legacy.hashfile(target)
+            device.find(".//" + tag).text = (Path("..") / relative).as_posix()
+        program_mean = exact_program_mean(folder / "coefficients" / coefficients[PROGRAM_COEFFICIENTS].name)
+
         workload = ET.parse(folder / "workload.xml")
-        signature = None
         for condition in CONDITIONS:
+            temp_node.text = condition
             policies, hashes = {}, dict(common_hashes)
-            for mode in (("pacs-full",) if formula_full else MODES):
+            for mode in MODES:
+                # Both policies replay on the same NAND timings. NoWL averages over WLs when planning.
+                flag.text = str(mode == "pacs-nowl").lower()
                 filename = mode + ".xml"
-                source = REPO / "configs/wl178" / ("pacs-full-formula.xml" if formula_full else filename)
-                raw = source.read_bytes()
-                tree = ET.fromstring(raw)
-                device = tree.find("Device_Parameter_Set")
-                temp_node = device.find(".//Read_Temperature_Condition")
-                flag = device.find("PACS_Use_Average_Program_Latency")
-                if device.findtext("PACS_Enabled") != "true" or flag.text != str(mode == "pacs-nowl").lower():
-                    raise ValueError(f"Unexpected PACS policy in {source}")
                 policies[mode] = {node.tag: node.text for node in device if node.tag.startswith("PACS_") or
                                   node.tag in ("Preconditioning_Invalid_Physical_Page_Percentage", "Workload_Intensity_Stats_Enabled")}
-                original_tag = f"<Read_Temperature_Condition>{temp_node.text}</Read_Temperature_Condition>".encode()
-                if raw.count(original_tag) != 1:
-                    raise ValueError(f"Cannot isolate temperature selector in {source}")
-                new_tag = f"<Read_Temperature_Condition>{condition}</Read_Temperature_Condition>".encode()
                 derived = temp / filename
-                derived.write_bytes(raw.replace(original_tag, new_tag))
+                tree.write(derived, encoding="utf-8", xml_declaration=True)
                 target = folder / condition / filename
                 _install(derived, target)
                 hashes[filename] = legacy.hashfile(target)
-                temp_node.text = CONDITIONS[0]
-                flag.text = "false"
-                normalized_tree = ET.tostring(tree)
-                if signature is not None and signature != normalized_tree:
-                    raise ValueError("Active policies differ beyond temperature and PACS WL averaging")
-                signature = normalized_tree
-            settings, prefill = _geometry(device, workload)
+            settings, prefill = _geometry(device, workload, program_mean)
             settings["read_temperature_condition"] = condition
             profiles[condition] = {"config_dir": str(folder / condition), "settings": settings, "prefill": prefill,
                                    "policy_options": policies, "template_sha256": hashes}
     return profiles
 
 
-def prepare_inputs(out, formula_full=False):
+def prepare_inputs(out):
     sources, empty = inventory()
-    return sources, empty, snapshot_configs(out, formula_full)
+    return sources, empty, snapshot_configs(out)
 
 
 def normalize(source, path, divisor, out, profile):
