@@ -18,12 +18,13 @@ namespace SSD_Components
 		double gain_beta = 1.0;
 		double screening_beta = -1.0;
 		unsigned int search_budget = 256;
-		bool use_average_program_latency = false;
+		bool use_average_latency = false;
 		bool record_wl_decisions = false;
 		sim_time_type average_program_latency = 0;
 		double read_parallelism_weight = 0;
 		sim_time_type average_read_latency = 0;
 		double read_write_interference_weight = 0;
+		sim_time_type initial_read_latency = 0;
 		double Effective_screening_beta() const { return screening_beta < 0 ? gain_beta : screening_beta; }
 	};
 

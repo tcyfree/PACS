@@ -36,7 +36,6 @@ namespace NVM
 			std::size_t Block_index(const Physical_Page_Address& address) const;
 			const std::vector<sim_time_type>& Program_times(const Physical_Page_Address& address) const;
 			sim_time_type Erase_time(const Physical_Page_Address& address) const;
-			sim_time_type Mean_program_time(const Physical_Page_Address& address) const;
 			const std::vector<sim_time_type>& Default_program_times() const { return pe_profiles.begin()->second.program; }
 			bool Has_PE_profiles() const { return pe_profiles.rbegin()->first != 0; }
 			std::size_t PE_profile_count() const { return pe_profiles.size(); }
@@ -47,7 +46,6 @@ namespace NVM
 			{
 				sim_time_type erase;
 				std::vector<sim_time_type> program;
-				sim_time_type mean_program;
 			};
 
 			const Timings& timings_for(const Physical_Page_Address& address) const;

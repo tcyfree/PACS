@@ -19,6 +19,7 @@ PACS_EXACT_MODEL = 'PACS_EXACT_PE'
 B47R_DIRECT_MODEL = 'B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE'
 READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
 PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
+AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 
 
 def coefficient_files(device, config):
@@ -58,6 +59,30 @@ def _fingerprint(path):
     return _template_hash(path, stat.st_size, stat.st_mtime_ns)
 
 
+@lru_cache(maxsize=32)
+def _exact_anchor_mean(path, _file_hash, prefix):
+    reads = prefix == 'a'
+    rows = 0
+    total_ns = 0
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        for row in csv.DictReader(stream):
+            rows += 1
+            anchor_ns = 0
+            for i in range(4):
+                coefficient_ns = Decimal(row[f'{prefix}{i}_us']) * 1000
+                anchor_ns += int(coefficient_ns.to_integral_value(rounding=ROUND_HALF_UP))
+                total_ns += max(85_000, min(1_099_000, anchor_ns)) if reads else anchor_ns
+    _expect(rows, 8544 if reads else 178, f'{path.name} coefficient rows')
+    sample_count = 4 * rows
+    return (total_ns + sample_count // 2) // sample_count
+
+
+def exact_average_latencies(files):
+    read_file, program_file = files[READ_COEFFICIENTS], files[PROGRAM_COEFFICIENTS]
+    return dict(average_read_latency_ns=_exact_anchor_mean(read_file, _fingerprint(read_file), 'a'),
+                average_program_latency_ns=_exact_anchor_mean(program_file, _fingerprint(program_file), 'b'))
+
+
 def _expect(actual, expected, label):
     if actual != expected:
         raise ValueError(f'{label}: expected {expected!r}, observed {actual!r}')
@@ -87,16 +112,29 @@ def _verify_xml(xml, device, meta, mode, config=None):
                        ('Total_Serviced_Read_Requests', reads),
                        ('Total_Serviced_Write_Requests', writes)]:
         _expect(int(flow.findtext(tag)), count, tag)
-    _expect(pacs.findtext('Program_Latency_Source'),
-            'AVERAGE' if mode == 'pacs-nowl' else 'CONFIGURED', 'PACS program latency')
+    use_average = mode == 'pacs-avg'
+    latency_source = 'AVERAGE' if use_average else 'CONFIGURED'
+    _expect(pacs.findtext('Program_Latency_Source'), latency_source, 'PACS program latency')
+    if use_average or pacs.find('Policy') is not None:
+        _expect(pacs.findtext('Policy'), 'PACS-Avg' if use_average else 'PACS-Full', 'PACS policy')
+        _expect(pacs.findtext('Read_Latency_Source'), latency_source, 'PACS read latency')
     _expect(pacs.findtext('Outstanding_Programs_At_End'), '0', 'pending NAND programs')
-    mean = pacs.findtext('Average_Program_Latency_ns')
+    read_mean = pacs.findtext('Average_Read_Latency_ns')
+    program_mean = pacs.findtext('Average_Program_Latency_ns')
     model = device.findtext('.//Media_Latency_Model')
     if model:
         _expect(root.findtext('./SSDDevice/Media_Latency_Model'), model, 'NAND media formula')
         _expect(root.findtext('./SSDDevice/Read_Temperature_Condition'),
                 device.findtext('.//Read_Temperature_Condition'), 'NAND formula temperature')
-    if mode == 'pacs-nowl' or mean is not None:
+    averages = {}
+    if use_average or read_mean is not None:
+        if read_mean is None or program_mean is None:
+            raise ValueError('Missing fixed PACS-Avg read or program latency')
+        averages = dict(average_read_latency_ns=int(read_mean), average_program_latency_ns=int(program_mean))
+        if model == PACS_EXACT_MODEL:
+            _expect(averages, exact_average_latencies(coefficient_files(device, config)), 'fixed PACS-Avg latencies')
+    elif program_mean is not None:
+        # Historical PACS-Full archives reported the initial P/E 300 program mean.
         if model == PACS_EXACT_MODEL:
             expected_mean = exact_program_mean(coefficient_files(device, config)[PROGRAM_COEFFICIENTS])
         elif model == B47R_DIRECT_MODEL:
@@ -105,7 +143,7 @@ def _verify_xml(xml, device, meta, mode, config=None):
             initial = device.findtext('.//Wordline_Program_Latencies_By_PE/Profile[@cycles="300"]')
             initial_values = list(map(int, initial.split()))
             expected_mean = sum(initial_values) // len(initial_values)
-        _expect(int(mean), expected_mean, 'P/E 300 mean tPROG')
+        _expect(int(program_mean), expected_mean, 'P/E 300 mean tPROG')
 
     def param(tag):
         return int(device.findtext('.//' + tag))
@@ -143,14 +181,14 @@ def _verify_xml(xml, device, meta, mode, config=None):
         'requests_completed': reads + writes, 'reads': reads, 'writes': writes,
         'host_write_page_transactions': transactions, 'gc_executions': gc,
         'initial_invalid_pages': invalid, 'program_latency_source': pacs.findtext('Program_Latency_Source'),
-        'initial_block_pe': {'seed': seed, 'map_fingerprint': fingerprint, 'ranges': ranges},
+        'initial_block_pe': {'seed': seed, 'map_fingerprint': fingerprint, 'ranges': ranges}, **averages,
     }, int(flow.findtext('Total_Device_Response_Time'))
 
 
 def run_case(*, trace, name, mode, condition, factor, config, workload, simulator,
              trace_tool, meta, output, scratch):
     """Return the verified metrics. output is dedicated to this run; scratch is shared."""
-    if mode not in ('pacs-nowl', 'pacs-full'):
+    if mode not in ('pacs-avg', 'pacs-full'):
         raise ValueError(f'unknown PACS mode {mode}')
     trace, config, workload, simulator, trace_tool = (
         Path(path).resolve(strict=True) for path in (trace, config, workload, simulator, trace_tool))
@@ -176,8 +214,8 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     _expect(device.findtext('Seed'), '321', 'device seed')
     _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
             ['0', '1000', '3000', '5000'], 'initial P/E range starts')
-    _expect(device.findtext('PACS_Use_Average_Program_Latency'),
-            'true' if mode == 'pacs-nowl' else 'false', 'PACS configuration')
+    average_flag = device.findtext(AVERAGE_LATENCY_FLAG, device.findtext('PACS_Use_Average_Program_Latency'))
+    _expect(average_flag, 'true' if mode == 'pacs-avg' else 'false', 'PACS configuration')
     timings = device.findall('.//Wordline_Program_Latencies_By_PE/Profile')
     if model:
         if model not in (PACS_EXACT_MODEL, B47R_DIRECT_MODEL):

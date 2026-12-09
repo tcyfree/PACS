@@ -244,24 +244,24 @@ namespace SSD_Components
 		count("WL_Decision_Changed_Pages", changed_pages);
 		count("WL_Decision_Changed_Page_Lanes", changed_lanes);
 		count("Non_WL_Redirections", non_wl_redirections);
-		count("CWDP_Equals_NoWL_Equals_Full", categories[0]);
+		count("CWDP_Equals_Avg_Equals_Full", categories[0]);
 		count("Non_WL_Only_Redirections", categories[1]);
 		count("WL_Triggered_Redirections", categories[2]);
 		count("WL_Changed_Redirections", categories[3]);
 		count("WL_Restored_CWDP", categories[4]);
 		count("Same_Die_Plane_Redirections", same_die_plane_changes);
 		count("Full_Rejected_By_Beta", full_rejected);
-		count("NoWL_Rejected_By_Beta", mean_rejected);
+		count("Avg_Rejected_By_Beta", mean_rejected);
 		count("Full_Requests_Only_Below_Beta", full_only_below_beta);
-		count("NoWL_Requests_Only_Below_Beta", mean_only_below_beta);
+		count("Avg_Requests_Only_Below_Beta", mean_only_below_beta);
 		count("Full_Budget_Exhausted_Requests", full_budget_exhausted);
-		count("NoWL_Budget_Exhausted_Requests", mean_budget_exhausted);
+		count("Avg_Budget_Exhausted_Requests", mean_budget_exhausted);
 		candidate_program_gap.Report(xmlwriter, "Candidate_WL_Latency_Gap");
 		candidate_load_gap.Report(xmlwriter, "Candidate_Load_Gap");
 		original_program.Report(xmlwriter, "Original_Program_Latency");
 		selected_program.Report(xmlwriter, "Selected_Program_Latency");
-		dynamic_gain.Report(xmlwriter, "CWDP_Minus_NoWL_Completion");
-		wl_gain.Report(xmlwriter, "NoWL_Minus_Full_Completion");
+		dynamic_gain.Report(xmlwriter, "CWDP_Minus_Avg_Completion");
+		wl_gain.Report(xmlwriter, "Avg_Minus_Full_Completion");
 		if (single_load_gain.samples) {
 			single_load_gain.Report(xmlwriter, "Single_Redirected_Load_Gain");
 			single_program_gain.Report(xmlwriter, "Single_Redirected_Program_Gain");
@@ -340,8 +340,12 @@ namespace SSD_Components
 			xmlwriter.Write_attribute_string("Minimum_Samples", std::to_string(minimum_samples));
 			xmlwriter.Write_attribute_string("EWMA_Alpha", std::to_string(alpha));
 		} else {
-			xmlwriter.Write_attribute_string("Program_Latency_Source", adaptive.use_average_program_latency ? "AVERAGE" : "CONFIGURED");
-			if (adaptive.use_average_program_latency || adaptive.record_wl_decisions) {
+			const auto latency_source = adaptive.use_average_latency ? "AVERAGE" : "CONFIGURED";
+			xmlwriter.Write_attribute_string("Policy", adaptive.use_average_latency ? "PACS-Avg" : "PACS-Full");
+			xmlwriter.Write_attribute_string("Read_Latency_Source", latency_source);
+			xmlwriter.Write_attribute_string("Program_Latency_Source", latency_source);
+			if (adaptive.use_average_latency || adaptive.record_wl_decisions) {
+				xmlwriter.Write_attribute_string("Average_Read_Latency_ns", std::to_string(adaptive.average_read_latency));
 				xmlwriter.Write_attribute_string("Average_Program_Latency_ns", std::to_string(adaptive.average_program_latency));
 			}
 		}

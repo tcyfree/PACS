@@ -17,12 +17,10 @@ namespace NVM
 			Wordline_Read_Latency_Profile(const PE_Tables& tables, Block_Latency_Profile::Erase_Count erase_count);
 
 			sim_time_type Read_time(const Physical_Page_Address& address) const;
-			sim_time_type Mean_read_time(const Physical_Page_Address& address) const;
 			sim_time_type Initial_mean() const;
 
 		private:
 			PE_Tables tables;
-			std::map<unsigned int, std::array<sim_time_type, 3>> page_type_means;
 			Block_Latency_Profile::Erase_Count erase_count;
 		};
 	}

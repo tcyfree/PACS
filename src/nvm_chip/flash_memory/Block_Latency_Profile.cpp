@@ -1,7 +1,6 @@
 #include "Block_Latency_Profile.h"
 
 #include <fstream>
-#include <numeric>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -12,11 +11,6 @@ namespace NVM
 	{
 		namespace
 		{
-			sim_time_type program_mean(const std::vector<sim_time_type>& program)
-			{
-				return static_cast<sim_time_type>(std::accumulate(program.begin(), program.end(), 0.0L) / program.size());
-			}
-
 			sim_time_type read_time(std::istringstream& row)
 			{
 				std::string input;
@@ -41,14 +35,14 @@ namespace NVM
 				throw std::invalid_argument("Block latency profiles require a wordline program latency table");
 			}
 			if (!program.empty()) {
-				pe_profiles.emplace(0, Timings{erase, program, program_mean(program)});
+				pe_profiles.emplace(0, Timings{erase, program});
 			}
 			const auto wordlines = program.empty() ? pe_tables.begin()->second.size() : program.size();
 			for (const auto& entry : pe_tables) {
 				if (entry.first == 0 || wordlines == 0 || entry.second.size() != wordlines) {
 					throw std::invalid_argument("Invalid P/E wordline profile");
 				}
-				pe_profiles.emplace(entry.first, Timings{erase, entry.second, program_mean(entry.second)});
+				pe_profiles.emplace(entry.first, Timings{erase, entry.second});
 			}
 			if (pe_profiles.size() > 1 && !erase_count) {
 				throw std::invalid_argument("Multiple P/E profiles require a block erase counter");
@@ -81,7 +75,6 @@ namespace NVM
 					for (std::size_t wl = 0; wl < wordlines; ++wl) {
 						timings.program.push_back(read_time(row));
 					}
-					timings.mean_program = program_mean(timings.program);
 					std::string extra;
 					if (row >> extra) {
 						throw std::invalid_argument("too many wordline latencies");
@@ -122,11 +115,6 @@ namespace NVM
 		const std::vector<sim_time_type>& Block_Latency_Profile::Program_times(const Physical_Page_Address& address) const
 		{
 			return timings_for(address).program;
-		}
-
-		sim_time_type Block_Latency_Profile::Mean_program_time(const Physical_Page_Address& address) const
-		{
-			return timings_for(address).mean_program;
 		}
 
 		sim_time_type Block_Latency_Profile::Erase_time(const Physical_Page_Address& address) const

@@ -13,6 +13,7 @@ namespace NVM { namespace FlashMemory {
 namespace {
 constexpr std::size_t wordline_count = 178;
 constexpr std::size_t pages_per_wordline = 3;
+constexpr std::size_t page_count = wordline_count * pages_per_wordline;
 constexpr std::size_t temperature_count = 4;
 constexpr unsigned int pe_nodes[] = {300, 1000, 3000, 5000};
 constexpr int64_t min_read_ns = 85 * SIM_TIME_TO_MICROSECONDS_COEFF;
@@ -45,6 +46,11 @@ WearInterval interval(unsigned int erases)
 int64_t rounded(int64_t numerator, int64_t denominator)
 {
     return (numerator + denominator / 2) / denominator;
+}
+
+int64_t clip_read(int64_t numerator, int64_t denominator = 1)
+{
+    return std::max(min_read_ns * denominator, std::min(max_read_ns * denominator, numerator));
 }
 
 template <std::size_t Columns, typename Read_Row>
@@ -128,18 +134,21 @@ Anchors read_anchors(const std::string* coefficients)
 struct B47R_Latency_Model::Exact_Coefficients {
     std::array<Anchors, wordline_count> program;
     std::array<std::array<Anchors, wordline_count>, pages_per_wordline> read;
+    sim_time_type average_read, average_program;
 
     Exact_Coefficients(const std::string& condition, const std::string& read_file, const std::string& program_file)
     {
         const auto selected = temperature_pair(condition);
 
         std::array<bool, wordline_count> program_seen{};
+        int64_t program_sum = 0;
         read_csv<5>(program_file, "WL,b0_us,b1_us,b2_us,b3_us", [&](const std::array<std::string, 5>& row) {
             const auto wl = wordline_id(row[0]);
             if (program_seen[wl]) throw std::invalid_argument("duplicate program WL " + row[0]);
             program[wl] = read_anchors(row.data() + 1);
             for (const auto ns : program[wl]) {
                 if (ns <= 0) throw std::invalid_argument("program latency must be positive at every P/E node");
+                program_sum += ns;
             }
             program_seen[wl] = true;
         });
@@ -147,7 +156,11 @@ struct B47R_Latency_Model::Exact_Coefficients {
             throw std::invalid_argument(program_file + ": expected a program row for each WL in 0..177");
         }
 
-        std::array<bool, temperature_count * temperature_count * pages_per_wordline * wordline_count> read_seen{};
+        // Each measured P/E node and each row have equal weight in the PACS-Avg estimate.
+        average_program = rounded(program_sum, program_seen.size() * program.front().size());
+
+        std::array<bool, temperature_count * temperature_count * page_count> read_seen{};
+        int64_t read_sum = 0;
         read_csv<8>(read_file, "PT_C,RT_C,Page,WL,a0_us,a1_us,a2_us,a3_us", [&](const std::array<std::string, 8>& row) {
             const auto pt = index_of(temperatures, row[0], "PT_C");
             const auto rt = index_of(temperatures, row[1], "RT_C");
@@ -156,12 +169,14 @@ struct B47R_Latency_Model::Exact_Coefficients {
             const auto key = ((pt * temperatures.size() + rt) * pages_per_wordline + page_type) * wordline_count + wl;
             if (read_seen[key]) throw std::invalid_argument("duplicate read row for PT_C, RT_C, Page and WL");
             const auto anchors = read_anchors(row.data() + 4);
+            for (const auto ns : anchors) read_sum += clip_read(ns);
             if (pt == selected.first && rt == selected.second) read[page_type][wl] = anchors;
             read_seen[key] = true;
         });
         if (std::find(read_seen.begin(), read_seen.end(), false) != read_seen.end()) {
             throw std::invalid_argument(read_file + ": expected a read row for each PT_C, RT_C, Page and WL combination");
         }
+        average_read = rounded(read_sum, read_seen.size() * read.front().front().size());
     }
 };
 
@@ -178,7 +193,7 @@ sim_time_type B47R_Latency_Model::Read_ns(unsigned int temperature, unsigned int
     };
     const int64_t divisor = int64_t(n) * (n*n-1) * pe.width;
     const int64_t ns = pe.blend(line(pe.lower), line(pe.lower+1));
-    return rounded(std::max(85000 * divisor, std::min(1099000 * divisor, ns)), divisor);
+    return rounded(clip_read(ns, divisor), divisor);
 }
 
 sim_time_type B47R_Latency_Model::Program_ns(unsigned int page, unsigned int erases)
@@ -196,27 +211,28 @@ sim_time_type B47R_Latency_Model::Program_ns(unsigned int page, unsigned int era
 }
 
 B47R_Latency_Model::B47R_Latency_Model(const std::string& condition, Block_Latency_Profile::Erase_Count count)
-    : temperature(condition == "PT85_RT-25"), erase_count(std::move(count)), means(pe_nodes[3] + 1)
+    : temperature(condition == "PT85_RT-25"), erase_count(std::move(count))
 {
     if (condition != "PT85_RT-25" && condition != "PT-25_RT85")
         throw std::invalid_argument("B47R formula requires a calibrated temperature");
-    Initialize_read_mean();
+    Initialize_means();
 }
 
 B47R_Latency_Model::B47R_Latency_Model(const std::string& condition, Block_Latency_Profile::Erase_Count count,
     const std::string& read_coefficients_file, const std::string& program_coefficients_file)
-    : erase_count(std::move(count)), means(pe_nodes[3] + 1),
+    : erase_count(std::move(count)),
       exact_coefficients(std::make_shared<Exact_Coefficients>(condition, read_coefficients_file, program_coefficients_file))
 {
-    Initialize_read_mean();
+    Initialize_means();
 }
 
-void B47R_Latency_Model::Initialize_read_mean()
+void B47R_Latency_Model::Initialize_means()
 {
     if (!erase_count) throw std::invalid_argument("A P/E latency formula requires a block erase counter");
-    constexpr auto page_count = wordline_count * pages_per_wordline;
     for (unsigned int page = 0; page < page_count; ++page) initial_read += Read_ns_at(page, pe_nodes[0]);
+    for (unsigned int page = 0; page < page_count; page += pages_per_wordline) initial_program += Program_ns_at(page, pe_nodes[0]);
     initial_read /= page_count;
+    initial_program /= wordline_count;
 }
 
 sim_time_type B47R_Latency_Model::Read_ns_at(unsigned int page, unsigned int erases) const
@@ -227,7 +243,7 @@ sim_time_type B47R_Latency_Model::Read_ns_at(unsigned int page, unsigned int era
     const auto pe = interval(erases);
     // Completed segments contribute their full increments, represented by the lower anchor.
     const auto ns = pe.blend(anchors[pe.lower], anchors[pe.lower + 1]);
-    return rounded(std::max(min_read_ns * pe.width, std::min(max_read_ns * pe.width, ns)), pe.width);
+    return rounded(clip_read(ns, pe.width), pe.width);
 }
 
 sim_time_type B47R_Latency_Model::Program_ns_at(unsigned int page, unsigned int erases) const
@@ -239,20 +255,28 @@ sim_time_type B47R_Latency_Model::Program_ns_at(unsigned int page, unsigned int 
     return rounded(pe.blend(anchors[pe.lower], anchors[pe.lower + 1]), pe.width);
 }
 
-const B47R_Latency_Model::Means& B47R_Latency_Model::Means_at(unsigned int erases) const
+sim_time_type B47R_Latency_Model::Average_read() const
 {
-    const auto e = std::max(pe_nodes[0], std::min(pe_nodes[3], erases));
-    auto& m = means[e];
-    if (!m.program) {
-        for (unsigned int page = 0; page < wordline_count * pages_per_wordline; ++page) {
-            const auto page_type = page % pages_per_wordline;
-            m.read[page_type] += Read_ns_at(page, e);
-            if (page_type == 0) m.program += Program_ns_at(page, e);
+    if (exact_coefficients) return exact_coefficients->average_read;
+
+    int64_t sum = 0;
+    for (const auto erases : pe_nodes) {
+        for (unsigned int temp = 0; temp < 2; ++temp) {
+            for (unsigned int page = 0; page < page_count; ++page) sum += Read_ns(temp, page, erases);
         }
-        for (auto& r : m.read) r /= wordline_count;
-        m.program /= wordline_count;
     }
-    return m;
+    return rounded(sum, 2 * 4 * page_count);
+}
+
+sim_time_type B47R_Latency_Model::Average_program() const
+{
+    if (exact_coefficients) return exact_coefficients->average_program;
+
+    int64_t sum = 0;
+    for (const auto erases : pe_nodes) {
+        for (unsigned int page = 0; page < page_count; page += pages_per_wordline) sum += Program_ns(page, erases);
+    }
+    return rounded(sum, 4 * wordline_count);
 }
 
 sim_time_type B47R_Latency_Model::Read_time(const Physical_Page_Address& a) const
@@ -262,13 +286,5 @@ sim_time_type B47R_Latency_Model::Read_time(const Physical_Page_Address& a) cons
 sim_time_type B47R_Latency_Model::Program_time(const Physical_Page_Address& a) const
 {
     return Program_ns_at(a.PageID, erase_count(a));
-}
-sim_time_type B47R_Latency_Model::Mean_read_time(const Physical_Page_Address& a) const
-{
-    return Means_at(erase_count(a)).read[a.PageID % pages_per_wordline];
-}
-sim_time_type B47R_Latency_Model::Mean_program_time(const Physical_Page_Address& a) const
-{
-    return Means_at(erase_count(a)).program;
 }
 }}

@@ -66,7 +66,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		if (parameters->PACS_Adaptive.enabled && !parameters->PACS_Cross_Channel_Enabled) {
 			throw std::invalid_argument("PACS_Cross_Channel_Adaptive_Enabled requires PACS_Cross_Channel_Enabled");
 		}
-		if ((parameters->PACS_Adaptive.use_average_program_latency || parameters->PACS_Adaptive.record_wl_decisions
+		if ((parameters->PACS_Adaptive.use_average_latency || parameters->PACS_Adaptive.record_wl_decisions
 			|| parameters->PACS_Adaptive.screening_beta >= 0 || parameters->PACS_Adaptive.read_parallelism_weight > 0
 			|| parameters->PACS_Adaptive.read_write_interference_weight > 0)
 			&& !parameters->PACS_Adaptive.enabled) {
@@ -166,6 +166,42 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			PRINT_MESSAGE("Using " << condition << " wordline read latencies at " << selected.size() << " P/E levels (LP/MP/UP)")
 		}
 
+		auto pacs_adaptive = parameters->PACS_Adaptive;
+		pacs_adaptive.initial_read_latency = average_flash_read_latency;
+		pacs_adaptive.average_read_latency = average_flash_read_latency;
+		pacs_adaptive.average_program_latency = average_flash_write_latency;
+		if (pacs_adaptive.use_average_latency || pacs_adaptive.record_wl_decisions) {
+			if (formula_model) {
+				pacs_adaptive.average_read_latency = formula_model->Average_read();
+				pacs_adaptive.average_program_latency = formula_model->Average_program();
+			} else {
+				if (!read_tables.empty()) {
+					long double total = 0;
+					std::size_t count = 0;
+					for (const auto& condition : read_tables) {
+						for (const auto& profile : condition.second) {
+							for (const auto& page_type : profile.second) {
+								total = std::accumulate(page_type.begin(), page_type.end(), total);
+								count += page_type.size();
+							}
+						}
+					}
+					pacs_adaptive.average_read_latency = static_cast<sim_time_type>(std::round(total / count));
+				}
+				const auto& pe_program_tables = parameters->Flash_Parameters.Wordline_Program_Latencies_By_PE;
+				if (!pe_program_tables.empty()) {
+					const auto& static_program = parameters->Flash_Parameters.Wordline_Program_Latencies;
+					long double total = std::accumulate(static_program.begin(), static_program.end(), 0.0L);
+					std::size_t count = static_program.size();
+					for (const auto& profile : pe_program_tables) {
+						total = std::accumulate(profile.second.begin(), profile.second.end(), total);
+						count += profile.second.size();
+					}
+					pacs_adaptive.average_program_latency = static_cast<sim_time_type>(std::round(total / count));
+				}
+			}
+		}
+
 		//Step 2: create memory channels to connect chips to the controller
 		this->Channel_count = parameters->Flash_Channel_Count;
 		this->Chip_no_per_channel = parameters->Chip_No_Per_Channel;
@@ -196,9 +232,6 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			}
 
 			//Step 3: create channel controller and connect channels to it
-			auto pacs_adaptive = parameters->PACS_Adaptive;
-			pacs_adaptive.average_program_latency = average_flash_write_latency;
-			pacs_adaptive.average_read_latency = average_flash_read_latency;
 			device->PHY = new SSD_Components::NVM_PHY_ONFI_NVDDR2(device->ID() + ".PHY", channels, parameters->Flash_Channel_Count, parameters->Chip_No_Per_Channel,
 																 parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 																 parameters->PACS_Enabled, parameters->PACS_Request_Level_Enabled,

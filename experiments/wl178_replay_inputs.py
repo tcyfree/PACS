@@ -6,14 +6,14 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from wl178_replay_case import PACS_EXACT_MODEL, PROGRAM_COEFFICIENTS, coefficient_files, exact_program_mean
+from wl178_replay_case import AVERAGE_LATENCY_FLAG, PACS_EXACT_MODEL, coefficient_files, exact_average_latencies
 
 
 REPO = Path(__file__).resolve().parents[1]
 TRACE_ROOT = Path("/home/HDD/abtrace/Trace")
 DIRECTORIES = ("sortedTrace", "24hour_200G", "trace/2024")
 CONDITIONS = ("PT-25_RT85", "PT85_RT-25")
-MODES = ("pacs-nowl", "pacs-full")
+MODES = ("pacs-avg", "pacs-full")
 PE_LEVELS = (300, 1000, 3000, 5000)
 OLDER_RUN = REPO / "outputs/mqsim-soml-read-pe300-invalid90-all-traces"
 TIMESTAMP_INVENTORY = REPO / "outputs/hm0-trace-similarity"
@@ -85,7 +85,7 @@ def _install(source, target):
         stage.unlink(missing_ok=True)
 
 
-def _geometry(device, workload, program_mean):
+def _geometry(device, workload, averages):
     value = lambda name: int(device.findtext(".//" + name))
     channels, chips, dies, planes, blocks, pages, size = map(value, (
         "Flash_Channel_Count", "Chip_No_Per_Channel", "Die_No_Per_Chip", "Plane_No_Per_Die",
@@ -107,7 +107,7 @@ def _geometry(device, workload, program_mean):
         "flash_technology": "TLC", "wordline_timings": pages // 3, "pe_levels": list(PE_LEVELS),
         "initial_block_pe_seed": seed, "initial_block_pe_range_starts": starts, "block_pe_cycles_limit": limit,
         "initial_block_pe_distribution": "uniform choice of range, then uniform integer within that range",
-        "program_mean_ns": program_mean,
+        **averages,
         "media_latency_model": device.findtext(".//Media_Latency_Model"),
         "device_data_caching": workload.findtext(".//Device_Level_Data_Caching_Mode"),
         "independent_wordline_multiplane": device.findtext("Independent_Wordline_Multiplane") == "true",
@@ -134,28 +134,30 @@ def snapshot_configs(out):
         source = REPO / "configs/wl178/pacs-full.xml"
         tree = ET.parse(source)
         device = tree.find("Device_Parameter_Set")
-        flag = device.find("PACS_Use_Average_Program_Latency")
+        flag = device.find(AVERAGE_LATENCY_FLAG)
         temp_node = device.find(".//Read_Temperature_Condition")
         if (device.findtext("PACS_Enabled"), flag.text, device.findtext(".//Media_Latency_Model")) != (
                 "true", "false", PACS_EXACT_MODEL):
             raise ValueError(f"Unexpected PACS policy in {source}")
 
         coefficients = coefficient_files(device, source)
+        snapshots = {}
         for tag, path in coefficients.items():
             relative = Path("coefficients") / path.name
             target = folder / relative
             _install(path, target)
+            snapshots[tag] = target
             common_hashes[relative.as_posix()] = legacy.hashfile(target)
             device.find(".//" + tag).text = (Path("..") / relative).as_posix()
-        program_mean = exact_program_mean(folder / "coefficients" / coefficients[PROGRAM_COEFFICIENTS].name)
+        averages = exact_average_latencies(snapshots)
 
         workload = ET.parse(folder / "workload.xml")
         for condition in CONDITIONS:
             temp_node.text = condition
             policies, hashes = {}, dict(common_hashes)
             for mode in MODES:
-                # Both policies replay on the same NAND timings. NoWL averages over WLs when planning.
-                flag.text = str(mode == "pacs-nowl").lower()
+                # Replay both policies with the same NAND timing inputs.
+                flag.text = str(mode == "pacs-avg").lower()
                 filename = mode + ".xml"
                 policies[mode] = {node.tag: node.text for node in device if node.tag.startswith("PACS_") or
                                   node.tag in ("Preconditioning_Invalid_Physical_Page_Percentage", "Workload_Intensity_Stats_Enabled")}
@@ -164,7 +166,7 @@ def snapshot_configs(out):
                 target = folder / condition / filename
                 _install(derived, target)
                 hashes[filename] = legacy.hashfile(target)
-            settings, prefill = _geometry(device, workload, program_mean)
+            settings, prefill = _geometry(device, workload, averages)
             settings["read_temperature_condition"] = condition
             profiles[condition] = {"config_dir": str(folder / condition), "settings": settings, "prefill": prefill,
                                    "policy_options": policies, "template_sha256": hashes}

@@ -145,7 +145,7 @@ namespace SSD_Components {
 	NVM_PHY_ONFI_NVDDR2::PACS_Read_Timing NVM_PHY_ONFI_NVDDR2::Estimate_pacs_read(
 		const NVM::FlashMemory::Physical_Page_Address& address, unsigned int bytes) const
 	{
-		return Estimate_pacs_read(address, bytes, pacs && pacs->Adaptive_options().use_average_program_latency);
+		return Estimate_pacs_read(address, bytes, pacs && pacs->Adaptive_options().use_average_latency);
 	}
 
 	NVM_PHY_ONFI_NVDDR2::PACS_Read_Timing NVM_PHY_ONFI_NVDDR2::Estimate_pacs_read(
@@ -153,7 +153,9 @@ namespace SSD_Components {
 	{
 		const auto* channel = channels[address.ChannelID];
 		const auto* chip = channel->Chips[address.ChipID];
-		return {channel->ReadCommandTime[1], use_average ? chip->Get_average_read_latency(address) : chip->Get_read_latency(address),
+		const auto array_time = use_average ? chip->Get_average_read_latency(pacs->Adaptive_options().average_read_latency)
+			: chip->Get_read_latency(address);
+		return {channel->ReadCommandTime[1], array_time,
 			NVDDR2DataOutTransferTime(bytes, channel)};
 	}
 
@@ -169,7 +171,7 @@ namespace SSD_Components {
 	{
 		const auto* chip = channels[address.ChannelID]->Chips[address.ChipID];
 		if (use_average) {
-			return chip->Get_average_program_latency(address, pacs->Adaptive_options().average_program_latency);
+			return chip->Get_average_program_latency(pacs->Adaptive_options().average_program_latency);
 		}
 		return pacs && pacs->Uses_online_program_profiling() ? estimate_pacs_program_for_type(address, chip->Get_page_type(address.PageID))
 			: chip->Get_configured_program_latency(address);
@@ -225,7 +227,9 @@ namespace SSD_Components {
 		sim_time_type work = 0;
 		const auto update_read_array = [&]() {
 			update(die.PACS_queued_read_time, chip->Get_read_latency(address));
-			update(die.PACS_queued_average_read_time, chip->Get_average_read_latency(address));
+			if (pacs) {
+				update(die.PACS_queued_average_read_time, chip->Get_average_read_latency(pacs->Adaptive_options().average_read_latency));
+			}
 		};
 		switch (transaction.Type) {
 			case Transaction_Type::READ: {
@@ -245,7 +249,7 @@ namespace SSD_Components {
 				} else {
 					update(die.PACS_queued_program_time, chip->Get_configured_program_latency(address));
 					if (pacs) {
-						update(die.PACS_queued_average_program_time, chip->Get_average_program_latency(address, pacs->Adaptive_options().average_program_latency));
+						update(die.PACS_queued_average_program_time, chip->Get_average_program_latency(pacs->Adaptive_options().average_program_latency));
 					}
 				}
 				break;
@@ -697,11 +701,8 @@ namespace SSD_Components {
 				throw std::invalid_argument("NVM_PHY_ONFI_NVDDR2: Unhandled event specified!");
 		}
 
-		if (is_array_read(dieBKE->ActiveCommand->CommandCode)) {
-			sim_time_type average_latency = 0;
-			for (const auto& page : dieBKE->ActiveCommand->Address) {
-				average_latency = std::max(average_latency, targetChip->Get_average_read_latency(page));
-			}
+		if (pacs && is_array_read(dieBKE->ActiveCommand->CommandCode)) {
+			const auto average_latency = targetChip->Get_average_read_latency(pacs->Adaptive_options().average_read_latency);
 			dieBKE->PACS_average_read_finish = chipBKE->Last_transfer_finish_time + average_latency;
 		}
 		target_channel->SetStatus(BusChannelStatus::BUSY, targetChip);
