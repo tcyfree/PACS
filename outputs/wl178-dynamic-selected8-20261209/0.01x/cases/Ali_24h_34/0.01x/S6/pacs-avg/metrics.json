@@ -1,0 +1,171 @@
+{
+  "trace": "Ali_24h_34",
+  "mode": "pacs-avg",
+  "temperature_condition": "S6",
+  "factor": "0.01",
+  "input_sha256": "28f4bf46c7bbd4ea76771a9d14a51d88d47ef5f1ba6805f6725dc1aa1806ce1e",
+  "config_sha256": "a529f37b7a463735979282e3f415d5aec877f59d689ae932bb8a98c5ba513731",
+  "simulator_sha256": "c45898cdd96f2e9fbba62a111847b8293020b7c7186c813d303427518713a1a5",
+  "workload_template_sha256": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+  "trace_tool_sha256": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+  "coefficients_sha256": {
+    "PACS_Read_Coefficients_File": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+    "PACS_Program_Coefficients_File": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f"
+  },
+  "temperature_profile_sha256": "a99c52ca153954acc4bbc78dd386e9b45d35efd20dc34dbc351512581b4f03e2",
+  "requests_completed": 612465,
+  "reads": 142,
+  "writes": 612323,
+  "host_write_page_transactions": 1806264,
+  "gc_executions": 1454,
+  "initial_invalid_pages": 11049952,
+  "program_latency_source": "AVERAGE",
+  "initial_block_pe": {
+    "seed": 321,
+    "map_fingerprint": "14088594684099395307",
+    "ranges": [
+      {
+        "first": 0,
+        "last": 999,
+        "blocks": 5761
+      },
+      {
+        "first": 1000,
+        "last": 2999,
+        "blocks": 5789
+      },
+      {
+        "first": 3000,
+        "last": 4999,
+        "blocks": 5723
+      },
+      {
+        "first": 5000,
+        "last": 9999,
+        "blocks": 5719
+      }
+    ]
+  },
+  "average_read_latency_ns": 102961,
+  "average_program_latency_ns": 1453913,
+  "temperature_phases": [
+    {
+      "time_ns": 0,
+      "temperature_c": -25,
+      "read_pages": 76697,
+      "cross_temperature_read_pages": 0,
+      "program_pages": 219155,
+      "reads_without_pt": 11100,
+      "reads_by_pt_c": {
+        "-25": 65597,
+        "0": 0,
+        "55": 0,
+        "85": 0
+      }
+    },
+    {
+      "time_ns": 123428547218,
+      "temperature_c": 0,
+      "read_pages": 71378,
+      "cross_temperature_read_pages": 324,
+      "program_pages": 162271,
+      "reads_without_pt": 12920,
+      "reads_by_pt_c": {
+        "-25": 324,
+        "0": 58134,
+        "55": 0,
+        "85": 0
+      }
+    },
+    {
+      "time_ns": 246857094437,
+      "temperature_c": 55,
+      "read_pages": 76780,
+      "cross_temperature_read_pages": 1268,
+      "program_pages": 195964,
+      "reads_without_pt": 11401,
+      "reads_by_pt_c": {
+        "-25": 989,
+        "0": 279,
+        "55": 64111,
+        "85": 0
+      }
+    },
+    {
+      "time_ns": 370285641655,
+      "temperature_c": 85,
+      "read_pages": 81968,
+      "cross_temperature_read_pages": 2964,
+      "program_pages": 242823,
+      "reads_without_pt": 11497,
+      "reads_by_pt_c": {
+        "-25": 943,
+        "0": 1120,
+        "55": 901,
+        "85": 67507
+      }
+    },
+    {
+      "time_ns": 493714188874,
+      "temperature_c": 55,
+      "read_pages": 88477,
+      "cross_temperature_read_pages": 5479,
+      "program_pages": 272780,
+      "reads_without_pt": 10852,
+      "reads_by_pt_c": {
+        "-25": 2267,
+        "0": 721,
+        "55": 72146,
+        "85": 2491
+      }
+    },
+    {
+      "time_ns": 617142736092,
+      "temperature_c": 0,
+      "read_pages": 181136,
+      "cross_temperature_read_pages": 4300,
+      "program_pages": 423137,
+      "reads_without_pt": 29077,
+      "reads_by_pt_c": {
+        "-25": 768,
+        "0": 147759,
+        "55": 2260,
+        "85": 1272
+      }
+    },
+    {
+      "time_ns": 740571283311,
+      "temperature_c": -25,
+      "read_pages": 331518,
+      "cross_temperature_read_pages": 10058,
+      "program_pages": 634546,
+      "reads_without_pt": 61196,
+      "reads_by_pt_c": {
+        "-25": 260264,
+        "0": 9019,
+        "55": 1008,
+        "85": 31
+      }
+    }
+  ],
+  "nand_read_pages": 907954,
+  "cross_temperature_read_pages": 24393,
+  "nand_reads_without_pt": 148043,
+  "cross_temperature_read_ratio": 0.03209981168847405,
+  "latency_sum_ns": {
+    "read": 151872149069,
+    "write": 1550785343095495
+  },
+  "latency": {
+    "average_write_latency_ms": 2532.6263150257214,
+    "p99_write_latency_ms": 21083.197461,
+    "p999_write_latency_ms": 22289.775316,
+    "average_read_latency_ms": 1069.5221765422534,
+    "read_p99_latency_ms": 19746.61569,
+    "read_p999_latency_ms": 20597.687151
+  },
+  "result_xml": "result.xml.gz",
+  "result_xml_sha256": "b57ec38004c71b22ae463af6e8ac0933591c8559f6161b3bace68d6c886d9c27",
+  "elapsed_seconds": 70.555,
+  "media_latency_model": "PACS_EXACT_PE"
+}

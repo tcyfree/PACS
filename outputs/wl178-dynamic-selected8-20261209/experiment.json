@@ -1,0 +1,55 @@
+{
+  "conditions": {
+    "S1": [
+      85,
+      -25
+    ],
+    "S2": [
+      -25,
+      85
+    ],
+    "S3": [
+      0,
+      -25
+    ],
+    "S4": [
+      -25,
+      0
+    ],
+    "S5": [
+      85,
+      -25,
+      85,
+      -25
+    ],
+    "S6": [
+      -25,
+      0,
+      55,
+      85,
+      55,
+      0,
+      -25
+    ]
+  },
+  "interval_factors": {
+    "0.1": [
+      "1616_1",
+      "1616_0",
+      "1618_0",
+      "1618_4",
+      "mds_0",
+      "proj_2"
+    ],
+    "0.01": [
+      "Ali_24h_138",
+      "Ali_24h_34"
+    ]
+  },
+  "total_runs": 144,
+  "mqsim_commit": "886de2fe68e3d6a2f37fd50bf4b59764122d7353",
+  "batch_manifests": {
+    "0.1": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-dynamic-selected8-20261209/0.1x/experiment.json",
+    "0.01": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-dynamic-selected8-20261209/0.01x/experiment.json"
+  }
+}

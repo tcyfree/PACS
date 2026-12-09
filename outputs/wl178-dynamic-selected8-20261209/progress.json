@@ -1,0 +1,20 @@
+{
+  "status": "complete",
+  "started_at": "2026-12-09T12:30:10+00:00",
+  "updated_at": "2026-12-09T13:08:56+00:00",
+  "completed_runs": 144,
+  "total_runs": 144,
+  "running": [],
+  "completed_by_trace": {
+    "1616_0": 18,
+    "mds_0": 18,
+    "1618_0": 18,
+    "Ali_24h_138": 18,
+    "Ali_24h_34": 18,
+    "1618_4": 18,
+    "proj_2": 18,
+    "1616_1": 18
+  },
+  "failed": {},
+  "scratch_available_bytes": 12087447552
+}
