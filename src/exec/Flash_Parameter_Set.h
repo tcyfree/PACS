@@ -20,6 +20,7 @@ public:
 	static std::string Read_Temperature_Condition;
 	static std::string Temperature_Mode;
 	static std::string Initial_Temperature;
+	static std::string Operating_Temperature;
 	static std::string Temperature_Profile_File;
 	static const char* const B47R_Direct_Model;
 	static const char* const PACS_Exact_Model;
@@ -37,6 +38,8 @@ public:
 	static sim_time_type Block_Erase_Latency;//Block erase latency in nano-seconds
 	static unsigned int Block_PE_Cycles_Limit;
 	static std::vector<unsigned int> Initial_Block_PE_Range_Starts; // Inclusive lower endpoints, empty for fresh blocks
+	static unsigned int Initial_Block_PE_Cycles;
+	static bool Has_fixed_initial_block_pe();
 	static sim_time_type Suspend_Erase_Time;//in nano-seconds
 	static sim_time_type Suspend_Program_Time;//in nano-seconds
 	static unsigned int Die_No_Per_Chip;

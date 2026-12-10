@@ -1,0 +1,680 @@
+{
+  "trace": "1619_0",
+  "mode": "pacs-fine",
+  "temperature_condition": "PT85_RT85_PE300",
+  "factor": "1",
+  "input_sha256": "378e5451426eca95c205f6dd73085bf2be9f63078db9aa9dbf7db31f8f710383",
+  "config_sha256": "365bb0f288635ef7d7bd96fd5d4da05ff9e50c2463099e851eeaae7eb088ac33",
+  "simulator_sha256": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+  "workload_template_sha256": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+  "trace_tool_sha256": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+  "coefficients_sha256": {
+    "PACS_Read_Coefficients_File": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+    "PACS_Program_Coefficients_File": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f"
+  },
+  "requests_completed": 1430675,
+  "reads": 842953,
+  "writes": 587722,
+  "host_write_page_transactions": 995160,
+  "gc_executions": 732,
+  "initial_invalid_pages": 9936941,
+  "program_latency_source": "CONFIGURED",
+  "initial_block_pe": {
+    "seed": 321,
+    "map_fingerprint": "3804760010646785893",
+    "ranges": [
+      {
+        "first": 300,
+        "last": 300,
+        "blocks": 22992
+      }
+    ],
+    "fixed_cycles": 300
+  },
+  "initial_temperature_c": 85,
+  "operating_temperature_c": 85,
+  "valid_page_temperature_samples": [
+    {
+      "time_ns": 0,
+      "valid_pages": 1113011,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 35999689769,
+      "valid_pages": 1116214,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 71999379538,
+      "valid_pages": 1119046,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 107999069307,
+      "valid_pages": 1120017,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 143998759076,
+      "valid_pages": 1120698,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 179998448845,
+      "valid_pages": 1121247,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 215998138614,
+      "valid_pages": 1122292,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 251997828383,
+      "valid_pages": 1123430,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 287997518152,
+      "valid_pages": 1129063,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 323997207921,
+      "valid_pages": 1130888,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 359996897690,
+      "valid_pages": 1131830,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 395996587459,
+      "valid_pages": 1132278,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 431996277228,
+      "valid_pages": 1133036,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 467995966997,
+      "valid_pages": 1134544,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 503995656766,
+      "valid_pages": 1135427,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 539995346535,
+      "valid_pages": 1136076,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 575995036304,
+      "valid_pages": 1136804,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 611994726073,
+      "valid_pages": 1139042,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 647994415842,
+      "valid_pages": 1140856,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 683994105611,
+      "valid_pages": 1142564,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 719993795380,
+      "valid_pages": 1147274,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 755993485149,
+      "valid_pages": 1148323,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 791993174918,
+      "valid_pages": 1149646,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 827992864687,
+      "valid_pages": 1157901,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 863992554456,
+      "valid_pages": 1158778,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 899992244225,
+      "valid_pages": 1159867,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 935991933994,
+      "valid_pages": 1161591,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 971991623763,
+      "valid_pages": 1163965,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1007991313532,
+      "valid_pages": 1170005,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1043991003301,
+      "valid_pages": 1171882,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1079990693070,
+      "valid_pages": 1177301,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1115990382839,
+      "valid_pages": 1179694,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1151990072608,
+      "valid_pages": 1182631,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1187989762377,
+      "valid_pages": 1184740,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1223989452146,
+      "valid_pages": 1185482,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1259989141915,
+      "valid_pages": 1186703,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1295988831684,
+      "valid_pages": 1190962,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1331988521453,
+      "valid_pages": 1192102,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1367988211222,
+      "valid_pages": 1194117,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1403987900991,
+      "valid_pages": 1194889,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1439987590760,
+      "valid_pages": 1195876,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1475987280529,
+      "valid_pages": 1196337,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1511986970298,
+      "valid_pages": 1196790,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1547986660067,
+      "valid_pages": 1197541,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1583986349836,
+      "valid_pages": 1200349,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1619986039605,
+      "valid_pages": 1202645,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1655985729374,
+      "valid_pages": 1216598,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1691985419143,
+      "valid_pages": 1224601,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1727985108912,
+      "valid_pages": 1226035,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1763984798681,
+      "valid_pages": 1226649,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1799984488450,
+      "valid_pages": 1227282,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1835984178219,
+      "valid_pages": 1227927,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1871983867988,
+      "valid_pages": 1228615,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1907983557757,
+      "valid_pages": 1230476,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1943983247526,
+      "valid_pages": 1232234,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 1979982937295,
+      "valid_pages": 1234627,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2015982627064,
+      "valid_pages": 1237429,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2051982316833,
+      "valid_pages": 1239060,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2087982006602,
+      "valid_pages": 1240322,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2123981696371,
+      "valid_pages": 1241048,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2159981386140,
+      "valid_pages": 1242037,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2195981075909,
+      "valid_pages": 1245488,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2231980765678,
+      "valid_pages": 1252399,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2267980455447,
+      "valid_pages": 1259180,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2303980145216,
+      "valid_pages": 1264425,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2339979834985,
+      "valid_pages": 1267453,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2375979524754,
+      "valid_pages": 1269729,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2411979214523,
+      "valid_pages": 1270281,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2447978904292,
+      "valid_pages": 1271386,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2483978594061,
+      "valid_pages": 1272178,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2519978283830,
+      "valid_pages": 1272802,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2555977973599,
+      "valid_pages": 1273916,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2591977663368,
+      "valid_pages": 1274672,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2627977353137,
+      "valid_pages": 1275754,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2663977042906,
+      "valid_pages": 1276389,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2699976732675,
+      "valid_pages": 1276986,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2735976422444,
+      "valid_pages": 1277290,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2771976112213,
+      "valid_pages": 1277887,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2807975801982,
+      "valid_pages": 1278748,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2843975491751,
+      "valid_pages": 1282066,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2879975181520,
+      "valid_pages": 1286109,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2915974871289,
+      "valid_pages": 1286881,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2951974561058,
+      "valid_pages": 1287495,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 2987974250827,
+      "valid_pages": 1292076,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3023973940596,
+      "valid_pages": 1294090,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3059973630365,
+      "valid_pages": 1294935,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3095973320134,
+      "valid_pages": 1295422,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3131973009903,
+      "valid_pages": 1296114,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3167972699672,
+      "valid_pages": 1296631,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3203972389441,
+      "valid_pages": 1297774,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3239972079210,
+      "valid_pages": 1299321,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3275971768979,
+      "valid_pages": 1301080,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3311971458748,
+      "valid_pages": 1313836,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3347971148517,
+      "valid_pages": 1316256,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3383970838286,
+      "valid_pages": 1318799,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3419970528055,
+      "valid_pages": 1321421,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3455970217824,
+      "valid_pages": 1322358,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3491969907593,
+      "valid_pages": 1322761,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3527969597362,
+      "valid_pages": 1323150,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3563969287131,
+      "valid_pages": 1323619,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    },
+    {
+      "time_ns": 3599971106291,
+      "valid_pages": 1324135,
+      "cross_temperature_valid_pages": 0,
+      "cross_temperature_valid_page_ratio": 0.0
+    }
+  ],
+  "temperature_phases": [
+    {
+      "time_ns": 0,
+      "temperature_c": 85,
+      "read_pages": 2824553,
+      "cross_temperature_read_pages": 0,
+      "program_pages": 995160,
+      "reads_without_pt": 81958,
+      "reads_by_pt_c": {
+        "-25": 0,
+        "0": 0,
+        "55": 0,
+        "85": 2742595
+      }
+    }
+  ],
+  "nand_read_pages": 2824553,
+  "cross_temperature_read_pages": 0,
+  "nand_reads_without_pt": 81958,
+  "cross_temperature_read_ratio": 0.0,
+  "latency_sum_ns": {
+    "read": 528423046256,
+    "write": 6142045264751
+  },
+  "latency": {
+    "average_write_latency_ms": 10.450596140268699,
+    "p99_write_latency_ms": 213.921394,
+    "p999_write_latency_ms": 1087.274328,
+    "average_read_latency_ms": 0.6268713039232318,
+    "read_p99_latency_ms": 2.441616,
+    "read_p999_latency_ms": 51.251582
+  },
+  "result_xml": "result.xml.gz",
+  "result_xml_sha256": "211ea9aa88f84b9028295fb6648aa30aefb573114bc46a1a8787c5bd66df2e31",
+  "elapsed_seconds": 20.494,
+  "media_latency_model": "PACS_EXACT_PE"
+}

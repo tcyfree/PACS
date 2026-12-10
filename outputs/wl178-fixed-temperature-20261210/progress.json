@@ -1,0 +1,42 @@
+{
+  "status": "complete",
+  "started_at": "2026-12-10T02:32:38+00:00",
+  "updated_at": "2026-12-10T02:50:38+00:00",
+  "jobs": 16,
+  "unique_traces": 16,
+  "empty_files": [
+    "/home/HDD/abtrace/Trace/sortedTrace/stg_0_4.csv",
+    "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_914",
+    "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_998"
+  ],
+  "completed_runs": 768,
+  "total_runs": 768,
+  "runs_by_condition": {
+    "PT-25_RT85_PE300": 32,
+    "PT-25_RT85_PE1000": 32,
+    "PT-25_RT85_PE3000": 32,
+    "PT-25_RT85_PE5000": 32,
+    "PT85_RT-25_PE300": 32,
+    "PT85_RT-25_PE1000": 32,
+    "PT85_RT-25_PE3000": 32,
+    "PT85_RT-25_PE5000": 32,
+    "PT-25_RT-25_PE300": 32,
+    "PT-25_RT-25_PE1000": 32,
+    "PT-25_RT-25_PE3000": 32,
+    "PT-25_RT-25_PE5000": 32,
+    "PT55_RT55_PE300": 32,
+    "PT55_RT55_PE1000": 32,
+    "PT55_RT55_PE3000": 32,
+    "PT55_RT55_PE5000": 32,
+    "PT0_RT0_PE300": 32,
+    "PT0_RT0_PE1000": 32,
+    "PT0_RT0_PE3000": 32,
+    "PT0_RT0_PE5000": 32,
+    "PT85_RT85_PE300": 32,
+    "PT85_RT85_PE1000": 32,
+    "PT85_RT85_PE3000": 32,
+    "PT85_RT85_PE5000": 32
+  },
+  "active_groups": [],
+  "failed_groups": {}
+}

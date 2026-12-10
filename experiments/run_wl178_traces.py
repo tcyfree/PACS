@@ -1,4 +1,4 @@
-"""Replay 178-WL configurations under fixed PT/RT pairs or dynamic scenarios S1–S6."""
+"""Replay the WL178 fixed-temperature matrix or the historical temperature scenarios."""
 import argparse
 import csv
 import fcntl
@@ -17,7 +17,7 @@ import time
 import traceback
 
 from wl178_replay_case import run_case
-from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, TEMPERATURE_PROFILE,
+from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, PE_LEVELS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
 
 
@@ -26,6 +26,7 @@ METRICS = ("average_read_latency_ms", "read_p99_latency_ms", "read_p999_latency_
            "average_write_latency_ms", "p99_write_latency_ms", "p999_write_latency_ms")
 OUTPUT = Path(__file__).resolve().parents[1] / "outputs/wl178-pacs-avg-fine-seed321-all-traces"
 DYNAMIC_OUTPUT = OUTPUT.with_name("wl178-dynamic-temperature")
+FIXED_OUTPUT = OUTPUT.with_name("wl178-fixed-temperature")
 
 
 def timestamp():
@@ -77,17 +78,39 @@ def run_group(out, scratch, sources, profiles, name, factor, updates):
         write_json(folder / "input.json", meta)
 
 
-def summary(out, completed):
-    dest = out / "latency-summary.csv"
+def write_csv(dest, header, rows):
     staged = dest.with_suffix(".csv.tmp")
     with staged.open("w", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("trace", "interval_factor", "temperature", "policy", "reads", "writes", *METRICS))
-        for name, factor, condition, mode in sorted(completed, key=lambda k: (k[0], -float(k[1]), k[2], k[3])):
-            item = read_json(group_dir(out, name, factor) / condition / mode / "metrics.json")
-            writer.writerow((name, factor, condition, mode, item["reads"], item["writes"],
-                             *(item["latency"][key] for key in METRICS)))
+        writer.writerow(header)
+        writer.writerows(rows)
     staged.replace(dest)
+
+
+def summary(out, completed, fixed=False):
+    labels = ("trace", "interval_factor", "temperature", "policy")
+    fixed_labels = ("initial_pe", "initial_temperature_c", "operating_temperature_c") if fixed else ()
+    sample_fields = ("time_ns", "valid_pages", "cross_temperature_valid_pages", "cross_temperature_valid_page_ratio")
+    latencies, samples = [], []
+    order = {condition: i for i, condition in enumerate(FIXED_SCENARIOS)}
+    for name, factor, condition, mode in sorted(completed, key=lambda k: (k[0], -float(k[1]), order[k[2]] if fixed else k[2], k[3])):
+        item = read_json(group_dir(out, name, factor) / condition / mode / "metrics.json")
+        temperature = condition.rsplit("_PE", 1)[0] if fixed else condition
+        prefix = (name, factor, temperature, mode)
+        extra = ()
+        if fixed:
+            initial, operating, pe = FIXED_SCENARIOS[condition]
+            prefix += (pe, initial, operating)
+            points = item["valid_page_temperature_samples"]
+            extra = (item["gc_executions"], item["nand_read_pages"], item["nand_reads_without_pt"],
+                     item["cross_temperature_read_ratio"], points[-1][sample_fields[-1]])
+            samples.extend(prefix + tuple(point[field] for field in sample_fields) for point in points)
+        latencies.append(prefix + (item["reads"], item["writes"]) + tuple(item["latency"][key] for key in METRICS) + extra)
+    extra_labels = ("gc_executions", "nand_read_pages", "nand_reads_without_pt", "cross_temperature_read_ratio_known_pt",
+                    "final_cross_temperature_valid_page_ratio") if fixed else ()
+    write_csv(out / "latency-summary.csv", (*labels, *fixed_labels, "reads", "writes", *METRICS, *extra_labels), latencies)
+    if fixed:
+        write_csv(out / "cross-temperature-valid-pages.csv", (*labels, *fixed_labels, *sample_fields), samples)
 
 
 def find_completed(out, sources, profiles, factors):
@@ -110,6 +133,8 @@ def find_completed(out, sources, profiles, factors):
                 continue
             if not config.is_file() or sha256(config) != record.get("config_sha256"):
                 continue
+        elif condition in FIXED_SCENARIOS and profiles[condition]["template_sha256"][mode + ".xml"] != record.get("config_sha256"):
+            continue
         completed.add((name, factor, condition, mode))
     return completed
 
@@ -118,6 +143,7 @@ def schedule(out, jobs, sources, profiles, empty, factors):
     scratch = out / "scratch"
     scratch.mkdir(exist_ok=True)
     conditions_and_policies = [(condition, mode) for condition, profile in profiles.items() for mode in profile["policy_options"]]
+    fixed = all(condition in FIXED_SCENARIOS for condition in profiles)
     completed = find_completed(out, sources, profiles, factors)
     total = len(sources) * len(factors) * len(conditions_and_policies)
     names = sorted(sources, key=lambda n: (sources[n]["estimated_requests"], n))
@@ -198,9 +224,9 @@ def schedule(out, jobs, sources, profiles, empty, factors):
                 report("running")
                 last_progress = now
             if now - last_summary >= 180:
-                summary(out, completed)
+                summary(out, completed, fixed)
                 last_summary = now
-    summary(out, completed)
+    summary(out, completed, fixed)
     success = len(completed) == total and not errors
     report("complete" if success else "incomplete")
     return 0 if success else 1
@@ -210,16 +236,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--jobs", type=int, default=12)
-    parser.add_argument("--temperature-scenarios", nargs="+", choices=tuple(DYNAMIC_SCENARIOS),
-                        help="Replay these dynamic scenarios at 1x with Baseline, PACS-Avg and PACS-Fine")
-    parser.add_argument("--trace", action="append", help="Select a trace by name, repeatable (dynamic default: the WL178 16-trace set)")
+    temperature = parser.add_mutually_exclusive_group()
+    temperature.add_argument("--fixed-temperature", action="store_true",
+                             help="Replay all six fixed temperature pairs and four initial P/E levels at 1x")
+    temperature.add_argument("--temperature-scenarios", nargs="+", choices=tuple(DYNAMIC_SCENARIOS),
+                             help="Replay these dynamic scenarios at 1x with Baseline, PACS-Avg and PACS-Fine")
+    parser.add_argument("--trace", action="append", help="Select a trace by name, repeatable (fixed and dynamic default to the WL178 16-trace set)")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     dynamic = args.temperature_scenarios is not None
-    conditions = tuple(dict.fromkeys(args.temperature_scenarios)) if dynamic else CONDITIONS
-    factors = {"1": FACTORS["1"]} if dynamic else FACTORS
-    out = (args.output or (DYNAMIC_OUTPUT if dynamic else OUTPUT)).resolve()
+    conditions, factors, default_output = CONDITIONS, FACTORS, OUTPUT
+    if args.fixed_temperature:
+        conditions, factors, default_output = tuple(FIXED_SCENARIOS), {"1": FACTORS["1"]}, FIXED_OUTPUT
+    elif dynamic:
+        conditions, factors, default_output = tuple(dict.fromkeys(args.temperature_scenarios)), {"1": FACTORS["1"]}, DYNAMIC_OUTPUT
+    out = (args.output or default_output).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with (out / "run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -234,6 +266,10 @@ def main():
                                        "sampling": "Equal probability per band, uniform integer within band; one draw per physical block."},
                         "normalization": "Time = 1 + floor((timestamp - first_timestamp) * source_tick_ns / interval_divisor).",
                         "profiles": profiles}
+            if args.fixed_temperature:
+                expected["initial_pe"] = {"seed": 321, "cycles": list(PE_LEVELS),
+                                          "sampling": "Every physical block starts at the same P/E in a run. Erases advance the block counter."}
+                expected["valid_page_temperature_sampling"] = "Time zero, approximately every 1% of the trace arrival span, and final simulation time."
             identity = json.loads(json.dumps(expected, default=os.fspath))
             manifest = out / "experiment.json"
             if manifest.exists() and read_json(manifest) != identity:

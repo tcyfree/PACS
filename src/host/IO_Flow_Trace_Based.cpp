@@ -1,5 +1,6 @@
 #include "IO_Flow_Trace_Based.h"
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 #include "../utils/StringTools.h"
 #include "ASCII_Trace_Definition.h"
@@ -230,6 +231,43 @@ void IO_Flow_Trace_Based::Report_replay_statistics(Utils::XmlWriter& xmlwriter) 
 		xmlwriter.Write_attribute_string("Max_Completion_To_Next_Submission_ns", std::to_string(max_completion_to_submission));
 		xmlwriter.Write_close_tag();
 	}
+}
+
+void IO_Flow_Trace_Based::Get_preconditioning_reads(Utils::Workload_Statistics& stats, unsigned int sectors_per_page) const
+{
+	const auto bitmap_width = std::numeric_limits<page_status_type>::digits;
+	const LHA_type last_sector = end_lsa_on_device - start_lsa_on_device;
+	if (sectors_per_page == 0 || sectors_per_page > bitmap_width || !last_sector
+		|| start_lsa_on_device % sectors_per_page != 0) {
+		throw std::invalid_argument("Trace preconditioning requires a page-aligned NVMe namespace and a valid sector bitmap");
+	}
+	std::ifstream input(trace_file_path);
+	if (!input) throw std::invalid_argument("Cannot open input trace " + trace_file_path);
+	stats.Type = Utils::Workload_Type::TRACE_BASED;
+	stats.Stream_id = io_queue_id - 1;
+	std::string line;
+	std::vector<std::string> fields;
+	while (std::getline(input, line)) {
+		Utils::Helper_Functions::Remove_cr(line);
+		fields.clear();
+		Utils::Helper_Functions::Tokenize(line, ASCIILineDelimiter, fields);
+		if (fields.size() != ASCIIItemsPerLine) break;
+		stats.Preconditioning_trace_end_ns = std::stoull(fields[ASCIITraceTimeColumn]);
+		if (fields[ASCIITraceTypeColumn] == ASCIITraceWriteCode) continue;
+		auto sector = std::stoull(fields[ASCIITraceAddressColumn], nullptr, 0);
+		auto remaining = std::stoul(fields[ASCIITraceSizeColumn], nullptr, 0);
+		while (remaining > 0) {
+			// Match the address folding and page boundaries in NVMe request segmentation.
+			if (sector > last_sector) sector %= last_sector;
+			const unsigned int offset = sector % sectors_per_page;
+			const auto length = std::min<unsigned long>(remaining, sectors_per_page - offset);
+			const auto bitmap = std::numeric_limits<page_status_type>::max() >> (bitmap_width - length);
+			stats.Preconditioning_read_sectors[sector / sectors_per_page] |= bitmap << offset;
+			sector += length;
+			remaining -= length;
+		}
+	}
+	if (input.bad()) throw std::runtime_error("Cannot read input trace " + trace_file_path);
 }
 
 void IO_Flow_Trace_Based::Get_statistics(Utils::Workload_Statistics &stats, LPA_type (*Convert_host_logical_address_to_device_address)(LHA_type lha),

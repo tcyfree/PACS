@@ -15,7 +15,7 @@ namespace SSD_Components
 		Flash_Block_Manager(GC_and_WL_Unit_Base* gc_and_wl_unit, unsigned int max_allowed_block_erase_count, unsigned int total_concurrent_streams_no,
 			unsigned int channel_count, unsigned int chip_no_per_channel, unsigned int die_no_per_chip, unsigned int plane_no_per_die,
 			unsigned int block_no_per_plane, unsigned int page_no_per_block, Initial_Block_PE* initial_pe = nullptr,
-			bool dynamic_wearleveling = false);
+			bool dynamic_wearleveling = false, bool track_valid_page_temperatures = false);
 		~Flash_Block_Manager();
 		QSTR_MED* Enable_qstr_med(const std::shared_ptr<const QSTR_MED::Profile>& profile,
 			unsigned int pages_per_wordline, std::vector<std::vector<QSTR_MED::Address>> stream_planes);
@@ -45,6 +45,7 @@ namespace SSD_Components
 		Block_Pool_Slot_Type* next_write_frontier(PlaneBookKeepingType& plane,
 			const QSTR_MED::Address& address, stream_id_type stream, QSTR_MED::Destination destination);
 		std::unique_ptr<QSTR_MED> qstr_med;
+		const bool track_valid_page_temperatures;
 	};
 }
 

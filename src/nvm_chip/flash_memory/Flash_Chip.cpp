@@ -54,9 +54,11 @@ namespace NVM
 			connectedReadyHandlers.push_back(function);
 		}
 
-		void Flash_Chip::Set_temperature_manager(const std::shared_ptr<Temperature_Manager>& manager)
+		void Flash_Chip::Set_temperature_manager(const std::shared_ptr<Temperature_Manager>& manager,
+			std::function<bool(const Physical_Page_Address&)> is_valid)
 		{
 			temperature_manager = manager;
+			page_is_valid = std::move(is_valid);
 			page_program_temperatures.assign(std::size_t(die_no) * plane_no_in_die * block_no_in_plane * page_no_per_block,
 				Nand_Temperature::Unset);
 		}
@@ -94,8 +96,33 @@ namespace NVM
 			Physical_Page_Address* flash_address = (Physical_Page_Address*)address;
 			Dies[flash_address->DieID]->Planes[flash_address->PlaneID]->Blocks[flash_address->BlockID]->Pages[flash_address->PageID].Metadata.LPA = *(LPA_type*)status_info;
 			if (temperature_manager) {
-				page_program_temperatures[Page_index(*flash_address)] = temperature_manager->Initial_temperature();
+				set_page_program_temperature(*flash_address, temperature_manager->Initial_temperature());
 			}
+		}
+
+		void Flash_Chip::Initialize_unmapped_read_page(const Physical_Page_Address& address, LPA_type lpa)
+		{
+			Set_metadata(address.DieID, address.PlaneID, address.BlockID, address.PageID, lpa);
+			if (temperature_manager) {
+				set_page_program_temperature(address, temperature_manager->Is_fixed()
+					? Current_temperature() : temperature_manager->Initial_temperature());
+			}
+		}
+
+		void Flash_Chip::set_page_program_temperature(const Physical_Page_Address& address, Nand_Temperature temperature)
+		{
+			auto& previous = page_program_temperatures[Page_index(address)];
+			if (page_is_valid && page_is_valid(address)) {
+				temperature_manager->Update_valid_pages(Simulator->Time(), previous, temperature);
+			}
+			previous = temperature;
+		}
+
+		void Flash_Chip::Invalidate_programmed_page(const Physical_Page_Address& address)
+		{
+			// Preserve the PT for reads already queued to this physical page.
+			temperature_manager->Update_valid_pages(Simulator->Time(), page_program_temperatures[Page_index(address)],
+				Nand_Temperature::Unset);
 		}
 
 		/*Inconsistency*/void Flash_Chip::Change_fake_memory_status_preconditioning(const NVM_Memory_Address* address, const void* status_info)
@@ -174,7 +201,7 @@ namespace NVM
 		sim_time_type Flash_Chip::read_at_temperature(const Physical_Page_Address& address, Nand_Temperature pt, Nand_Temperature rt) const
 		{
 			// MQSim can read a newly mapped page before its first modeled program.
-			if (pt == Nand_Temperature::Unset) pt = temperature_manager->Initial_temperature();
+			if (pt == Nand_Temperature::Unset) pt = temperature_manager->Is_fixed() ? rt : temperature_manager->Initial_temperature();
 			return formula_model->Read_time(address, pt, rt) + _RBSignalDelayRead;
 		}
 
@@ -295,7 +322,7 @@ namespace NVM
 					targetDie->STAT_TotalProgramTime += execution_time;
 					if (temperature_manager) {
 						const auto pt = temperature_manager->Temperature_in_phase(command->Temperature_phase);
-						for (const auto& address : command->Address) page_program_temperatures[Page_index(address)] = pt;
+						for (const auto& address : command->Address) set_page_program_temperature(address, pt);
 						temperature_manager->Record_program(command->Temperature_phase, command->Address.size());
 					}
 					DEBUG("Channel " << this->ChannelID << " Chip " << this->ChipID << "- Finished executing program command")

@@ -27,7 +27,8 @@ namespace SSD_Components
 			unsigned int channel_no, unsigned int chip_no_per_channel, unsigned int die_no_per_chip, unsigned int plane_no_per_die, 
 			unsigned int block_no_per_plane, unsigned int page_no_per_block, unsigned int page_size_in_sectors, 
 			sim_time_type avg_flash_read_latency, sim_time_type avg_flash_program_latency, double over_provisioning_ratio,
-			unsigned int max_allowed_block_erase_count, int seed, int setcount, unsigned int invalid_physical_prefill_percentage = 0);
+			unsigned int max_allowed_block_erase_count, int seed, int setcount, unsigned int invalid_physical_prefill_percentage = 0,
+			unsigned int physical_occupancy_percentage = 0);
 		~FTL();
 		void Perform_precondition(std::vector<Utils::Workload_Statistics*> workload_stats);
 		void Validate_simulation_config();
@@ -53,6 +54,7 @@ namespace SSD_Components
 		sim_time_type avg_flash_read_latency;
 		sim_time_type avg_flash_program_latency;
 		const unsigned int invalid_physical_prefill_percentage;
+		const unsigned int physical_occupancy_percentage;
 		uint64_t initial_prefill_invalid_pages = 0, initial_prefill_valid_pages = 0, initial_prefill_free_blocks = 0;
 	};
 }

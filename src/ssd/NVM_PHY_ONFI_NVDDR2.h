@@ -152,6 +152,8 @@ namespace SSD_Components
 
 		void Send_command_to_chip(std::list<NVM_Transaction_Flash*>& transactionList);
 		void Change_flash_page_status_for_preconditioning(const NVM::FlashMemory::Physical_Page_Address& page_address, const LPA_type lpa);
+		void Initialize_unmapped_read_page(const NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa) override;
+		void Invalidate_programmed_page(const NVM::FlashMemory::Physical_Page_Address& address) override;
 
 		/*Inconsistency*/void Change_fake_flash_page_status_for_preconditioning(const NVM::FlashMemory::Physical_Page_Address& page_address, const LPA_type lpa);
 

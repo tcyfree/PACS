@@ -1,0 +1,13 @@
+{
+  "reads": 794067,
+  "writes": 353097,
+  "write_pages": 630950,
+  "sectors": 46562622,
+  "span_ns": 3593135805952,
+  "malformed_rows": 0,
+  "zero_sector_rows": 0,
+  "timestamp_inversions": 0,
+  "raw_lines": 1147164,
+  "rejected_line_examples": [],
+  "sha256": "35e21b3186bf8f0f0dd2f44e9f0bc6b61bf9fe529474f927af5e33546583ac72"
+}

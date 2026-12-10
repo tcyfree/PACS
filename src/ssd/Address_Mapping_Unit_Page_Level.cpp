@@ -777,6 +777,25 @@ namespace SSD_Components
 		}
 	}
 	
+	void Address_Mapping_Unit_Page_Level::Precondition_trace_reads(stream_id_type stream_id,
+		const std::map<LPA_type, page_status_type>& read_sectors, LPA_type occupied_pages_per_plane)
+	{
+		auto& domain = *domains[stream_id];
+		for (const auto& page : read_sectors) {
+			const auto lpa = page.first;
+			if (lpa >= domain.Total_logical_pages_no) throw std::out_of_range("Trace preconditioning LPA is outside the stream");
+			Physical_Page_Address address;
+			allocate_plane_for_preconditioning(stream_id, lpa, address);
+			const auto* plane = block_manager->Get_plane_bookkeeping_entry(address);
+			if (plane->Valid_pages_count >= occupied_pages_per_plane) {
+				throw std::invalid_argument("Trace read footprint exceeds the physical preconditioning target on a plane");
+			}
+			block_manager->Allocate_block_and_page_in_plane_for_precondition(stream_id, address, lpa);
+			flash_controller->Change_flash_page_status_for_preconditioning(address, lpa);
+			domain.GlobalMappingTable[lpa] = {Convert_address_to_ppa(address), page.second, 0};
+		}
+	}
+
 	void Address_Mapping_Unit_Page_Level::Allocate_address_for_preconditioning(const stream_id_type stream_id, std::map<LPA_type, page_status_type>& lpa_list, std::vector<double>& steady_state_distribution)
 	{
 		int idx = 0;

@@ -9,6 +9,7 @@
 #include "../utils/DistributionTypes.h"
 #include "../utils/Helper_Functions.h"
 #include "FTL.h"
+#include "Address_Mapping_Unit_Page_Level.h"
 #include "Stats.h"
 
 namespace SSD_Components
@@ -18,13 +19,14 @@ namespace SSD_Components
 		unsigned int block_no_per_plane, unsigned int page_no_per_block, unsigned int page_size_in_sectors, 
 		sim_time_type avg_flash_read_latency, sim_time_type avg_flash_program_latency, 
 		double over_provisioning_ratio, unsigned int max_allowed_block_erase_count, int seed, int setcount,
-		unsigned int invalid_physical_prefill_percentage) :
+		unsigned int invalid_physical_prefill_percentage, unsigned int physical_occupancy_percentage) :
 		NVM_Firmware(id, data_cache_manager), random_generator(seed),
 		channel_no(channel_no), chip_no_per_channel(chip_no_per_channel), die_no_per_chip(die_no_per_chip), plane_no_per_die(plane_no_per_die),
 		block_no_per_plane(block_no_per_plane), page_no_per_block(page_no_per_block), page_size_in_sectors(page_size_in_sectors), 
 		avg_flash_read_latency(avg_flash_read_latency), avg_flash_program_latency(avg_flash_program_latency),
 		over_provisioning_ratio(over_provisioning_ratio), max_allowed_block_erase_count(max_allowed_block_erase_count),
-		setcount(setcount), invalid_physical_prefill_percentage(invalid_physical_prefill_percentage)
+		setcount(setcount), invalid_physical_prefill_percentage(invalid_physical_prefill_percentage),
+		physical_occupancy_percentage(physical_occupancy_percentage)
 	{
 		Stats::Init_stats(channel_no, chip_no_per_channel, die_no_per_chip, plane_no_per_die, block_no_per_plane, page_no_per_block, max_allowed_block_erase_count,setcount);
 	}
@@ -55,11 +57,13 @@ namespace SSD_Components
 						NVM::FlashMemory::Physical_Page_Address address(channel, chip, die, plane);
 						auto* bookkeeping = BlockManager->Get_plane_bookkeeping_entry(address);
 						auto pages_to_add = pages_per_plane;
-						if (invalid_physical_prefill_percentage > 0) {
-							if (bookkeeping->Invalid_pages_count > pages_per_plane) {
-								throw std::logic_error("Initial invalid page count exceeds the physical prefill target");
+						if (invalid_physical_prefill_percentage > 0 || physical_occupancy_percentage > 0) {
+							const auto occupied = bookkeeping->Invalid_pages_count
+								+ (physical_occupancy_percentage > 0 ? bookkeeping->Valid_pages_count : 0);
+							if (occupied > pages_per_plane) {
+								throw std::logic_error("Initial allocated page count exceeds the physical prefill target");
 							}
-							pages_to_add -= bookkeeping->Invalid_pages_count;
+							pages_to_add -= occupied;
 						}
 						const auto available_pages = uint64_t(bookkeeping->Get_free_block_pool_size()) * page_no_per_block
 							+ (page_no_per_block - bookkeeping->Data_wf[0]->Current_page_write_index);
@@ -70,10 +74,7 @@ namespace SSD_Components
 							BlockManager->Allocate_block_and_page_in_plane_for_precondition(0, address, 0);
 							BlockManager->Invalidate_page_in_block(0, address);
 						}
-						if (invalid_physical_prefill_percentage > 0) {
-							if (bookkeeping->Invalid_pages_count != pages_per_plane) {
-								throw std::logic_error("Physical invalid page prefill did not reach the target");
-							}
+						if (invalid_physical_prefill_percentage > 0 || physical_occupancy_percentage > 0) {
 							initial_prefill_invalid_pages += bookkeeping->Invalid_pages_count;
 							initial_prefill_valid_pages += bookkeeping->Valid_pages_count;
 							initial_prefill_free_blocks += bookkeeping->Get_free_block_pool_size();
@@ -87,8 +88,15 @@ namespace SSD_Components
 	void FTL::Perform_precondition(std::vector<Utils::Workload_Statistics*> workload_stats)
 	{
 		Address_Mapping_Unit->Store_mapping_table_on_flash_at_start();
-		if (invalid_physical_prefill_percentage > 0) {
-			const auto target = uint64_t(block_no_per_plane) * page_no_per_block * invalid_physical_prefill_percentage / 100;
+		if (physical_occupancy_percentage > 0 || invalid_physical_prefill_percentage > 0) {
+			const auto target = uint64_t(block_no_per_plane) * page_no_per_block
+				* (physical_occupancy_percentage + invalid_physical_prefill_percentage) / 100;
+			if (physical_occupancy_percentage > 0) {
+				auto* mapping = static_cast<Address_Mapping_Unit_Page_Level*>(Address_Mapping_Unit);
+				for (const auto* stats : workload_stats) {
+					mapping->Precondition_trace_reads(stats->Stream_id, stats->Preconditioning_read_sectors, target);
+				}
+			}
 			initial_prefill_invalid_pages = initial_prefill_valid_pages = initial_prefill_free_blocks = 0;
 			prefill_invalid_pages(target);
 			return;
@@ -941,13 +949,16 @@ namespace SSD_Components
 		attr = "Total_GC_Executions";
 		val = std::to_string(Stats::Total_gc_executions);
 		xmlwriter.Write_attribute_string_inline(attr, val);
-		if (invalid_physical_prefill_percentage > 0) {
+		if (invalid_physical_prefill_percentage > 0 || physical_occupancy_percentage > 0) {
 			const auto total_pages = uint64_t(channel_no) * chip_no_per_channel * die_no_per_chip * plane_no_per_die
 				* block_no_per_plane * page_no_per_block;
 			xmlwriter.Write_attribute_string_inline("Precondition_Physical_Pages", std::to_string(total_pages));
 			xmlwriter.Write_attribute_string_inline("Precondition_Initial_Invalid_Pages", std::to_string(initial_prefill_invalid_pages));
 			xmlwriter.Write_attribute_string_inline("Precondition_Initial_Valid_Pages", std::to_string(initial_prefill_valid_pages));
 			xmlwriter.Write_attribute_string_inline("Precondition_Initial_Free_Blocks", std::to_string(initial_prefill_free_blocks));
+			if (physical_occupancy_percentage > 0) {
+				xmlwriter.Write_attribute_string_inline("Reads_Mapped_On_Demand", std::to_string(Stats::online_read_count));
+			}
 		}
 
 		attr = "Average_Page_Movement_For_GC";

@@ -8,9 +8,10 @@ namespace SSD_Components
 {
 	Flash_Block_Manager::Flash_Block_Manager(GC_and_WL_Unit_Base* gc_and_wl_unit, unsigned int max_allowed_block_erase_count, unsigned int total_concurrent_streams_no,
 		unsigned int channel_count, unsigned int chip_no_per_channel, unsigned int die_no_per_chip, unsigned int plane_no_per_die,
-		unsigned int block_no_per_plane, unsigned int page_no_per_block, Initial_Block_PE* initial_pe, bool dynamic_wearleveling)
+		unsigned int block_no_per_plane, unsigned int page_no_per_block, Initial_Block_PE* initial_pe, bool dynamic_wearleveling,
+		bool track_valid_page_temperatures)
 		: Flash_Block_Manager_Base(gc_and_wl_unit, max_allowed_block_erase_count, total_concurrent_streams_no, channel_count, chip_no_per_channel, die_no_per_chip,
-			plane_no_per_die, block_no_per_plane, page_no_per_block, initial_pe, dynamic_wearleveling)
+			plane_no_per_die, block_no_per_plane, page_no_per_block, initial_pe, dynamic_wearleveling), track_valid_page_temperatures(track_valid_page_temperatures)
 	{
 	}
 
@@ -100,7 +101,7 @@ namespace SSD_Components
 		//	std::cout << "分配第510块，127页时，要checkgc" << std::endl;
 		//}
 
-		/*Inconsistency*/this->gc_and_wl_unit->flash_controller->Change_flash_page_status_for_preconditioning(page_address, lpa);
+		/*Inconsistency*/gc_and_wl_unit->flash_controller->Initialize_unmapped_read_page(page_address, lpa);
 		if (qstr_med) {
 			qstr_med->Observe_program(page_address);
 		}
@@ -231,9 +232,13 @@ namespace SSD_Components
 	inline void Flash_Block_Manager::Invalidate_page_in_block(const stream_id_type stream_id, const NVM::FlashMemory::Physical_Page_Address& page_address)
 	{
 		PlaneBookKeepingType* plane_record = &plane_manager[page_address.ChannelID][page_address.ChipID][page_address.DieID][page_address.PlaneID];
+		auto& block = plane_record->Blocks[page_address.BlockID];
+		if (track_valid_page_temperatures && Is_page_valid(&block, page_address.PageID)) {
+			gc_and_wl_unit->flash_controller->Invalidate_programmed_page(page_address);
+		}
 		plane_record->Invalid_pages_count++;
 		plane_record->Valid_pages_count--;
-		if (plane_record->Blocks[page_address.BlockID].Stream_id != stream_id) {
+		if (block.Stream_id != stream_id) {
 			PRINT_ERROR("Inconsistent status in the Invalidate_page_in_block function! The accessed block is not allocated to stream " << stream_id << "|" << plane_record->Blocks[page_address.BlockID].Stream_id)
 		}
 		plane_record->Blocks[page_address.BlockID].Invalid_page_count++;

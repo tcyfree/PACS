@@ -1,0 +1,2095 @@
+{
+  "conditions": [
+    "PT-25_RT85_PE300",
+    "PT-25_RT85_PE1000",
+    "PT-25_RT85_PE3000",
+    "PT-25_RT85_PE5000",
+    "PT85_RT-25_PE300",
+    "PT85_RT-25_PE1000",
+    "PT85_RT-25_PE3000",
+    "PT85_RT-25_PE5000",
+    "PT-25_RT-25_PE300",
+    "PT-25_RT-25_PE1000",
+    "PT-25_RT-25_PE3000",
+    "PT-25_RT-25_PE5000",
+    "PT55_RT55_PE300",
+    "PT55_RT55_PE1000",
+    "PT55_RT55_PE3000",
+    "PT55_RT55_PE5000",
+    "PT0_RT0_PE300",
+    "PT0_RT0_PE1000",
+    "PT0_RT0_PE3000",
+    "PT0_RT0_PE5000",
+    "PT85_RT85_PE300",
+    "PT85_RT85_PE1000",
+    "PT85_RT85_PE3000",
+    "PT85_RT85_PE5000"
+  ],
+  "interval_divisors": {
+    "1": 1
+  },
+  "policies": [
+    "pacs-avg",
+    "pacs-fine"
+  ],
+  "sources": {
+    "1612_2": {
+      "sha256": "0fcf871daf43ccf163744c0cb2abbd1fb12c1c57260752793bec4601e31a23b8",
+      "size": 127686575,
+      "mtime_ns": 1644729180000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1612_2.csv",
+      "tick_ns": 1,
+      "aliases": [
+        "/home/HDD/abtrace/Trace/sortedTrace/1612-2.csv"
+      ],
+      "sort": false,
+      "estimated_requests": 3402545
+    },
+    "1612_4": {
+      "sha256": "82c7cd43e7db7524ddaa30c33380035e15d524cc323ec56ed3c41bc6e4fe6bd9",
+      "size": 89488739,
+      "mtime_ns": 1644731142000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1612_4.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 2387992
+    },
+    "1613_2": {
+      "sha256": "3dac3987d5a6fe51e965f095f989888995a831f4d1b36f6a954d6f02e7586f41",
+      "size": 172801222,
+      "mtime_ns": 1644658762000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1613_2.csv",
+      "tick_ns": 1,
+      "aliases": [
+        "/home/HDD/abtrace/Trace/sortedTrace/1613-2.csv"
+      ],
+      "sort": false,
+      "estimated_requests": 4597053
+    },
+    "1614_6": {
+      "sha256": "ad640c674972fd39bd8026902859f861214f18e3a42dec29017c625f0fda89db",
+      "size": 42438586,
+      "mtime_ns": 1644758706000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1614_6.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 1133570
+    },
+    "1615_1": {
+      "sha256": "bd13ad608221dd7dbe2ac265aab3771190c1e004150c26401c06f3fb88b6c463",
+      "size": 19953581,
+      "mtime_ns": 1644845554000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1615_1.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 534529
+    },
+    "1616_2": {
+      "sha256": "7fcfb71be650c3332dcc53f7d08e5c08b1028e969af815c29ef8d5e0251093b8",
+      "size": 39802967,
+      "mtime_ns": 1644805380000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1616_2.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 1062359
+    },
+    "1617_3": {
+      "sha256": "c60826a3816de5bce2d1202341e30e98a6d7d30480bfd88857a5e1875d62d89c",
+      "size": 29135983,
+      "mtime_ns": 1644907566000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1617_3.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 781338
+    },
+    "1618_3": {
+      "sha256": "36d310d4539d949c44748fe2837900eeee21a5ee5657cd0fc251b36e146ad015",
+      "size": 36696583,
+      "mtime_ns": 1644907616000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1618_3.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 983607
+    },
+    "1619_0": {
+      "sha256": "8682885b266e9ae84cb5bca472aabe5e5686b52221808f670be789e7f85d5b46",
+      "size": 53522512,
+      "mtime_ns": 1644907642000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1619_0.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 1430675
+    },
+    "1620_2": {
+      "sha256": "1ad9b797dfb3c61fe575511b6332c29ee682b4730ee7596ab2021ed61649c296",
+      "size": 43054957,
+      "mtime_ns": 1644907710000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1620_2.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 1147164
+    },
+    "1708_0": {
+      "sha256": "fa074956437cdd6be178ecea40e4ee2a09217a052bbb58b2492d14f16cfbf9dd",
+      "size": 92512837,
+      "mtime_ns": 1653618998000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/1708_0.csv",
+      "tick_ns": 1,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 2464281
+    },
+    "hm_0": {
+      "sha256": "394db80f87b03406371952bc3f43f13f60f88a6b5124123fde86b890bb00f522",
+      "size": 134128220,
+      "mtime_ns": 1698486662000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/hm_0.csv",
+      "tick_ns": 100,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 3993316
+    },
+    "mds_0": {
+      "sha256": "bfe970ba2cd576c8ed767bd7432b18661959d92cd1e990e12cc08e64cbec8a25",
+      "size": 41394310,
+      "mtime_ns": 1625194908000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/mds_0.csv",
+      "tick_ns": 100,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 1211034
+    },
+    "proj_3": {
+      "sha256": "757701f4ed71c15663e8fc23e8665393d91efe658a8ad97888b208c7f41d593e",
+      "size": 80507862,
+      "mtime_ns": 1625195364000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/proj_3.csv",
+      "tick_ns": 100,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 2244644
+    },
+    "src2_2": {
+      "sha256": "33c62026aa7d437529ba91ca18f23f4b66d814a5372d05fd0cb8d0527d739e98",
+      "size": 41614435,
+      "mtime_ns": 1625196072000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/src2_2.csv",
+      "tick_ns": 100,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 1156885
+    },
+    "web_0": {
+      "sha256": "005883e98e16a3b76a756c5d4f3bd04b4e7c58af9d4675300ef67b22d528730f",
+      "size": 68361889,
+      "mtime_ns": 1597644622000000000,
+      "path": "/home/HDD/abtrace/Trace/sortedTrace/web_0.csv",
+      "tick_ns": 100,
+      "aliases": [],
+      "sort": false,
+      "estimated_requests": 2029945
+    }
+  },
+  "empty_files": [
+    "/home/HDD/abtrace/Trace/sortedTrace/stg_0_4.csv",
+    "/home/HDD/abtrace/Trace/24hour_200G/Ali_24h_914",
+    "/home/HDD/abtrace/Trace/trace/2024/Ali_72h_998"
+  ],
+  "excluded": [
+    "YCSB"
+  ],
+  "initial_pe": {
+    "seed": 321,
+    "cycles": [
+      300,
+      1000,
+      3000,
+      5000
+    ],
+    "sampling": "Every physical block starts at the same P/E in a run. Erases advance the block counter."
+  },
+  "normalization": "Time = 1 + floor((timestamp - first_timestamp) * source_tick_ns / interval_divisor).",
+  "profiles": {
+    "PT-25_RT85_PE300": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT-25_RT85_PE300",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 300,
+        "initial_temperature_c": -25,
+        "operating_temperature_c": 85
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "a81505710c4faade37c1316de491d43f211e18ebdd166202e3e0f66258c12238",
+        "pacs-fine.xml": "fe35dd1003ed2e44aa0c1bc8617639280a4361453fd79c7830329ce643613ea4"
+      }
+    },
+    "PT-25_RT85_PE1000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT-25_RT85_PE1000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 1000,
+        "initial_temperature_c": -25,
+        "operating_temperature_c": 85
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "c0a8095e1a5314f32d8fc86a1ed885fd94145716d475de34dc28d998c5c24428",
+        "pacs-fine.xml": "3f50d7ef318076e866fa8f10bdf43f2ee9fc86ef28539b6290a7ce8758874060"
+      }
+    },
+    "PT-25_RT85_PE3000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT-25_RT85_PE3000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 3000,
+        "initial_temperature_c": -25,
+        "operating_temperature_c": 85
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "1e1ca50e816b60822b888066e66fe95a6b173267d82eb8c37f03ee3739c8a7a1",
+        "pacs-fine.xml": "3679ff7dbc5b7e1263a63d64146cc7c9b3f45cdaec9c329697d942a78e8d5ce5"
+      }
+    },
+    "PT-25_RT85_PE5000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT-25_RT85_PE5000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 5000,
+        "initial_temperature_c": -25,
+        "operating_temperature_c": 85
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "f39eeae0759890fa2570c9e265f2b957591be8dc7274e0d7ecd1b3ccf0424be7",
+        "pacs-fine.xml": "ab7fc6a4e0b8ce5e96048ce31ca4f0fd27c5d48860deeeedb3d3c150bdcc013a"
+      }
+    },
+    "PT85_RT-25_PE300": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT85_RT-25_PE300",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 300,
+        "initial_temperature_c": 85,
+        "operating_temperature_c": -25
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "3fa4261775835208c687a62b359ac291a141f79660f4946aa27e8377ce760a80",
+        "pacs-fine.xml": "6fd671009bfb514439c6e872c356e078b00c917c2ed77065542beded941faa5f"
+      }
+    },
+    "PT85_RT-25_PE1000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT85_RT-25_PE1000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 1000,
+        "initial_temperature_c": 85,
+        "operating_temperature_c": -25
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "88bbeb759c64014e22233b0f9e4f50203e5cfe5a01a853dadfaf4a01262c856c",
+        "pacs-fine.xml": "32355c1b4c13c585bba3b9c1e43c9f361d265139f4da17a664c1e48a369a1802"
+      }
+    },
+    "PT85_RT-25_PE3000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT85_RT-25_PE3000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 3000,
+        "initial_temperature_c": 85,
+        "operating_temperature_c": -25
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "4d7663bc212d09be202de9814cbe68b120a8b3655a75835c9c4b719cf01a68ee",
+        "pacs-fine.xml": "e7f86ac9e4c519be9a686356e1e1329d6f19bc60d703fba3f2d72728e4037360"
+      }
+    },
+    "PT85_RT-25_PE5000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT85_RT-25_PE5000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 5000,
+        "initial_temperature_c": 85,
+        "operating_temperature_c": -25
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "b154b051b55dce915a1b27314ab1a637641fd2e7dfb34e6e753b32b3d1a2444f",
+        "pacs-fine.xml": "0aacce6847958c002e5a307da439cd236a8b6b4913715def3acbeb66fee9eb7b"
+      }
+    },
+    "PT-25_RT-25_PE300": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT-25_RT-25_PE300",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 300,
+        "initial_temperature_c": -25,
+        "operating_temperature_c": -25
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "8d894dbf23dc5973294de85fdcea6b19a24d69169a779003cf4a0a040b033925",
+        "pacs-fine.xml": "367ea7510e798ea7051d7cc9560122614d3034ea9406724e9b548c50c87d25bf"
+      }
+    },
+    "PT-25_RT-25_PE1000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT-25_RT-25_PE1000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 1000,
+        "initial_temperature_c": -25,
+        "operating_temperature_c": -25
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "e76771acf14552f5ac22cad51a399597711037830de461d86a45dc883c554b71",
+        "pacs-fine.xml": "ee251e882a10804af405317e22c3d0f126e43715692615e166be9d47e86830f5"
+      }
+    },
+    "PT-25_RT-25_PE3000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT-25_RT-25_PE3000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 3000,
+        "initial_temperature_c": -25,
+        "operating_temperature_c": -25
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "875d7a506c8ffcba5c48ce48251a26940ebce01c35feaf19f62259ee41b60c72",
+        "pacs-fine.xml": "d66fbd85dac0f27a2261adc138d268e4ee1028718732ef391009cdda6e82b890"
+      }
+    },
+    "PT-25_RT-25_PE5000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT-25_RT-25_PE5000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 5000,
+        "initial_temperature_c": -25,
+        "operating_temperature_c": -25
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "eaf0680655a3b3f74c09d5714deb668cc66b13f632e83604aaa54ac9fd4e0e5f",
+        "pacs-fine.xml": "8ec92c879089e2dc3a8109e90540f42c5ee9eb288d9a7cc3242d35c8fdccdd21"
+      }
+    },
+    "PT55_RT55_PE300": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT55_RT55_PE300",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 300,
+        "initial_temperature_c": 55,
+        "operating_temperature_c": 55
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "88e28e6178c120881ab85698c3bbb20aacd230f8d7b2d85f33b2df82011ae6d5",
+        "pacs-fine.xml": "9f32878eddb06fa37b3646c2e1ef3973c7d998fa855091cfeeeb6b38a04e432b"
+      }
+    },
+    "PT55_RT55_PE1000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT55_RT55_PE1000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 1000,
+        "initial_temperature_c": 55,
+        "operating_temperature_c": 55
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "ad3a2b888536b37b0c37d04d191bc1131c83f1d1f6a0168a9c694ae97c4f1587",
+        "pacs-fine.xml": "d28aa0d4c1d3e747202bcc0758ea280c85eb4d276894cb18576a7bbc32990fd6"
+      }
+    },
+    "PT55_RT55_PE3000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT55_RT55_PE3000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 3000,
+        "initial_temperature_c": 55,
+        "operating_temperature_c": 55
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "d9546419605647e3af221e3e32688e900f7138a529be71a4a0112949b9521300",
+        "pacs-fine.xml": "c9877de788920f8297c5638b4edaa513f525a96fc23c0fe52fef4bb44280eca1"
+      }
+    },
+    "PT55_RT55_PE5000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT55_RT55_PE5000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 5000,
+        "initial_temperature_c": 55,
+        "operating_temperature_c": 55
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "73e06779f3e19728b4268d8e18774425fbbe5343083993e9c30db0f6fa9f4bbc",
+        "pacs-fine.xml": "f850db8a0a5f074ae2ea49302def800c44b7bf1f67a776a4aa7859ae63d1979f"
+      }
+    },
+    "PT0_RT0_PE300": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT0_RT0_PE300",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 300,
+        "initial_temperature_c": 0,
+        "operating_temperature_c": 0
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "7fed9ab6a3ffb6609f141c8297fb908c6da30195be0e155f4b00637c2087d150",
+        "pacs-fine.xml": "82ee4d22cb24ba113c7e7cda91438246e9a20a0dcf663ff4209f4164ce8588b6"
+      }
+    },
+    "PT0_RT0_PE1000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT0_RT0_PE1000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 1000,
+        "initial_temperature_c": 0,
+        "operating_temperature_c": 0
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "e1e6f164a678d560174f3fb767e625a0a58542183bc16d15a56327585e10382f",
+        "pacs-fine.xml": "c07caa42031dedb6b6e7c5edf659c5a101ef53ead0d7d15d31a3070bc73486a0"
+      }
+    },
+    "PT0_RT0_PE3000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT0_RT0_PE3000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 3000,
+        "initial_temperature_c": 0,
+        "operating_temperature_c": 0
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "de2a49b1f79a4b6ec8e2b6672fd1c015b99ba1b089aa2440d951ac3445ba98a1",
+        "pacs-fine.xml": "6ef46bf48332652f3d9caf883353ca1795a98b62cd1e83ab38349d7306741670"
+      }
+    },
+    "PT0_RT0_PE5000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT0_RT0_PE5000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 5000,
+        "initial_temperature_c": 0,
+        "operating_temperature_c": 0
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "50c3da369bd612415a1a81ef0679ee56a6af0265f3a429518cafebeb1a4b17a8",
+        "pacs-fine.xml": "c5d00e312f17e2464e105df131af72caa583fe5c5d16c3e028ba2b032b6c05b6"
+      }
+    },
+    "PT85_RT85_PE300": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT85_RT85_PE300",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 300,
+        "initial_temperature_c": 85,
+        "operating_temperature_c": 85
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "e1a18e598b1d5a050a52149c3d9a5d8084b6a535acc06ed0386c01185ce46d70",
+        "pacs-fine.xml": "365bb0f288635ef7d7bd96fd5d4da05ff9e50c2463099e851eeaae7eb088ac33"
+      }
+    },
+    "PT85_RT85_PE1000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT85_RT85_PE1000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 1000,
+        "initial_temperature_c": 85,
+        "operating_temperature_c": 85
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "62555a64f4e86367da3cc7fd45fad146bab25e715c4e5a2969c36a2b9974a0f5",
+        "pacs-fine.xml": "525563fcd0de55226e44211cfc824926a70cd198c981335ad37280a913dcb634"
+      }
+    },
+    "PT85_RT85_PE3000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT85_RT85_PE3000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 3000,
+        "initial_temperature_c": 85,
+        "operating_temperature_c": 85
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "5bfe53b55943004eb4347b0f16a9f426571f1dc8f78aa2d0286d6abf457b95bd",
+        "pacs-fine.xml": "0f1ea733b44c095a079317636a5d56d7418e794f3374077b6ae1e6e20a1ff533"
+      }
+    },
+    "PT85_RT85_PE5000": {
+      "config_dir": "/home/network/Desktop/Project/PACS/MQSim/outputs/wl178-fixed-temperature-20261210/config/PT85_RT85_PE5000",
+      "settings": {
+        "flash_channels": 4,
+        "chips_per_channel": 2,
+        "dies_per_chip": 1,
+        "planes_per_die": 2,
+        "blocks_per_plane": 1437,
+        "pages_per_block": 534,
+        "page_capacity_bytes": 16384,
+        "logical_sectors": 294665472,
+        "flash_technology": "TLC",
+        "wordline_timings": 178,
+        "pe_levels": [
+          300,
+          1000,
+          3000,
+          5000
+        ],
+        "initial_block_pe_seed": 321,
+        "block_pe_cycles_limit": 10000,
+        "average_read_latency_ns": 102961,
+        "average_program_latency_ns": 1453913,
+        "media_latency_model": "PACS_EXACT_PE",
+        "device_data_caching": "TURNED_OFF",
+        "independent_wordline_multiplane": false,
+        "initial_block_pe_cycles": 5000,
+        "initial_temperature_c": 85,
+        "operating_temperature_c": 85
+      },
+      "prefill": {
+        "target_percent": 90,
+        "planes": 16,
+        "pages_per_plane": 767358,
+        "occupied_pages_per_plane": 690622,
+        "valid_user_data": "All sectors referenced by reads in the normalized trace"
+      },
+      "policy_options": {
+        "pacs-avg": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "true",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        },
+        "pacs-fine": {
+          "PACS_Enabled": "true",
+          "PACS_Request_Level_Enabled": "true",
+          "PACS_Cross_Channel_Enabled": "true",
+          "PACS_Cross_Channel_Adaptive_Enabled": "true",
+          "PACS_Cross_Channel_Gain_Beta": "1",
+          "PACS_Cross_Channel_Search_Budget": "256",
+          "PACS_Use_Average_Latency": "false",
+          "PACS_WL_Decision_Stats": "false",
+          "Workload_Intensity_Stats_Enabled": "true",
+          "Preconditioning_Physical_Page_Occupancy_Percentage": "90",
+          "PACS_Read_Parallelism_Weight": "0",
+          "PACS_Read_Write_Interference_Weight": "0"
+        }
+      },
+      "template_sha256": {
+        "MQSim": "a5de0c04b5c756d8587ed3b70c8a1f96d43b5482ed0c2986bb81430ab29ef18c",
+        "workload.xml": "b747e40414ac5b1611b5d68dfaac151738f006450781527d3dfba75905eade40",
+        "trace_tools.cpp": "126c73cc9235a7a89e3d15bdffe2ad12dc3a56d58b14227711aef5776e74303b",
+        "trace_tools": "1b8972f2017f3a9526bdbe79d00436249372624964a947395ae5b9db6ddaa482",
+        "coefficients/PACS_exact_read_PE_coefficients.csv": "003ccd6d4054d5020c052a03ab377b9af3122c6415c33c8acc1383290a39f798",
+        "coefficients/PACS_exact_program_PE_coefficients.csv": "2b97a9e506860c3e0bf4512619b12d7255600d6eb39802ddddd013f9dda4131f",
+        "pacs-avg.xml": "33a89af89945726d39b1050eecc5750287c2238868acb7c3a876bbded0104773",
+        "pacs-fine.xml": "3082288cb959335e4b46696af6b5e45b35e870d338c45655f7202ba5fd6169d9"
+      }
+    }
+  },
+  "valid_page_temperature_sampling": "Time zero, approximately every 1% of the trace arrival span, and final simulation time."
+}

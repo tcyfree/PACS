@@ -49,6 +49,8 @@ namespace Utils
 		int random_hot_cold_generator_seed;
 		int random_hot_address_generator_seed;
 		std::map<LPA_type, Address_Histogram_Unit> Write_address_access_pattern, Read_address_access_pattern;
+		std::map<LPA_type, page_status_type> Preconditioning_read_sectors;
+		sim_time_type Preconditioning_trace_end_ns = 0;
 		std::set<LPA_type> Write_read_shared_addresses;
 		LHA_type First_Accessed_Address, Last_Accessed_Address, Min_LHA, Max_LHA;
 		LHA_type hot_region_end_lsa;

@@ -2,6 +2,7 @@
 #define FLASH_CHIP_H
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include "../../sim/Sim_Defs.h"
 #include "../../sim/Sim_Event.h"
@@ -51,8 +52,9 @@ namespace NVM
 				formula_model = model;
 			}
 
-			void Set_temperature_manager(const std::shared_ptr<Temperature_Manager>& manager);
-			bool Has_dynamic_temperature() const { return bool(temperature_manager); }
+			void Set_temperature_manager(const std::shared_ptr<Temperature_Manager>& manager,
+				std::function<bool(const Physical_Page_Address&)> page_is_valid = {});
+			bool Has_dynamic_temperature() const { return temperature_manager && !temperature_manager->Is_fixed(); }
 			Nand_Temperature Current_temperature() const;
 			std::size_t Page_index(const Physical_Page_Address& address) const;
 
@@ -100,6 +102,8 @@ namespace NVM
 				this->lastTransferStart = INVALID_TIME;
 			}
 			void Change_memory_status_preconditioning(const NVM_Memory_Address* address, const void* status_info);
+			void Initialize_unmapped_read_page(const Physical_Page_Address& address, LPA_type lpa);
+			void Invalidate_programmed_page(const Physical_Page_Address& address);
 
 			/*Inconsistency*/void Change_fake_memory_status_preconditioning(const NVM_Memory_Address* address, const void* status_info);
 
@@ -229,6 +233,8 @@ namespace NVM
 			std::shared_ptr<const B47R_Latency_Model> formula_model;
 			std::shared_ptr<Temperature_Manager> temperature_manager;
 			std::vector<Nand_Temperature> page_program_temperatures;
+			std::function<bool(const Physical_Page_Address&)> page_is_valid;
+			void set_page_program_temperature(const Physical_Page_Address& address, Nand_Temperature temperature);
 			sim_time_type *_readLatency, *_programLatency, _eraseLatency;
 			sim_time_type _suspendProgramLatency, _suspendEraseLatency;
 			sim_time_type _RBSignalDelayRead, _RBSignalDelayWrite, _RBSignalDelayErase;

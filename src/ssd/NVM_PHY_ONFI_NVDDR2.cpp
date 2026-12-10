@@ -555,6 +555,16 @@ namespace SSD_Components {
 		channels[page_address.ChannelID]->Chips[page_address.ChipID]->Change_memory_status_preconditioning(&page_address, &lpa);
 	}
 
+	void NVM_PHY_ONFI_NVDDR2::Initialize_unmapped_read_page(const NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa)
+	{
+		channels[address.ChannelID]->Chips[address.ChipID]->Initialize_unmapped_read_page(address, lpa);
+	}
+
+	void NVM_PHY_ONFI_NVDDR2::Invalidate_programmed_page(const NVM::FlashMemory::Physical_Page_Address& address)
+	{
+		channels[address.ChannelID]->Chips[address.ChipID]->Invalidate_programmed_page(address);
+	}
+
 	/*Inconsistency*/void NVM_PHY_ONFI_NVDDR2::Change_fake_flash_page_status_for_preconditioning(const NVM::FlashMemory::Physical_Page_Address& page_address, const LPA_type lpa)
 	{
 		channels[page_address.ChannelID]->Chips[page_address.ChipID]->Change_fake_memory_status_preconditioning(&page_address, &lpa);

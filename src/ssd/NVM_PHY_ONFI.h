@@ -40,6 +40,8 @@ namespace SSD_Components
 		/// Provides communication between controller and NVM chips for a simple read/write/erase command.
 		virtual void Send_command_to_chip(std::list<NVM_Transaction_Flash*>& transactionList) = 0;
 		virtual void Change_flash_page_status_for_preconditioning(const NVM::FlashMemory::Physical_Page_Address& page_address, const LPA_type lpa) = 0;
+		virtual void Initialize_unmapped_read_page(const NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa) = 0;
+		virtual void Invalidate_programmed_page(const NVM::FlashMemory::Physical_Page_Address& address) = 0;
 
 		/*Inconsistency*/virtual void Change_fake_flash_page_status_for_preconditioning(const NVM::FlashMemory::Physical_Page_Address& page_address, const LPA_type lpa) = 0;
 

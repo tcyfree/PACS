@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <vector>
 #include <stdexcept>
 #include <ctime>
@@ -44,6 +45,13 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 	device->Preconditioning_required = parameters->Enabled_Preconditioning;
 	if (!device->Preconditioning_required && parameters->Preconditioning_Invalid_Physical_Page_Percentage > 0) {
 		throw std::invalid_argument("Physical invalid-page preconditioning requires Enabled_Preconditioning");
+	}
+	if (parameters->Preconditioning_Physical_Page_Occupancy_Percentage > 0
+		&& (!device->Preconditioning_required || parameters->Preconditioning_Invalid_Physical_Page_Percentage > 0
+			|| parameters->Memory_Type != NVM::NVM_Type::FLASH || parameters->HostInterface_Type != HostInterface_Types::NVME
+			|| parameters->Address_Mapping != SSD_Components::Flash_Address_Mapping_Type::PAGE_LEVEL
+			|| parameters->Caching_Mechanism != SSD_Components::Caching_Mechanism::SIMPLE)) {
+		throw std::invalid_argument("Trace occupancy preconditioning requires Enabled_Preconditioning, NVMe, page mapping, the simple cache, and one occupancy target");
 	}
 	device->Memory_Type = parameters->Memory_Type;
 
@@ -146,7 +154,14 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 				const auto program_file = relative_to_configuration(configuration_file, parameters->Flash_Parameters.PACS_Program_Coefficients_File);
 				try {
 					using namespace NVM::FlashMemory;
-					if (parameters->Flash_Parameters.Temperature_Mode == "DYNAMIC") {
+					if (parameters->Flash_Parameters.Temperature_Mode == "FIXED") {
+						const auto initial = Parse_nand_temperature(parameters->Flash_Parameters.Initial_Temperature);
+						const auto operating = Parse_nand_temperature(parameters->Flash_Parameters.Operating_Temperature);
+						temperature_manager = std::make_shared<Temperature_Manager>(initial, operating);
+						const auto pair = "PT" + parameters->Flash_Parameters.Initial_Temperature
+							+ "_RT" + parameters->Flash_Parameters.Operating_Temperature;
+						formula_model = std::make_shared<B47R_Latency_Model>(pair, erase_count, read_file, program_file);
+					} else if (parameters->Flash_Parameters.Temperature_Mode == "DYNAMIC") {
 						const auto& initial = parameters->Flash_Parameters.Initial_Temperature;
 						const auto profile = relative_to_configuration(configuration_file, parameters->Flash_Parameters.Temperature_Profile_File);
 						temperature_manager = std::make_shared<Temperature_Manager>(profile,
@@ -163,7 +178,19 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			}
 			average_flash_read_latency = formula_model->Initial_mean_read();
 			average_flash_write_latency = formula_model->Initial_mean_program();
-			PRINT_MESSAGE("Using " << media_model << (temperature_manager ? " formula with dynamic temperature" : " formula at " + condition))
+			if (temperature_manager && temperature_manager->Is_fixed()) {
+				PRINT_MESSAGE("Using " << media_model << " formula with fixed operating temperature " << parameters->Flash_Parameters.Operating_Temperature)
+			} else {
+				PRINT_MESSAGE("Using " << media_model << (temperature_manager ? " formula with dynamic temperature" : " formula at " + condition))
+			}
+		}
+		std::function<bool(const NVM::FlashMemory::Physical_Page_Address&)> page_is_valid;
+		if (temperature_manager && temperature_manager->Is_fixed()) {
+			page_is_valid = [this](const NVM::FlashMemory::Physical_Page_Address& address) {
+				auto* plane = fbm->Get_plane_bookkeeping_entry(address);
+				auto* block = &plane->Blocks[address.BlockID];
+				return address.PageID < block->Current_page_write_index && fbm->Is_page_valid(block, address.PageID);
+			};
 		}
 		std::shared_ptr<const Wordline_Read_Latency_Profile> read_profile;
 		const auto& read_tables = parameters->Flash_Parameters.Wordline_Read_Latencies_By_PE;
@@ -231,7 +258,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																		parameters->Flash_Parameters.Suspend_Program_Time, parameters->Flash_Parameters.Suspend_Erase_Time);
 					chips[chip_cntr]->Set_wordline_read_latency_profile(read_profile);
 					chips[chip_cntr]->Set_formula_model(formula_model);
-					if (temperature_manager) chips[chip_cntr]->Set_temperature_manager(temperature_manager);
+					if (temperature_manager) chips[chip_cntr]->Set_temperature_manager(temperature_manager, page_is_valid);
 					Simulator->AddObject(chips[chip_cntr]); //Each simulation object (a child of MQSimEngine::Sim_Object) should be added to the engine
 				}
 				channels[channel_cntr] = new SSD_Components::ONFI_Channel_NVDDR2(channel_cntr, parameters->Chip_No_Per_Channel,
@@ -263,7 +290,8 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 														   parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block,
 														   parameters->Flash_Parameters.Page_Capacity / SECTOR_SIZE_IN_BYTE, average_flash_read_latency, average_flash_write_latency, parameters->Overprovisioning_Ratio,
 														   parameters->Flash_Parameters.Block_PE_Cycles_Limit, parameters->Seed++, parameters->Set_count,
-														   parameters->Preconditioning_Invalid_Physical_Page_Percentage);
+																   parameters->Preconditioning_Invalid_Physical_Page_Percentage,
+																   parameters->Preconditioning_Physical_Page_Occupancy_Percentage);
 		ftl->PHY = (SSD_Components::NVM_PHY_ONFI *)PHY;
 		Simulator->AddObject(ftl);
 		device->Firmware = ftl;
@@ -335,7 +363,9 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 
 		//Step 6: create Flash_Block_Manager
 		const auto& range_starts = parameters->Flash_Parameters.Initial_Block_PE_Range_Starts;
-		if (!range_starts.empty()) {
+		if (parameters->Flash_Parameters.Has_fixed_initial_block_pe()) {
+			initial_block_pe.reset(new SSD_Components::Initial_Block_PE(parameters->Flash_Parameters.Initial_Block_PE_Cycles, initial_pe_seed));
+		} else if (!range_starts.empty()) {
 			initial_block_pe.reset(new SSD_Components::Initial_Block_PE(range_starts,
 				parameters->Flash_Parameters.Block_PE_Cycles_Limit, initial_pe_seed));
 		}
@@ -344,7 +374,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 													  (unsigned int)io_flows->size(), parameters->Flash_Channel_Count, parameters->Chip_No_Per_Channel,
 													  parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 													  parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Page_No_Per_Block,
-													  initial_block_pe.get(), parameters->Dynamic_Wearleveling_Enabled);
+															  initial_block_pe.get(), parameters->Dynamic_Wearleveling_Enabled, bool(page_is_valid));
 		if (initial_block_pe) {
 			PRINT_MESSAGE("Initialized block P/E with seed " << initial_pe_seed)
 		}
@@ -611,6 +641,11 @@ void SSD_Device::Perform_preconditioning(std::vector<Utils::Workload_Statistics 
 		PRINT_MESSAGE("SSD Device preconditioning started .........");
 		this->Firmware->Perform_precondition(workload_stats);
 		this->Cache_manager->Do_warmup(workload_stats);
+		if (temperature_manager && temperature_manager->Is_fixed()) {
+			sim_time_type trace_end = 0;
+			for (const auto* stats : workload_stats) trace_end = std::max(trace_end, stats->Preconditioning_trace_end_ns);
+			temperature_manager->Start_valid_page_sampling(trace_end);
+		}
 		time_t end_time = time(0);
 		uint64_t duration = (uint64_t)difftime(end_time, start_time);
 		PRINT_MESSAGE("Finished preconditioning. Duration of preconditioning: " << duration / 3600 << ":" << (duration % 3600) / 60 << ":" << ((duration % 3600) % 60));
@@ -642,8 +677,8 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 	if (Memory_Type == NVM::NVM_Type::FLASH && !Flash_Parameter_Set::Media_Latency_Model.empty()) {
 		xmlwriter.Write_attribute_string("Media_Latency_Model", Flash_Parameter_Set::Media_Latency_Model);
 		if (temperature_manager) {
-			xmlwriter.Write_attribute_string("Temperature_Mode", "DYNAMIC");
-			temperature_manager->Report(xmlwriter);
+			xmlwriter.Write_attribute_string("Temperature_Mode", temperature_manager->Is_fixed() ? "FIXED" : "DYNAMIC");
+			temperature_manager->Report(xmlwriter, Simulator->Time());
 		} else {
 			xmlwriter.Write_attribute_string("Read_Temperature_Condition", Flash_Parameter_Set::Read_Temperature_Condition);
 		}

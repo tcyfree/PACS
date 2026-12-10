@@ -196,9 +196,15 @@ std::vector<Utils::Workload_Statistics*> Host_System::get_workloads_statistics()
 	}
 
 	for (auto &workload : IO_flows) {
-		Utils::Workload_Statistics* s = new Utils::Workload_Statistics;
-		workload->Get_statistics(*s, ssd_device->Convert_host_logical_address_to_device_address, ssd_device->Find_NVM_subunit_access_bitmap);
-		stats.push_back(s);
+		auto s = std::unique_ptr<Utils::Workload_Statistics>(new Utils::Workload_Statistics);
+		if (Device_Parameter_Set::Preconditioning_Physical_Page_Occupancy_Percentage > 0) {
+			auto* trace = dynamic_cast<Host_Components::IO_Flow_Trace_Based*>(workload);
+			if (!trace) throw std::invalid_argument("Physical page occupancy preconditioning requires trace-based I/O");
+			trace->Get_preconditioning_reads(*s, ssd_device->Get_no_of_LHAs_in_an_NVM_write_unit());
+		} else {
+			workload->Get_statistics(*s, ssd_device->Convert_host_logical_address_to_device_address, ssd_device->Find_NVM_subunit_access_bitmap);
+		}
+		stats.push_back(s.release());
 	}
 
 	return stats;

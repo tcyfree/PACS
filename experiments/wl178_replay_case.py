@@ -100,10 +100,7 @@ def _samples(tool, path, count):
     return total, (total / count / 1e6, int(p99) / 1e6, int(p999) / 1e6)
 
 
-def _verify_temperature_profile(root, profile):
-    _expect(root.findtext('./SSDDevice/Temperature_Mode'), 'DYNAMIC', 'NAND temperature mode')
-    with profile.open(newline='') as file:
-        expected = [(int(row['Time_ns']), int(row['Temperature_C'])) for row in csv.DictReader(file)]
+def _verify_temperature_profile(root, expected):
     phases = []
     for node in root.findall('./SSDDevice/Temperature_Profile/Phase'):
         temperature = int(node.findtext('Temperature_C'))
@@ -126,6 +123,43 @@ def _verify_temperature_profile(root, profile):
     return {'temperature_phases': phases, 'nand_read_pages': reads, 'cross_temperature_read_pages': cross,
             'nand_reads_without_pt': without_pt,
             'cross_temperature_read_ratio': cross / reads_with_pt if reads_with_pt else None}
+
+
+def _verify_fixed_temperature(root, device, initial_valid):
+    initial = int(device.findtext('.//Initial_Temperature'))
+    operating = int(device.findtext('.//Operating_Temperature'))
+    for tag, expected in [('Temperature_Mode', 'FIXED'), ('Initial_Temperature', str(initial)),
+                          ('Operating_Temperature', str(operating))]:
+        _expect(root.findtext('./SSDDevice/' + tag), expected, tag)
+    results = _verify_temperature_profile(root, [(0, operating)])
+    reads_by_pt = results['temperature_phases'][0]['reads_by_pt_c']
+    _expect(sum(reads for pt, reads in reads_by_pt.items() if pt not in (initial, operating)), 0,
+            'NAND reads from pages programmed outside the two configured temperatures')
+    samples = []
+    for node in root.findall('./SSDDevice/Valid_Page_Temperature/Sample'):
+        time, valid, cross = [int(node.get(tag)) for tag in ('Time_ns', 'Valid_Pages', 'Cross_Temperature_Valid_Pages')]
+        if not 0 <= cross <= valid or (initial == operating and cross != 0):
+            raise ValueError(f'Invalid cross-temperature page counts at {time} ns')
+        if samples and (time <= samples[-1]['time_ns'] or cross > samples[-1]['cross_temperature_valid_pages']):
+            raise ValueError(f'Invalid progression of cross-temperature pages at {time} ns')
+        samples.append(dict(time_ns=time, valid_pages=valid, cross_temperature_valid_pages=cross,
+                            cross_temperature_valid_page_ratio=cross / valid if valid else None))
+    if not samples:
+        raise ValueError('Missing physical valid-page temperature samples')
+    _expect(samples[0]['time_ns'], 0, 'first valid-page sample time')
+    _expect(samples[0]['valid_pages'], initial_valid, 'preconditioned programmed valid pages')
+    _expect(samples[0]['cross_temperature_valid_pages'], initial_valid if initial != operating else 0,
+            'preconditioned cross-temperature valid pages')
+    return dict(initial_temperature_c=initial, operating_temperature_c=operating,
+                valid_page_temperature_samples=samples, **results)
+
+
+@lru_cache(maxsize=16)
+def _fixed_pe_fingerprint(cycles, blocks):
+    fingerprint = 14695981039346656037
+    for byte in cycles.to_bytes(4, 'little') * blocks:
+        fingerprint = ((fingerprint ^ byte) * 1099511628211) % (1 << 64)
+    return str(fingerprint)
 
 
 def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
@@ -154,14 +188,20 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
         read_mean = pacs.findtext('Average_Read_Latency_ns')
         program_mean = pacs.findtext('Average_Program_Latency_ns')
     model = device.findtext('.//Media_Latency_Model')
+    fixed_temperature = device.findtext('.//Temperature_Mode') == 'FIXED'
     temperatures = {}
     if model:
         _expect(root.findtext('./SSDDevice/Media_Latency_Model'), model, 'NAND media formula')
-        if temperature_profile is None:
+        if fixed_temperature:
+            temperatures = _verify_fixed_temperature(root, device, int(ftl.get('Precondition_Initial_Valid_Pages')))
+        elif temperature_profile is None:
             _expect(root.findtext('./SSDDevice/Read_Temperature_Condition'),
                     device.findtext('.//Read_Temperature_Condition'), 'NAND formula temperature')
         else:
-            temperatures = _verify_temperature_profile(root, temperature_profile)
+            _expect(root.findtext('./SSDDevice/Temperature_Mode'), 'DYNAMIC', 'NAND temperature mode')
+            with temperature_profile.open(newline='') as file:
+                expected = [(int(row['Time_ns']), int(row['Temperature_C'])) for row in csv.DictReader(file)]
+            temperatures = _verify_temperature_profile(root, expected)
     averages = {}
     if use_average or read_mean is not None:
         if read_mean is None or program_mean is None:
@@ -196,20 +236,34 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
         raise ValueError(f'invalid initial block P/E map fingerprint {fingerprint!r}')
     ranges = [{key.lower(): int(node.get(key)) for key in ('First', 'Last', 'Blocks')}
               for node in wear.findall('Range')]
-    starts = [0, 1000, 3000, 5000]
-    _expect([r['first'] for r in ranges], starts, 'initial P/E ranges')
-    _expect([r['last'] for r in ranges], [n - 1 for n in starts[1:] + [param('Block_PE_Cycles_Limit')]],
-            'initial P/E range ends')
-    if any(r['blocks'] < 1 for r in ranges):
-        raise ValueError(f'invalid initial block P/E ranges {ranges}')
-    _expect(sum(r['blocks'] for r in ranges), planes * param('Block_No_Per_Plane'), 'initial P/E block count')
-    # Independently regenerated with seed 321 in physical address order for these 22,992 blocks.
-    _expect([r['blocks'] for r in ranges], [5761, 5789, 5723, 5719], 'seed 321 P/E range populations')
-    _expect(fingerprint, '14088594684099395307', 'seed 321 initial physical block P/E map')
-    invalid_per_plane = (param('Block_No_Per_Plane') * param('Page_No_Per_Block')
-                         * param('Preconditioning_Invalid_Physical_Page_Percentage') // 100)
+    initial_block_pe = dict(seed=seed, map_fingerprint=fingerprint, ranges=ranges)
+    blocks = planes * param('Block_No_Per_Plane')
+    _expect(sum(r['blocks'] for r in ranges), blocks, 'initial P/E block count')
+    fixed_pe = device.findtext('.//Initial_Block_PE_Cycles')
+    if fixed_pe is None:
+        starts = [0, 1000, 3000, 5000]
+        _expect([r['first'] for r in ranges], starts, 'initial P/E ranges')
+        _expect([r['last'] for r in ranges], [n - 1 for n in starts[1:] + [param('Block_PE_Cycles_Limit')]],
+                'initial P/E range ends')
+        # Independently regenerated with seed 321 in physical address order for these 22,992 blocks.
+        _expect([r['blocks'] for r in ranges], [5761, 5789, 5723, 5719], 'seed 321 P/E range populations')
+        _expect(fingerprint, '14088594684099395307', 'seed 321 initial physical block P/E map')
+    else:
+        cycles = int(fixed_pe)
+        _expect(wear.findtext('Fixed_Cycles'), fixed_pe, 'uniform initial P/E cycles')
+        _expect(ranges, [dict(first=cycles, last=cycles, blocks=blocks)], 'uniform physical block P/E')
+        _expect(fingerprint, _fixed_pe_fingerprint(cycles, blocks), 'uniform physical block P/E map')
+        initial_block_pe['fixed_cycles'] = cycles
     invalid = int(ftl.get('Precondition_Initial_Invalid_Pages'))
-    _expect(invalid, planes * invalid_per_plane, 'preconditioned invalid pages')
+    occupancy = device.findtext('Preconditioning_Physical_Page_Occupancy_Percentage')
+    pages_per_plane = param('Block_No_Per_Plane') * param('Page_No_Per_Block')
+    if occupancy is None:
+        _expect(invalid, planes * (pages_per_plane * param('Preconditioning_Invalid_Physical_Page_Percentage') // 100),
+                'preconditioned invalid pages')
+    else:
+        valid = int(ftl.get('Precondition_Initial_Valid_Pages'))
+        _expect(invalid + valid, planes * (pages_per_plane * int(occupancy) // 100), 'preconditioned physical occupancy')
+        _expect(ftl.get('Reads_Mapped_On_Demand'), '0', 'reads whose LPA was omitted from preconditioning')
     transactions = int(root.findtext('.//SSDDevice.IO_Stream/Total_Write_Transactions'))
     _expect(transactions, meta['write_pages'], 'host write page transactions')
     gc = int(ftl.get('Total_GC_Executions'))
@@ -217,7 +271,7 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
         'requests_completed': reads + writes, 'reads': reads, 'writes': writes,
         'host_write_page_transactions': transactions, 'gc_executions': gc,
         'initial_invalid_pages': invalid, 'program_latency_source': latency_source if pacs is not None else None,
-        'initial_block_pe': {'seed': seed, 'map_fingerprint': fingerprint, 'ranges': ranges}, **averages, **temperatures,
+        'initial_block_pe': initial_block_pe, **averages, **temperatures,
     }, int(flow.findtext('Total_Device_Response_Time'))
 
 
@@ -239,7 +293,8 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     if model == PACS_EXACT_MODEL:
         identity['coefficients_sha256'] = {tag: _fingerprint(path) for tag, path in coefficient_files(device, config).items()}
     temperature_profile = None
-    if device.findtext('.//Temperature_Mode') == 'DYNAMIC':
+    temperature_mode = device.findtext('.//Temperature_Mode')
+    if temperature_mode == 'DYNAMIC':
         temperature_profile = (config.parent / device.findtext('.//Temperature_Profile_File')).resolve(strict=True)
         identity['temperature_profile_sha256'] = _fingerprint(temperature_profile)
     metrics_path, archive = output / 'metrics.json', output / 'result.xml.gz'
@@ -250,11 +305,16 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         if archive.is_file() and prior.get('result_xml_sha256') == _sha256(archive):
             return prior
 
-    if temperature_profile is None:
+    if temperature_mode == 'FIXED':
+        initial, operating, cycles = (device.findtext('.//' + tag) for tag in
+                                      ('Initial_Temperature', 'Operating_Temperature', 'Initial_Block_PE_Cycles'))
+        _expect(f'PT{initial}_RT{operating}_PE{cycles}', condition, 'fixed temperature pair and initial P/E')
+    elif temperature_profile is None:
         _expect(device.findtext('.//Read_Temperature_Condition'), condition, 'selected temperature')
     _expect(device.findtext('Seed'), '321', 'device seed')
-    _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
-            ['0', '1000', '3000', '5000'], 'initial P/E range starts')
+    if device.find('.//Initial_Block_PE_Cycles') is None:
+        _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
+                ['0', '1000', '3000', '5000'], 'initial P/E range starts')
     average_flag = device.findtext(AVERAGE_LATENCY_FLAG, device.findtext('PACS_Use_Average_Program_Latency'))
     if mode == 'baseline':
         _expect(device.findtext('PACS_Enabled'), 'false', 'Baseline configuration')
@@ -287,7 +347,9 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         lines = log_path.read_text(errors='replace')
         if result.returncode:
             raise RuntimeError(f'MQSim exited {result.returncode}; see {log_path}\n{lines[-1200:]}')
-        if temperature_profile is not None:
+        if temperature_mode == 'FIXED':
+            timing_messages = [f'Using {model} formula with fixed operating temperature {operating}']
+        elif temperature_profile is not None:
             timing_messages = [f'Using {model} formula with dynamic temperature']
         elif model:
             timing_messages = [f'Using {model} formula at {condition}']
