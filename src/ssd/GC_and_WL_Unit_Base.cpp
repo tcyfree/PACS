@@ -44,6 +44,8 @@ namespace SSD_Components
 		PlaneBookKeepingType* pbke = &(_my_instance->block_manager->plane_manager[transaction->Address.ChannelID][transaction->Address.ChipID][transaction->Address.DieID][transaction->Address.PlaneID]);
 
 		switch (transaction->Source) {
+			case Transaction_Source_Type::HSAP_REWRITE:
+				return; // HsaP releases both physical pages after its relocation finishes.
 			case Transaction_Source_Type::USERIO:
 			case Transaction_Source_Type::MAPPING:
 			case Transaction_Source_Type::CACHE:
@@ -313,7 +315,9 @@ namespace SSD_Components
 			|| ((&plane_record->Blocks[gc_wl_candidate_block_id]) == plane_record->Translation_wf[stream_id])
 			|| ((&plane_record->Blocks[gc_wl_candidate_block_id]) == plane_record->GC_wf[stream_id])
 			|| (!plane_record->DLV_strong_wf.empty()
-				&& &plane_record->Blocks[gc_wl_candidate_block_id] == plane_record->DLV_strong_wf[stream_id])) {
+				&& &plane_record->Blocks[gc_wl_candidate_block_id] == plane_record->DLV_strong_wf[stream_id])
+			|| (!plane_record->HsaP_aligned_wf.empty()
+				&& &plane_record->Blocks[gc_wl_candidate_block_id] == plane_record->HsaP_aligned_wf[stream_id])) {
 
 			//std::cout << "return1" << std::endl;
 			// if (!gc_or_wl) {
@@ -336,6 +340,7 @@ namespace SSD_Components
 
 	//The block shouldn't have an ongoing program request (all pages must already be written)
 	/*WL*/	//新增了if(gc_or_wl)语句，原本没有
+	if (plane_record->Blocks[gc_wl_candidate_block_id].HsaP_rewrite_source) return false;
 	if (plane_record->Blocks[gc_wl_candidate_block_id].Ongoing_user_program_count > 0) {
 		if (!gc_or_wl) {
 			// std::cout << plane_record->Translation_wf[0]->BlockID << " TS WF" << std::endl;

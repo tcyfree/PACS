@@ -16,6 +16,7 @@
 #include "TSU_Base.h"
 #include "TSU_Priority_OutOfOrder.h"
 #include "Data_Cache_Manager_Flash_Simple.h"
+#include "HsaP.h"
 
 namespace SSD_Components
 {
@@ -149,6 +150,7 @@ namespace SSD_Components
 	{
 		friend class GC_and_WL_Unit_Page_Level;
 		friend class DLV;
+		friend class HsaP;
 	public:
 		Address_Mapping_Unit_Page_Level(const sim_object_id_type& id, FTL* ftl, NVM_PHY_ONFI* flash_controller, Flash_Block_Manager_Base* block_manager,
 			bool ideal_mapping_table, unsigned int cmt_capacity_in_byte, Flash_Plane_Allocation_Scheme_Type PlaneAllocationScheme,
@@ -164,6 +166,7 @@ namespace SSD_Components
 		void Validate_simulation_config();
 		void Execute_simulator_event(MQSimEngine::Sim_Event*);
 		void Enable_dlv(Flash_Block_Manager& blocks, NVM::FlashMemory::DLV_Media& media);
+		void Enable_hsap(unsigned int seed, HsaP_Options options);
 
 		void Allocate_address_for_preconditioning(const stream_id_type stream_id, std::map<LPA_type, page_status_type>& lpa_list, std::vector<double>& steady_state_distribution);
 		void Precondition_trace_reads(stream_id_type stream_id, const std::map<LPA_type, page_status_type>& read_sectors,
@@ -202,6 +205,12 @@ namespace SSD_Components
 		static Address_Mapping_Unit_Page_Level* _my_instance;
 		PACS* pacs = nullptr;
 		std::unique_ptr<DLV> dlv;
+		std::unique_ptr<HsaP> hsap;
+		PPA_type hsap_rewrite_source = NO_PPA;
+		void align_hsap_writes(const std::list<NVM_Transaction*>& transactions);
+		HsaP::Rewrite_Result start_hsap_rewrite(stream_id_type stream, LPA_type lpa);
+		bool prepare_hsap_rewrite_program(NVM_Transaction_Flash_WR& write);
+		void complete_hsap_rewrite(const NVM_Transaction_Flash& transaction);
 		bool get_dlv_target(const NVM_Transaction_Flash& transaction, NVM::FlashMemory::Physical_Page_Address& address);
 		void dispatch_transactions(const std::list<NVM_Transaction*>& transactions);
 		unsigned int cmt_capacity;

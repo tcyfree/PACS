@@ -10,6 +10,7 @@
 #include "../ssd/ONFI_Channel_Base.h"
 #include "../ssd/GC_and_WL_Unit_Page_Level.h"
 #include "../ssd/PACS.h"
+#include "../ssd/HsaP.h"
 #include "../nvm_chip/NVM_Types.h"
 #include "Parameter_Set_Base.h"
 #include "Flash_Parameter_Set.h"
@@ -48,6 +49,8 @@ public:
 	static bool LEPA_WL_Aware_Enabled;
 	static bool QSTR_MED_Enabled;
 	static bool DLV_Enabled;
+	static bool HsaP_Enabled;
+	static SSD_Components::HsaP_Options HsaP_Config;
 	static bool Independent_Wordline_Multiplane;
 	static SSD_Components::Flash_Scheduling_Type Transaction_Scheduling_Policy;
 	static double Overprovisioning_Ratio;//The ratio of spare space with respect to the whole available storage space of SSD

@@ -286,6 +286,11 @@ void TSU_Priority_OutOfOrder::Schedule()
          it != transaction_receive_slots.end();
          it++)
     {
+        if ((*it)->Source == Transaction_Source_Type::HSAP_REWRITE)
+        {
+            hsap_rewrites.push_back(*it);
+            continue;
+        }
         switch ((*it)->Type)
         {
         case Transaction_Type::READ:
@@ -405,23 +410,7 @@ void TSU_Priority_OutOfOrder::Schedule()
     {
         if (_NVMController->Get_channel_status(channelID) == BusChannelStatus::IDLE)
         {
-            for (unsigned int i = 0; i < chip_no_per_channel; i++)
-            {
-                NVM::FlashMemory::Flash_Chip *chip = _NVMController->Get_chip(channelID, Round_robin_turn_of_channel[channelID]);
-                //The TSU does not check if the chip is idle or not since it is possible to suspend a busy chip and issue a new command
-                if (!service_read_transaction(chip))
-                {
-                    if (!service_write_transaction(chip))
-                    {
-                        service_erase_transaction(chip);
-                    }
-                }
-                Round_robin_turn_of_channel[channelID] = (flash_chip_ID_type)(Round_robin_turn_of_channel[channelID] + 1) % chip_no_per_channel;
-                if (_NVMController->Get_channel_status(chip->ChannelID) != BusChannelStatus::IDLE)
-                {
-                    break;
-                }
-            }
+            handle_channel_idle_signal(channelID);
         }
     }
 }
@@ -682,9 +671,9 @@ bool TSU_Priority_OutOfOrder::service_write_transaction(NVM::FlashMemory::Flash_
         return false;
     }
 
-    issue_command_to_chip(sourceQueue1, sourceQueue2, Transaction_Type::WRITE, suspensionRequired);
+    const bool issued = issue_command_to_chip(sourceQueue1, sourceQueue2, Transaction_Type::WRITE, suspensionRequired);
 
-    return true;
+    return !Get_hsap() || issued;
 }
 
 bool TSU_Priority_OutOfOrder::service_erase_transaction(NVM::FlashMemory::Flash_Chip *chip)

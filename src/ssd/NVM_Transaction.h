@@ -11,7 +11,7 @@ namespace SSD_Components
 	class User_Request;
 	
 	enum class Transaction_Type { READ = 0, WRITE, ERASE, UNKOWN };
-	enum class Transaction_Source_Type { USERIO, CACHE, GC_WL, MAPPING };
+	enum class Transaction_Source_Type { USERIO, CACHE, GC_WL, MAPPING, HSAP_REWRITE };
 
 	class NVM_Transaction
 	{

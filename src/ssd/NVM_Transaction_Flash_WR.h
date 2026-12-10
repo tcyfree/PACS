@@ -35,6 +35,8 @@ namespace SSD_Components
 		data_timestamp_type DataTimeStamp;
 		WriteExecutionModeType ExecutionMode;
 		bool DLV_prefer_fast = false;
+		bool HsaP_pcwd = false;
+		uint64_t HsaP_aligned_group = 0;
 	};
 }
 

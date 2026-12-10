@@ -206,9 +206,11 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     policy_device.find(AVERAGE_LATENCY_FLAG).text = str(mode == "pacs-avg").lower()
                 if mode == "dlv":
                     ET.SubElement(policy_device, "DLV_Enabled").text = "true"
+                elif mode == "hsap":
+                    ET.SubElement(policy_device, "HsaP_Enabled").text = "true"
                 filename = mode + ".xml"
                 policies[mode] = {node.tag: node.text for node in policy_device if
-                                  node.tag.startswith(("PACS_", "Preconditioning_")) or
+                                  node.tag.startswith(("PACS_", "HsaP_", "Preconditioning_")) or
                                   node.tag in ("DLV_Enabled", "Workload_Intensity_Stats_Enabled")}
                 derived = temp / filename
                 policy_tree.write(derived, encoding="utf-8", xml_declaration=True)

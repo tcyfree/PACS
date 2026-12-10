@@ -24,6 +24,8 @@ namespace SSD_Components
 			bool strong, unsigned int offset);
 		void Allocate_block_and_page_in_plane_for_user_write(stream_id_type stream_id,
 			NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa, bool dlv_fast = false) override;
+		void Allocate_hsap_aligned_page(stream_id_type stream,
+			NVM::FlashMemory::Physical_Page_Address& address);
 
 		/*Inconsistency*/void Allocate_block_and_page_in_plane_for_precondition(const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa);
 		

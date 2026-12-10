@@ -41,6 +41,7 @@ namespace SSD_Components
 		stream_id_type Stream_id = NO_STREAM;
 		bool Holds_mapping_data = false;
 		bool DLV_strong = false;
+		bool HsaP_rewrite_source = false;
 		bool Has_ongoing_gc_wl = false;
 
 		/**/bool Has_ongoing_wl = false;
@@ -68,6 +69,7 @@ namespace SSD_Components
 		Block_Pool_Slot_Type** Data_wf, ** GC_wf; //The write frontier blocks for data and GC pages. MQSim adopts Double Write Frontier approach for user and GC writes which is shown very advantages in: B. Van Houdt, "On the necessity of hot and cold data identification to reduce the write amplification in flash - based SSDs", Perf. Eval., 2014
 		Block_Pool_Slot_Type** Translation_wf; //The write frontier blocks for translation GC pages
 		std::vector<Block_Pool_Slot_Type*> DLV_strong_wf;
+		std::vector<Block_Pool_Slot_Type*> HsaP_aligned_wf;
 		unsigned int DLV_free_strong_blocks = 0;
 		std::queue<flash_block_ID_type> Block_usage_history;//A fifo queue that keeps track of flash blocks based on their usage history
 		std::set<flash_block_ID_type> Ongoing_erase_operations;

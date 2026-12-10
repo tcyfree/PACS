@@ -469,12 +469,19 @@ namespace SSD_Components
 	void Address_Mapping_Unit_Page_Level::Execute_simulator_event(MQSimEngine::Sim_Event* event)
 	{
 		if (dlv) dlv->Dispatch();
+		if (hsap) hsap->Start_rewrite();
 	}
 
 	void Address_Mapping_Unit_Page_Level::Enable_dlv(Flash_Block_Manager& blocks, NVM::FlashMemory::DLV_Media& media)
 	{
 		dlv.reset(new DLV(*this, blocks, *static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller), media));
 		ftl->TSU->Set_dlv(dlv.get());
+	}
+
+	void Address_Mapping_Unit_Page_Level::Enable_hsap(unsigned int seed, HsaP_Options options)
+	{
+		hsap.reset(new HsaP(*this, seed, options));
+		ftl->TSU->Set_hsap(hsap.get());
 	}
 
 	void Address_Mapping_Unit_Page_Level::Store_mapping_table_on_flash_at_start()
@@ -552,6 +559,141 @@ namespace SSD_Components
 			domain.Chip_ids[(lpa / domain.Channel_no) % domain.Chip_no],
 			domain.Die_ids[(lpa / (domain.Chip_no * domain.Channel_no)) % domain.Die_no],
 			domain.Plane_ids[(lpa / (domain.Die_no * domain.Chip_no * domain.Channel_no)) % domain.Plane_no]);
+	}
+
+	static Physical_Page_Address pcwd_target(LPA_type lpa, const AddressMappingDomain& domain)
+	{
+		const auto plane = domain.Plane_ids[lpa % domain.Plane_no];
+		return Physical_Page_Address(domain.Channel_ids[(lpa / domain.Plane_no) % domain.Channel_no],
+			domain.Chip_ids[(lpa / (domain.Plane_no * domain.Channel_no)) % domain.Chip_no],
+			domain.Die_ids[(lpa / (domain.Plane_no * domain.Channel_no * domain.Chip_no)) % domain.Die_no], plane);
+	}
+
+	void Address_Mapping_Unit_Page_Level::align_hsap_writes(const std::list<NVM_Transaction*>& transactions)
+	{
+		if (plane_no_per_die < 2 || transactions.size() < plane_no_per_die) return;
+		const auto stream = transactions.front()->Stream_id;
+		auto& domain = *domains[stream];
+		if (domain.Plane_no != plane_no_per_die) return;
+
+		using Die = std::array<unsigned int, 3>;
+		std::map<Die, std::vector<std::vector<NVM_Transaction_Flash_WR*>>> candidates;
+		for (auto* transaction : transactions) {
+			auto* write = static_cast<NVM_Transaction_Flash_WR*>(transaction);
+			write->Address = write->HsaP_pcwd ? pcwd_target(write->LPA, domain) : cwdp_target(write->LPA, domain);
+			const auto& address = write->Address;
+			auto& by_plane = candidates[{{address.ChannelID, address.ChipID, address.DieID}}];
+			if (by_plane.empty()) by_plane.resize(plane_no_per_die);
+			by_plane[address.PlaneID].push_back(write);
+		}
+		for (const auto& die : candidates) {
+			const auto& by_plane = die.second;
+			const auto stripes = std::min_element(by_plane.begin(), by_plane.end(),
+				[](const std::vector<NVM_Transaction_Flash_WR*>& lhs, const std::vector<NVM_Transaction_Flash_WR*>& rhs) {
+					return lhs.size() < rhs.size();
+				})->size();
+			for (std::size_t i = 0; i < stripes; ++i) {
+				bool writable = true;
+				for (const auto& plane : by_plane) {
+					const auto& page = *plane[i];
+					writable = writable && !is_lpa_locked_for_gc(stream, page.LPA)
+						&& domain.Mapping_entry_accessible(ideal_mapping_table, stream, page.LPA)
+						&& !ftl->GC_and_WL_Unit->Stop_servicing_writes(page.Address);
+				}
+				if (!writable) continue;
+				const auto group = hsap->Record_aligned_group(plane_no_per_die);
+				for (const auto& plane : by_plane) {
+					auto* page = plane[i];
+					page->HsaP_aligned_group = group;
+					if (!query_cmt(page) || page->Address.PageID != by_plane.front()[i]->Address.PageID) {
+						throw std::logic_error("HsaP aligned stripe could not be allocated at one page offset");
+					}
+				}
+				// GC must see all the new mappings before it can choose a victim.
+				if (by_plane.front()[i]->Address.PageID == 0) {
+					for (const auto& plane : by_plane) {
+						const auto& address = plane[i]->Address;
+						ftl->GC_and_WL_Unit->Check_gc_required(block_manager->Get_pool_size(address), address);
+					}
+				}
+			}
+		}
+	}
+
+	HsaP::Rewrite_Result Address_Mapping_Unit_Page_Level::start_hsap_rewrite(stream_id_type stream, LPA_type lpa)
+	{
+		using Result = HsaP::Rewrite_Result;
+		if (is_lpa_locked_for_gc(stream, lpa)) return Result::BUSY;
+		PPA_type source;
+		page_status_type sectors;
+		Get_data_mapping_info_for_gc(stream, lpa, source, sectors);
+		if (source == NO_PPA || sectors == 0) return Result::UNNECESSARY;
+		const auto old = Convert_ppa_to_address(source);
+		const auto destination = cwdp_target(lpa, *domains[stream]);
+		if (old.ChannelID == destination.ChannelID && old.ChipID == destination.ChipID
+			&& old.DieID == destination.DieID && old.PlaneID == destination.PlaneID) return Result::UNNECESSARY;
+		const auto* phy = static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
+		auto& source_block = block_manager->Get_plane_bookkeeping_entry(old)->Blocks[old.BlockID];
+		if (source_block.Has_ongoing_gc_wl || source_block.Ongoing_user_program_count || source_block.Ongoing_user_read_count
+			|| ftl->GC_and_WL_Unit->Stop_servicing_writes(destination)
+			|| !phy->Get_die_load_snapshot(old).idle || !phy->Get_die_load_snapshot(destination).idle) return Result::BUSY;
+
+		// Keep the old PPA mapped and protected until the replacement has been programmed.
+		Set_barrier_for_accessing_lpa(stream, lpa);
+		source_block.HsaP_rewrite_source = true;
+		hsap_rewrite_source = source;
+		block_manager->Read_transaction_issued(old);
+		const auto bytes = count_sector_no_from_status_bitmap(sectors) * SECTOR_SIZE_IN_BYTE;
+		auto* read = new NVM_Transaction_Flash_RD(Transaction_Source_Type::HSAP_REWRITE, stream, bytes, lpa,
+			source, old, nullptr, 0, nullptr, sectors, Simulator->Time());
+		read->RelatedWrite = new NVM_Transaction_Flash_WR(Transaction_Source_Type::HSAP_REWRITE, stream, bytes, lpa,
+			NO_PPA, destination, nullptr, 0, read, sectors, Simulator->Time());
+		ftl->TSU->Prepare_for_transaction_submit();
+		ftl->TSU->Submit_transaction(read);
+		ftl->TSU->Schedule();
+		return Result::STARTED;
+	}
+
+	bool Address_Mapping_Unit_Page_Level::prepare_hsap_rewrite_program(NVM_Transaction_Flash_WR& write)
+	{
+		auto& destination = write.Address;
+		const auto* phy = static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
+		if (ftl->GC_and_WL_Unit->Stop_servicing_writes(destination) || !phy->Get_die_load_snapshot(destination).idle) return false;
+		block_manager->Allocate_block_and_page_in_plane_for_user_write(write.Stream_id, destination, write.LPA);
+		write.PPA = Convert_address_to_ppa(destination);
+		return true;
+	}
+
+	void Address_Mapping_Unit_Page_Level::complete_hsap_rewrite(const NVM_Transaction_Flash& transaction)
+	{
+		if (transaction.Type == Transaction_Type::READ) {
+			const auto& read = static_cast<const NVM_Transaction_Flash_RD&>(transaction);
+			block_manager->Read_transaction_serviced(read.Address);
+			auto* write = read.RelatedWrite;
+			write->RelatedRead = nullptr;
+			write->Content = read.Content;
+			ftl->TSU->Prepare_for_transaction_submit();
+			ftl->TSU->Submit_transaction(write);
+			ftl->TSU->Schedule();
+			return;
+		}
+		const auto& write = static_cast<const NVM_Transaction_Flash_WR&>(transaction);
+		const auto old = Convert_ppa_to_address(hsap_rewrite_source);
+		auto& domain = *domains[write.Stream_id];
+		const bool use_gmt = ideal_mapping_table || !domain.Mapping_entry_accessible(ideal_mapping_table, write.Stream_id, write.LPA);
+		if (domain.Get_ppa(use_gmt, write.Stream_id, write.LPA, false) != hsap_rewrite_source) {
+			throw std::logic_error("HsaP rewrite source changed during relocation");
+		}
+		const auto& address = write.Address;
+		flash_controller->Set_metadata(address.ChannelID, address.ChipID, address.DieID, address.PlaneID,
+			address.BlockID, address.PageID, write.LPA);
+		domain.Update_mapping_info(use_gmt, write.Stream_id, write.LPA, write.PPA, write.write_sectors_bitmap);
+		block_manager->Invalidate_page_in_block(write.Stream_id, old);
+		block_manager->Get_plane_bookkeeping_entry(old)->Blocks[old.BlockID].HsaP_rewrite_source = false;
+		block_manager->Program_transaction_serviced(address);
+		hsap_rewrite_source = NO_PPA;
+		++Stats::write_to_nand;
+		Remove_barrier_for_accessing_lpa(write.Stream_id, write.LPA);
 	}
 
 	bool Address_Mapping_Unit_Page_Level::get_dlv_target(const NVM_Transaction_Flash& transaction,
@@ -640,6 +782,11 @@ namespace SSD_Components
 		if (observe_write) {
 			record_write_load(transactionList, *phy);
 		}
+		if (hsap && first && first->Source == Transaction_Source_Type::USERIO && first->UserIORequest
+			&& &transactionList == &first->UserIORequest->Transaction_list) {
+			hsap->Begin_request(*first->UserIORequest);
+			if (first->Type == Transaction_Type::WRITE) align_hsap_writes(transactionList);
+		}
 		const bool adaptive_single_page = transactionList.size() == 1 && pacs && pacs->Adaptive_options().enabled;
 		const auto plan = pacs && pacs->Request_level_enabled() && (transactionList.size() > 1 || adaptive_single_page)
 			? plan_pacs_request(transactionList) : PACS_Write_Plan{};
@@ -650,9 +797,16 @@ namespace SSD_Components
 			it != transactionList.end(); ) {
 			auto* transaction = static_cast<NVM_Transaction_Flash*>(*(it++));
 			const auto* target = plan.addresses.empty() ? nullptr : &plan.addresses[next_target++];
-			if (is_lpa_locked_for_gc(transaction->Stream_id, transaction->LPA)) {
-				manage_user_transaction_facing_barrier(transaction);
-			} else if (query_cmt(transaction, target) && (target || observe_write)) {
+			// The aligned stripes already have their physical addresses.
+			bool placed = hsap && transaction->Physical_address_determined;
+			if (!placed) {
+				if (is_lpa_locked_for_gc(transaction->Stream_id, transaction->LPA)) {
+					manage_user_transaction_facing_barrier(transaction);
+					continue;
+				}
+				placed = query_cmt(transaction, target);
+			}
+			if (placed && (target || observe_write)) {
 				const auto original = cwdp_target(transaction->LPA, *domains[transaction->Stream_id]);
 				const auto& address = transaction->Address;
 				const bool channel_changed = address.ChannelID != original.ChannelID;
@@ -1237,7 +1391,7 @@ namespace SSD_Components
 
 		switch (domain->PlaneAllocationScheme) {
 			case Flash_Plane_Allocation_Scheme_Type::CWDP:{
-				targetAddress = cwdp_target(lpn, *domain);
+				targetAddress = transaction->HsaP_pcwd ? pcwd_target(lpn, *domain) : cwdp_target(lpn, *domain);
 
 				if (pacs && transaction->Source == Transaction_Source_Type::USERIO && transaction->UserIORequest) {
 					if (planned_address && !ftl->GC_and_WL_Unit->Stop_servicing_writes(*planned_address)) {
@@ -2201,6 +2355,8 @@ namespace SSD_Components
 
 			/*Inconsistency*/block_manager->Allocate_block_and_page_in_plane_for_gc_write(transaction->Stream_id, transaction->Address, transaction->LPA);
 
+		} else if (transaction->HsaP_aligned_group) {
+			static_cast<Flash_Block_Manager*>(block_manager)->Allocate_hsap_aligned_page(transaction->Stream_id, transaction->Address);
 		} else {
 			//block_manager->Allocate_block_and_page_in_plane_for_user_write(transaction->Stream_id, transaction->Address);
 
@@ -2215,6 +2371,7 @@ namespace SSD_Components
 		domain->Update_mapping_info(ideal_mapping_table, transaction->Stream_id, transaction->LPA, transaction->PPA,
 			((NVM_Transaction_Flash_WR*)transaction)->write_sectors_bitmap | domain->Get_page_status(ideal_mapping_table, transaction->Stream_id, transaction->LPA));
 		if (!is_for_gc && (transaction->Source == Transaction_Source_Type::USERIO || transaction->Source == Transaction_Source_Type::CACHE)) {
+			if (hsap) hsap->Record_write(*transaction);
 			if (auto* lepa = ftl->TSU->Get_lepa()) {
 				lepa->Allocate_write(*transaction);
 			}

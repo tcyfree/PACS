@@ -259,6 +259,25 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 
 单独运行可在设备 XML 中启用 `DLV_Enabled`，关闭 PACS、LEPA 和 QSTR-MED，移除 `Device_Parameter_Set` 下的 PACS 分配选项。`PACS_EXACT_PE` 的系数路径位于 `Flash_Parameter_Set`。结果 XML 的 `DLV` 节点记录重排请求数、按截止时间派发的请求数、快写页数、感测表更新数及跳过的感测尝试。回放脚本检查读写请求全部完成，并将计数保存到 `metrics.json`。
 
+## HsaP
+
+HsaP 按 Zhou 等 §V 实现混合静态分配、Plane 重分配和数据重写。进入 FTL 的在途主机写请求低于 32 时使用 CWDP。达到阈值后，每笔写请求按在线权重选择一次 CWDP 或 PCWD。每 10 ms 用式 (5) 比较混合分配阶段两种策略的请求内平均等待时间，并按采样的总 I/O 深度归一化。差异超过 5% 时按算法 2 的奖励更新权重。初始 CWDP 概率设为 0.5，学习率设为 0.1，每次更新后衰减 2%。CWDP 获奖分支按正文指定的方向，用两种策略互补的概率归一化。[Zhou 等，TPDS 2024，§V](https://doi.org/10.1109/TPDS.2024.3407367)
+
+同一笔写覆盖一个 Die 的所有 Plane 且各页可立即分配时，先从独立的对齐写指针分配相同页偏移，再发出多平面 NAND Program。其它页在各自目标 Plane 的常规写指针分配。读队列中同 Die、同页偏移、不同 Plane 的读页可合成多平面 Read。
+
+PCWD 写请求在第一次后续读取时记录时间戳，此后读取按式 (6) 以 0.8 权重更新读间隔的移动平均。平均间隔在设定窗口内时，控制器按 CWDP 低优先级重写。重写经过 NAND 读和编程，编程完成后换绑逻辑地址。请求中的数据被覆盖时清除相应的寿命记录。默认重写窗口为 10–1000 秒，可在设备 XML 中用 `HsaP_Rewrite_Min_ns`、`HsaP_Rewrite_Max_ns` 调整。论文的 TenCloud 实验可将下限设为 `100000000000` ns。队列阈值可用 `HsaP_HIL_Threshold` 调整。
+
+从 MQSim 目录运行以下命令，使用 WL178 的几何、`PACS_EXACT_PE` 介质模型、seed 321 随机初始 P/E 和 90% 物理占用率。
+
+```bash
+make -j6
+python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 \
+  --policies baseline pacs-fine hsap --trace 1707_4 --jobs 3
+```
+
+手工配置时启用 `HsaP_Enabled`，关闭 PACS、LEPA、QSTR-MED、DLV 及各自附属选项。设备使用 `PAGE_LEVEL`、`CWDP`、`PRIORITY_OUT_OF_ORDER`，`Independent_Wordline_Multiplane=false`、`CMD_Suspension_Support=NONE` 和 `Device_Level_Data_Caching_Mode=TURNED_OFF`。结果 XML 中的 `HsaP` 节点记录策略选择次数、权重更新、多平面命令及重写页数，WL178 回放将这些指标写入 `metrics.json`。
+
 ## LEPA
 
 LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写、擦除事务估计 die 负载。它先按 CWD 找静态目标，在达到一个编程时延的负载差时选择负载最低的可用 die，再按该 die 的写 plane 指针选 plane。

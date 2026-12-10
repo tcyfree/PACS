@@ -23,6 +23,7 @@ enum class Flash_Scheduling_Type
 class FTL;
 class QSTR_MED;
 class DLV;
+class HsaP;
 class TSU_Base : public MQSimEngine::Sim_Object
 {
 public:
@@ -66,7 +67,9 @@ public:
 				pacs->Queue_program(transaction->Address);
 			}
 		}
-		if (_NVMController->Tracks_flash_queue()) {
+		// The rewrite's program address is assigned when the scheduler can issue it.
+		if (_NVMController->Tracks_flash_queue()
+			&& !(transaction->Source == Transaction_Source_Type::HSAP_REWRITE && transaction->Type == Transaction_Type::WRITE)) {
 			_NVMController->Update_flash_queue(*transaction, true);
 		}
 		if (lepa) {
@@ -81,6 +84,8 @@ public:
 	const QSTR_MED* Get_qstr_med() const { return qstr_med; }
 	void Set_dlv(DLV* policy) { dlv = policy; }
 	const DLV* Get_dlv() const { return dlv; }
+	void Set_hsap(HsaP* policy) { hsap = policy; }
+	const HsaP* Get_hsap() const { return hsap; }
 
 	/* Shedules the transactions currently stored in inputTransactionSlots. The transactions could
 		* be mixes of reads, writes, and erases.
@@ -105,6 +110,7 @@ protected:
 	static TSU_Base *_my_instance;
 	std::list<NVM_Transaction_Flash *> transaction_receive_slots;  //Stores the transactions that are received for sheduling
 	std::list<NVM_Transaction_Flash *> transaction_dispatch_slots; //Used to submit transactions to the channel controller
+	Flash_Transaction_Queue hsap_rewrites;
 	virtual bool service_read_transaction(NVM::FlashMemory::Flash_Chip *chip) = 0;
 	virtual bool service_write_transaction(NVM::FlashMemory::Flash_Chip *chip) = 0;
 	virtual bool service_erase_transaction(NVM::FlashMemory::Flash_Chip *chip) = 0;
@@ -127,6 +133,11 @@ private:
 	std::unique_ptr<LEPA> lepa;
 	QSTR_MED* qstr_med = nullptr;
 	DLV* dlv = nullptr;
+	HsaP* hsap = nullptr;
+	bool issue_hsap_command(Flash_Transaction_Queue& queue, Transaction_Type type, bool suspension_required);
+	std::vector<Flash_Transaction_Queue::iterator> find_hsap_command(Flash_Transaction_Queue& queue,
+		Transaction_Type type, const std::vector<bool>& issued_dies);
+	void issue_hsap_rewrite(flash_channel_ID_type channel);
 	bool issue_independent_wordline_command(Flash_Transaction_Queue& queue, Transaction_Type type, bool suspensionRequired);
 
 	bool transaction_is_ready(NVM_Transaction_Flash* transaction)

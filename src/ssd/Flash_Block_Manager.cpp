@@ -131,6 +131,23 @@ namespace SSD_Components
 		plane.Check_bookkeeping_correctness(page_address);
 	}
 
+	void Flash_Block_Manager::Allocate_hsap_aligned_page(stream_id_type stream,
+		NVM::FlashMemory::Physical_Page_Address& address)
+	{
+		auto& plane = *Get_plane_bookkeeping_entry(address);
+		if (plane.HsaP_aligned_wf.empty()) plane.HsaP_aligned_wf.resize(total_concurrent_streams_no, nullptr);
+		auto& frontier = plane.HsaP_aligned_wf[stream];
+		if (!frontier) frontier = plane.Get_a_free_block(stream, false);
+		address.BlockID = frontier->BlockID;
+		address.PageID = frontier->Current_page_write_index++;
+		++plane.Valid_pages_count;
+		--plane.Free_pages_count;
+		program_transaction_issued(address);
+		if (frontier->Current_page_write_index == pages_no_per_block) frontier = nullptr;
+		// The mapping unit checks GC after updating the entire aligned stripe.
+		plane.Check_bookkeeping_correctness(address);
+	}
+
 	void Flash_Block_Manager::Allocate_block_and_page_in_plane_for_precondition(const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& page_address, LPA_type lpa)
 	{
 		PlaneBookKeepingType *plane_record = &plane_manager[page_address.ChannelID][page_address.ChipID][page_address.DieID][page_address.PlaneID];

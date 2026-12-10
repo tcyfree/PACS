@@ -23,7 +23,7 @@ READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
 PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
 AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine'}
-REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', 'dlv')
+REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', 'dlv', 'hsap')
 
 
 def coefficient_files(device, config):
@@ -171,10 +171,12 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     flow = root.find('./Host/Host.IO_Flow')
     pacs = root.find('.//PACS')
     dlv = root.find('./SSDDevice/DLV')
+    hsap = root.find('./SSDDevice/HsaP')
     ftl = root.find('./SSDDevice/SSDDevice.FTL')
     if flow is None or ftl is None or (pacs is not None) != (mode in PACS_POLICIES or mode == 'pacs-full'):
         raise ValueError('incomplete MQSim result XML')
     _expect(dlv is not None, mode == 'dlv', 'DLV policy report')
+    _expect(hsap is not None, mode == 'hsap', 'HsaP policy report')
     reads, writes = meta['reads'], meta['writes']
     for tag, count in [('Sys_Total_Generate_Requests', reads + writes),
                        ('Sys_Total_Serviced_Requests', reads + writes),
@@ -284,6 +286,28 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
         if not 0 <= counters['Fast_Program_Pages'] <= counters['Planned_Fast_Pages'] <= transactions:
             raise ValueError('Invalid DLV fast page counts')
         policy['dlv'] = counters
+    if hsap is not None:
+        for name, expected in [('Read_Requests', reads), ('Outstanding_Requests_At_End', 0)]:
+            _expect(int(hsap.findtext(name)), expected, f'HsaP {name}')
+        tags = ('HIL_Threshold', 'Rewrite_Min_ns', 'Rewrite_Max_ns', 'Weight_Updates', 'Light_CWDP_Writes',
+                'Hybrid_Writes', 'PCWD_Writes', 'Aligned_Groups', 'Aligned_Pages', 'Multiplane_Reads',
+                'Multiplane_Programs', 'Rewrite_Triggers', 'Rewrite_Read_Pages', 'Rewritten_Pages',
+                'Pending_Rewrites_At_End')
+        counters = {tag: int(hsap.findtext(tag)) for tag in tags}
+        counters['CWDP_Weight'] = float(hsap.findtext('CWDP_Weight'))
+        _expect(counters['Light_CWDP_Writes'] + counters['Hybrid_Writes'], writes, 'HsaP write requests')
+        _expect(counters['Multiplane_Programs'], counters['Aligned_Groups'], 'HsaP aligned groups issued')
+        _expect(counters['Aligned_Pages'], counters['Aligned_Groups'] * param('Plane_No_Per_Die'),
+                'HsaP pages grouped at one offset')
+        for name, command in [('Multiplane_Reads', 'Read'), ('Multiplane_Programs', 'Program')]:
+            _expect(counters[name], int(ftl.get(f'Issued_Flash_Multiplane_{command}_CMD')),
+                    f'HsaP NAND {command.lower()} commands')
+        if (not 0 <= counters['PCWD_Writes'] <= counters['Hybrid_Writes']
+                or not 0 <= counters['Aligned_Pages'] <= transactions
+                or not 0 <= counters['Rewritten_Pages'] <= counters['Rewrite_Read_Pages']
+                or not 0 <= counters['CWDP_Weight'] <= 1):
+            raise ValueError('Invalid HsaP allocation or rewrite statistics')
+        policy['hsap'] = counters
     gc = int(ftl.get('Total_GC_Executions'))
     return {
         'requests_completed': reads + writes, 'reads': reads, 'writes': writes,
@@ -338,6 +362,7 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
                 ['0', '1000', '3000', '5000'], 'initial P/E range starts')
     average_flag = device.findtext(AVERAGE_LATENCY_FLAG, device.findtext('PACS_Use_Average_Program_Latency'))
     _expect(device.findtext('DLV_Enabled', 'false'), str(mode == 'dlv').lower(), 'DLV configuration')
+    _expect(device.findtext('HsaP_Enabled', 'false'), str(mode == 'hsap').lower(), 'HsaP configuration')
     if mode not in PACS_POLICIES:
         _expect(device.findtext('PACS_Enabled'), 'false', f'{mode} configuration')
     else:

@@ -35,11 +35,11 @@ namespace SSD_Components {
 	NVM_PHY_ONFI_NVDDR2::NVM_PHY_ONFI_NVDDR2(const sim_object_id_type& id, ONFI_Channel_NVDDR2** channels,
 		unsigned int ChannelCount, unsigned int chip_no_per_channel, unsigned int DieNoPerChip, unsigned int PlaneNoPerDie,
 		bool pacs_enabled, bool pacs_request_level, bool pacs_cross_channel, PACS_Adaptive_Options pacs_adaptive,
-		bool workload_intensity_stats, bool dlv_enabled)
+		bool workload_intensity_stats, bool policy_tracks_queue)
 		: NVM_PHY_ONFI(id, ChannelCount, chip_no_per_channel, DieNoPerChip, PlaneNoPerDie), channels(channels),
 		pacs(pacs_enabled ? new PACS(ChannelCount, chip_no_per_channel, DieNoPerChip, pacs_request_level,
 			pacs_cross_channel, pacs_adaptive) : nullptr),
-		workload_intensity_stats(workload_intensity_stats), track_flash_queue(dlv_enabled || workload_intensity_stats || (pacs_enabled && pacs_request_level))
+		workload_intensity_stats(workload_intensity_stats), track_flash_queue(policy_tracks_queue || workload_intensity_stats || (pacs_enabled && pacs_request_level))
 	{
 		WaitingReadTX = new Flash_Transaction_Queue[channel_count];
 		WaitingGCRead_TX = new Flash_Transaction_Queue[channel_count];
@@ -384,7 +384,7 @@ namespace SSD_Components {
 		const NVM::FlashMemory::Physical_Page_Address& address) const
 	{
 		const auto& die = bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID];
-		return {die.Free && !die.Suspended && die.queue_stats.queued == 0, Estimate_pacs_die_ready(address, false)};
+		return {die.Free && !die.Suspended && die.PACS_queued_fixed_work == 0, Estimate_pacs_die_ready(address, false)};
 	}
 
 	void NVM_PHY_ONFI_NVDDR2::Record_write_load(bool multipage, bool all_idle, double load_gap)
@@ -1022,6 +1022,7 @@ namespace SSD_Components {
 						_my_instance->WaitingReadTX[chip->ChannelID].push_back((*it));
 						break;
 					case Transaction_Source_Type::GC_WL:
+					case Transaction_Source_Type::HSAP_REWRITE:
 						_my_instance->WaitingGCRead_TX[chip->ChannelID].push_back((*it));
 						break;
 					case Transaction_Source_Type::MAPPING:
