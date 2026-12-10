@@ -45,7 +45,7 @@ def _legacy_runner():
 legacy = _legacy_runner()
 
 
-def inventory():
+def inventory(*, include_aliases=False):
     """Match the files present today against previously hashed and profiled source files."""
     indexed = legacy.load(OLDER_RUN / "raw-files.json")
     stats = {}
@@ -71,12 +71,12 @@ def inventory():
                 raise ValueError(f"Trace changed since fingerprinting: {path}")
             tick = profile["timestamp_tick_ns"]
             identity = record["sha256"], tick
-            if identity in identities:
+            if not include_aliases and identity in identities:
                 sources[identities[identity]]["aliases"].append(str(path))
                 continue
             if path.stem in sources:
                 raise ValueError(f"Distinct source files have the same case name: {path.stem}")
-            identities[identity] = path.stem
+            identities.setdefault(identity, path.stem)
             sources[path.stem] = dict(record, path=str(path), tick_ns=tick, aliases=[],
                                       sort=bool(profile["timestamp_decreases"]),
                                       estimated_requests=profile["requests"])
@@ -222,9 +222,9 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False):
     return profiles
 
 
-def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False):
-    sources, empty = inventory()
-    if trace_names is None and (fixed_temperature or any(condition in DYNAMIC_SCENARIOS for condition in conditions)):
+def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False, all_traces=False):
+    sources, empty = inventory(include_aliases=all_traces)
+    if trace_names is None and not all_traces and (fixed_temperature or any(condition in DYNAMIC_SCENARIOS for condition in conditions)):
         trace_names = legacy.load(WL178_TRACE_SET)["traces"]
     if trace_names is not None:
         unknown = set(trace_names) - sources.keys()

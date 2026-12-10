@@ -22,7 +22,13 @@ from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
 
 
-FACTORS = {"1": 1, "0.5": 2, "0.2": 5, "0.1": 10, "0.05": 20, "0.01": 100}
+FACTORS = {"1": 1, "0.5": 2, "0.2": 5, "0.1": 10, "0.05": 20, "0.02": 50, "0.01": 100}
+LEGACY_FACTORS = {factor: divisor for factor, divisor in FACTORS.items() if factor != "0.02"}
+TEMPERATURE_EXPERIMENT_NAMES = {
+    "PT0_RT0": "Same-temperature",
+    "PT-25_RT85": "Low-to-High Cross-temperature",
+    "PT85_RT-25": "High-to-Low Cross-temperature",
+}
 METRICS = ("average_read_latency_ms", "read_p99_latency_ms", "read_p999_latency_ms",
            "average_write_latency_ms", "p99_write_latency_ms", "p999_write_latency_ms")
 OUTPUT = Path(__file__).resolve().parents[1] / "outputs/wl178-pacs-avg-fine-seed321-all-traces"
@@ -56,7 +62,7 @@ def group_dir(out, name, factor):
     return out / "cases" / name / (factor + "x")
 
 
-def run_group(out, scratch, sources, profiles, name, factor, updates, case_pool=None):
+def run_group(out, scratch, sources, profiles, name, factor, updates, case_pool=None, *, memory_samples=False):
     folder = group_dir(out, name, factor)
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=name + "-", dir=scratch) as work:
@@ -73,10 +79,11 @@ def run_group(out, scratch, sources, profiles, name, factor, updates, case_pool=
                      config=config_dir / (mode + ".xml"),
                      workload=out / "config" / "workload.xml", simulator=out / "config" / "MQSim",
                      trace_tool=out / "config" / "trace_tools", meta=meta, output=output, scratch=temp,
-                     memory_samples=case_pool is not None)
+                     memory_samples=memory_samples)
             updates.put((name, factor, condition, mode))
 
-        futures = []
+        futures = {}
+        failures = []
         for condition, profile in profiles.items():
             scene = folder / condition
             config_dir = Path(profile["config_dir"])
@@ -85,13 +92,21 @@ def run_group(out, scratch, sources, profiles, name, factor, updates, case_pool=
                 config_dir = scene
             for mode in profile["policy_options"]:
                 if case_pool is None:
-                    replay(condition, mode, config_dir)
+                    try:
+                        replay(condition, mode, config_dir)
+                    except Exception:
+                        failures.append(f"{condition}/{mode}\n{traceback.format_exc()}")
                 else:
-                    futures.append(case_pool.submit(replay, condition, mode, config_dir))
+                    futures[case_pool.submit(replay, condition, mode, config_dir)] = (condition, mode)
         # Keep the shared normalized trace available for every submitted replay, including after a case fails.
         wait(futures)
-        for future in futures:
-            future.result()
+        for future, (condition, mode) in futures.items():
+            try:
+                future.result()
+            except Exception:
+                failures.append(f"{condition}/{mode}\n{traceback.format_exc()}")
+        if failures:
+            raise RuntimeError("Failed replays:\n" + "\n".join(failures))
 
 
 def write_csv(dest, header, rows):
@@ -103,15 +118,19 @@ def write_csv(dest, header, rows):
     staged.replace(dest)
 
 
-def summary(out, completed, fixed=False):
+def summary(out, completed, fixed=False, experiment_names=None):
     labels = ("trace", "interval_factor", "temperature", "policy")
+    if experiment_names is not None:
+        labels += ("experiment_name",)
     fixed_labels = ("initial_temperature_c", "operating_temperature_c", "initial_pe_map_fingerprint") if fixed else ()
     sample_fields = ("time_ns", "valid_pages", "cross_temperature_valid_pages", "cross_temperature_valid_page_ratio")
     latencies, samples = [], []
-    order = {condition: i for i, condition in enumerate(FIXED_SCENARIOS)}
+    order = {condition: i for i, condition in enumerate(experiment_names or FIXED_SCENARIOS)}
     for name, factor, condition, mode in sorted(completed, key=lambda k: (k[0], -float(k[1]), order[k[2]] if fixed else k[2], k[3])):
         item = read_json(group_dir(out, name, factor) / condition / mode / "metrics.json")
         prefix = (name, factor, condition, mode)
+        if experiment_names is not None:
+            prefix += (experiment_names[condition],)
         extra = ()
         if fixed:
             initial, operating = FIXED_SCENARIOS[condition]
@@ -155,7 +174,8 @@ def find_completed(out, sources, profiles, factors, trace_factors=None):
     return completed
 
 
-def schedule(out, jobs, sources, profiles, empty, factors, *, fixed=False, trace_factors=None):
+def schedule(out, jobs, sources, profiles, empty, factors, *, fixed=False, trace_factors=None,
+             parallel_traces=False, experiment_names=None):
     scratch = out / "scratch"
     scratch.mkdir(exist_ok=True)
     conditions_and_policies = [(condition, mode) for condition, profile in profiles.items() for mode in profile["policy_options"]]
@@ -202,7 +222,7 @@ def schedule(out, jobs, sources, profiles, empty, factors, *, fixed=False, trace
                      status, len(completed), total, len(active), len(errors))
 
     with ExitStack() as stack:
-        case_pool = stack.enter_context(ThreadPoolExecutor(max_workers=jobs)) if fixed else None
+        case_pool = stack.enter_context(ThreadPoolExecutor(max_workers=jobs)) if fixed and not parallel_traces else None
         pool = stack.enter_context(ThreadPoolExecutor(max_workers=jobs))
         while todo or active:
             while todo and len(active) < jobs:
@@ -211,12 +231,14 @@ def schedule(out, jobs, sources, profiles, empty, factors, *, fixed=False, trace
                 budget = shutil.disk_usage(scratch).free - 3 * 1024 ** 3
                 eligible = [(i, n, f, 2 * sources[n]["size"] + 16 * 1024 ** 2)
                             for i, (n, f) in enumerate(todo)
-                            if 2 * sources[n]["size"] + 16 * 1024 ** 2 + reserved <= budget]
+                            if (not parallel_traces or n not in running)
+                            and 2 * sources[n]["size"] + 16 * 1024 ** 2 + reserved <= budget]
                 if not eligible:
                     break
                 i, name, factor, size = next((e for e in eligible if e[1] not in running), eligible[0])
                 todo.pop(i)
-                job = pool.submit(run_group, out, scratch, sources, profiles, name, factor, updates, case_pool)
+                job = pool.submit(run_group, out, scratch, sources, profiles, name, factor, updates, case_pool,
+                                  memory_samples=fixed)
                 active[job] = (name, factor, size)
             if not active:
                 report("waiting_for_scratch_space")
@@ -242,9 +264,9 @@ def schedule(out, jobs, sources, profiles, empty, factors, *, fixed=False, trace
                 report("running")
                 last_progress = now
             if now - last_summary >= 180:
-                summary(out, completed, fixed)
+                summary(out, completed, fixed, experiment_names)
                 last_summary = now
-    summary(out, completed, fixed)
+    summary(out, completed, fixed, experiment_names)
     success = len(completed) == total and not errors
     report("complete" if success else "incomplete")
     return 0 if success else 1
@@ -259,19 +281,31 @@ def main():
                              help="Replay all six fixed temperature pairs with range-random initial block P/E")
     temperature.add_argument("--temperature-scenarios", nargs="+", choices=tuple(DYNAMIC_SCENARIOS),
                              help="Replay these dynamic scenarios at 1x with Baseline, PACS-Avg and PACS-Fine")
+    parser.add_argument("--fixed-pairs", nargs="+", choices=tuple(FIXED_SCENARIOS),
+                        help="Select temperature pairs for --fixed-temperature")
+    parser.add_argument("--factors", nargs="+", choices=tuple(FACTORS), help="Select interarrival multipliers for every trace")
     traces = parser.add_mutually_exclusive_group()
     traces.add_argument("--trace", action="append", help="Select a trace by name, repeatable (fixed and dynamic default to the WL178 16-trace set at 1x)")
     traces.add_argument("--trace-at", nargs=2, metavar=("TRACE", "FACTOR"), action="append",
                         help="Select a trace with its original interarrival multiplier, repeatable")
+    traces.add_argument("--all-traces", action="store_true",
+                        help="Replay every nonempty non-YCSB trace file, with --jobs distinct traces in parallel")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if args.fixed_pairs and not args.fixed_temperature:
+        parser.error("--fixed-pairs requires --fixed-temperature")
+    if args.factors and args.trace_at:
+        parser.error("--factors and --trace-at cannot be combined")
     dynamic = args.temperature_scenarios is not None
-    conditions, factors, default_output = CONDITIONS, FACTORS, OUTPUT
+    conditions, factors, default_output = CONDITIONS, LEGACY_FACTORS, OUTPUT
     if args.fixed_temperature:
-        conditions, factors, default_output = tuple(FIXED_SCENARIOS), {"1": FACTORS["1"]}, FIXED_OUTPUT
+        conditions = tuple(dict.fromkeys(args.fixed_pairs or FIXED_SCENARIOS))
+        factors, default_output = {"1": FACTORS["1"]}, FIXED_OUTPUT
     elif dynamic:
         conditions, factors, default_output = tuple(dict.fromkeys(args.temperature_scenarios)), {"1": FACTORS["1"]}, DYNAMIC_OUTPUT
+    if args.factors:
+        factors = {factor: FACTORS[factor] for factor in dict.fromkeys(args.factors)}
     trace_factors = None
     if args.trace_at:
         trace_factors = dict(args.trace_at)
@@ -279,6 +313,8 @@ def main():
             parser.error("--trace-at requires one entry per trace and a factor in " + ", ".join(FACTORS))
         factors = {factor: FACTORS[factor] for factor in dict.fromkeys(trace_factors.values())}
     trace_names = list(trace_factors) if trace_factors is not None else args.trace
+    experiment_names = ({condition: TEMPERATURE_EXPERIMENT_NAMES.get(condition, condition) for condition in conditions}
+                        if args.fixed_pairs else None)
     out = (args.output or default_output).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with (out / "run.lock").open("a") as lock:
@@ -287,7 +323,8 @@ def main():
                             level=logging.INFO)
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         try:
-            sources, empty, profiles = prepare_inputs(out, conditions, trace_names, fixed_temperature=args.fixed_temperature)
+            sources, empty, profiles = prepare_inputs(out, conditions, trace_names, fixed_temperature=args.fixed_temperature,
+                                                      all_traces=args.all_traces)
             expected = {"conditions": list(conditions), "interval_divisors": factors, "policies": list(profiles[conditions[0]]["policy_options"]),
                         "sources": sources, "empty_files": empty, "excluded": ["YCSB"],
                         "initial_pe": {"seed": 321, "inclusive_bands": [[0, 999], [1000, 2999], [3000, 4999], [5000, 9999]],
@@ -298,6 +335,10 @@ def main():
                 expected["valid_page_temperature_sampling"] = "Time zero, approximately every 1% of the trace arrival span, and final simulation time."
             if trace_factors is not None:
                 expected["trace_interval_factors"] = trace_factors
+            if experiment_names is not None:
+                expected["experiment_names"] = experiment_names
+            if args.all_traces:
+                expected["trace_selection"] = "Every nonempty non-YCSB trace file, including identical files under distinct names."
             identity = json.loads(json.dumps(expected, default=os.fspath))
             manifest = out / "experiment.json"
             if manifest.exists() and read_json(manifest) != identity:
@@ -306,7 +347,8 @@ def main():
                 write_json(manifest, identity)
             logging.info("Starting %s with %d processes; PID %d", out, args.jobs, os.getpid())
             return schedule(out, args.jobs, sources, profiles, empty, factors,
-                            fixed=args.fixed_temperature, trace_factors=trace_factors)
+                            fixed=args.fixed_temperature, trace_factors=trace_factors, parallel_traces=args.all_traces,
+                            experiment_names=experiment_names)
         except BaseException:
             logging.exception("Batch stopped")
             raise
