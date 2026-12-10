@@ -1,9 +1,0 @@
-{
-  "sha256": "7bd5f266a3688031d7db3e6672dd4154ec918ef1159cb7ab3af44882d4e3619e",
-  "payload_sha256": "174215aefd8c0a641c507e3c26283137ed352374f40574c2c989b139b7328fc2",
-  "first_timestamp_ns": 1,
-  "last_timestamp_ns": 60479589509721,
-  "span_ns": 60479589509720,
-  "size": 117526146,
-  "zero_interval_pairs": 0
-}
