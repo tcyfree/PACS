@@ -5,6 +5,7 @@
 #include "FlashTypes.h"
 #include "Physical_Page_Address.h"
 #include "Page.h"
+#include "DLV_Media.h"
 
 
 #define CMD_READ 0x0030
@@ -39,6 +40,7 @@ namespace NVM
 			std::vector<PageMetadata> Meta_data;
 				sim_time_type Execution_time = INVALID_TIME;
 				std::size_t Temperature_phase = 0;
+			DLV_Media::Read_Observation DLV_read;
 		};
 	}
 }

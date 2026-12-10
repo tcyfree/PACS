@@ -95,6 +95,7 @@ namespace NVM
 		{
 			Physical_Page_Address* flash_address = (Physical_Page_Address*)address;
 			Dies[flash_address->DieID]->Planes[flash_address->PlaneID]->Blocks[flash_address->BlockID]->Pages[flash_address->PageID].Metadata.LPA = *(LPA_type*)status_info;
+			if (dlv_media) dlv_media->Record_program(*flash_address, 0, true);
 			if (temperature_manager) {
 				set_page_program_temperature(*flash_address, temperature_manager->Initial_temperature());
 			}
@@ -103,6 +104,7 @@ namespace NVM
 		void Flash_Chip::Initialize_unmapped_read_page(const Physical_Page_Address& address, LPA_type lpa)
 		{
 			Set_metadata(address.DieID, address.PlaneID, address.BlockID, address.PageID, lpa);
+			if (dlv_media) dlv_media->Record_program(address, Simulator->Time(), true);
 			if (temperature_manager) {
 				set_page_program_temperature(address, temperature_manager->Is_fixed()
 					? Current_temperature() : temperature_manager->Initial_temperature());
@@ -216,7 +218,19 @@ namespace NVM
 			return command_execution_latency(command, phase, false);
 		}
 
-		sim_time_type Flash_Chip::command_execution_latency(const Flash_Command& command, std::size_t phase, bool record_reads) const
+		sim_time_type Flash_Chip::Get_dlv_read_latency(const Physical_Page_Address& address) const
+		{
+			return dlv_media->Read_time(address, Get_read_latency(address), Simulator->Time(), nullptr, true);
+		}
+
+		sim_time_type Flash_Chip::Get_dlv_program_latency(const Physical_Page_Address& address, bool fast) const
+		{
+			const auto normal = get_base_program_time(address);
+			return (fast ? DLV_Media::Fast_program_time(normal) : normal) + _RBSignalDelayWrite;
+		}
+
+		sim_time_type Flash_Chip::command_execution_latency(const Flash_Command& command, std::size_t phase, bool record_reads,
+			DLV_Media::Read_Observation* observation) const
 		{
 			sim_time_type latency = 0;
 			switch (command.CommandCode) {
@@ -229,10 +243,14 @@ namespace NVM
 						for (const auto& address : command.Address) {
 							const auto pt = page_program_temperatures[Page_index(address)];
 							if (record_reads) temperature_manager->Record_read(phase, pt);
-							latency = std::max(latency, read_at_temperature(address, pt, rt));
+								const auto read = read_at_temperature(address, pt, rt);
+								latency = std::max(latency, dlv_media ? dlv_media->Read_time(address, read, Simulator->Time(), observation) : read);
 						}
 					} else {
-						for (const auto& address : command.Address) latency = std::max(latency, Get_read_latency(address));
+							for (const auto& address : command.Address) {
+								const auto read = Get_read_latency(address);
+								latency = std::max(latency, dlv_media ? dlv_media->Read_time(address, read, Simulator->Time(), observation) : read);
+							}
 					}
 					return latency;
 				case CMD_PROGRAM_PAGE:
@@ -266,7 +284,8 @@ namespace NVM
 
 			const auto now = Simulator->Time();
 			if (temperature_manager) command->Temperature_phase = temperature_manager->Phase_at(now);
-			command->Execution_time = command_execution_latency(*command, command->Temperature_phase, true);
+			command->Execution_time = command_execution_latency(*command, command->Temperature_phase, true,
+				dlv_media ? &command->DLV_read : nullptr);
 			targetDie->Expected_finish_time = now + command->Execution_time;
 			targetDie->CommandFinishEvent = Simulator->Register_sim_event(targetDie->Expected_finish_time,
 				this, command, static_cast<int>(Chip_Sim_Event_Type::COMMAND_FINISHED));
@@ -308,6 +327,7 @@ namespace NVM
 				case CMD_READ_PAGE_COPYBACK:
 				case CMD_READ_PAGE_COPYBACK_MULTIPLANE:
 					targetDie->STAT_TotalReadTime += execution_time;
+					if (dlv_media) dlv_media->Record_read(command->DLV_read);
 					DEBUG("Channel " << this->ChannelID << " Chip " << this->ChipID << "- Finished executing read command")
 					for (unsigned int planeCntr = 0; planeCntr < command->Address.size(); planeCntr++) {
 						STAT_readCount++;
@@ -328,6 +348,7 @@ namespace NVM
 					DEBUG("Channel " << this->ChannelID << " Chip " << this->ChipID << "- Finished executing program command")
 					for (unsigned int planeCntr = 0; planeCntr < command->Address.size(); planeCntr++) {
 						STAT_progamCount++;
+						if (dlv_media) dlv_media->Record_program(command->Address[planeCntr], Simulator->Time());
 						targetDie->Planes[command->Address[planeCntr].PlaneID]->Progam_count++;
 						targetDie->Planes[command->Address[planeCntr].PlaneID]->Blocks[command->Address[planeCntr].BlockID]->Pages[command->Address[planeCntr].PageID].Write_metadata(command->Meta_data[planeCntr]);
 					}
@@ -338,6 +359,7 @@ namespace NVM
 					targetDie->STAT_TotalEraseTime += execution_time;
 					for (unsigned int planeCntr = 0; planeCntr < command->Address.size(); planeCntr++) {
 						STAT_eraseCount++;
+							if (dlv_media) dlv_media->Record_erase(command->Address[planeCntr]);
 						targetDie->Planes[command->Address[planeCntr].PlaneID]->Erase_count++;
 						Block* targetBlock = targetDie->Planes[command->Address[planeCntr].PlaneID]->Blocks[command->Address[planeCntr].BlockID];
 						if (temperature_manager) {

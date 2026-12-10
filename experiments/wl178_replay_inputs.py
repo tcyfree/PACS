@@ -138,7 +138,7 @@ def _geometry(device, workload, averages):
     return settings, prefill
 
 
-def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False):
+def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, modes=None):
     """Snapshot the executable, workload, normalization tool and policy templates."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
@@ -193,19 +193,25 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False):
             else:
                 temp_node.text = condition
             policies, hashes = {}, dict(common_hashes)
-            for mode in (*MODES, "baseline") if sequence else MODES:
-                if mode == "baseline":
-                    for node in list(device):
+            default_modes = (*MODES, "baseline") if sequence else MODES
+            for mode in (modes or default_modes):
+                policy_tree = deepcopy(tree)
+                policy_device = policy_tree.find("Device_Parameter_Set")
+                if mode not in PACS_POLICIES:
+                    for node in list(policy_device):
                         if node.tag.startswith("PACS_"):
-                            device.remove(node)
-                    ET.SubElement(device, "PACS_Enabled").text = "false"
+                            policy_device.remove(node)
+                    ET.SubElement(policy_device, "PACS_Enabled").text = "false"
                 else:
-                    device.find(AVERAGE_LATENCY_FLAG).text = str(mode == "pacs-avg").lower()
+                    policy_device.find(AVERAGE_LATENCY_FLAG).text = str(mode == "pacs-avg").lower()
+                if mode == "dlv":
+                    ET.SubElement(policy_device, "DLV_Enabled").text = "true"
                 filename = mode + ".xml"
-                policies[mode] = {node.tag: node.text for node in device if node.tag.startswith("PACS_") or
-                                  node.tag.startswith("Preconditioning_") or node.tag == "Workload_Intensity_Stats_Enabled"}
+                policies[mode] = {node.tag: node.text for node in policy_device if
+                                  node.tag.startswith(("PACS_", "Preconditioning_")) or
+                                  node.tag in ("DLV_Enabled", "Workload_Intensity_Stats_Enabled")}
                 derived = temp / filename
-                tree.write(derived, encoding="utf-8", xml_declaration=True)
+                policy_tree.write(derived, encoding="utf-8", xml_declaration=True)
                 target = folder / condition / filename
                 _install(derived, target)
                 hashes[filename] = legacy.hashfile(target)
@@ -222,7 +228,7 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False):
     return profiles
 
 
-def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False, all_traces=False):
+def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False, all_traces=False, modes=None):
     sources, empty = inventory(include_aliases=all_traces)
     if trace_names is None and not all_traces and (fixed_temperature or any(condition in DYNAMIC_SCENARIOS for condition in conditions)):
         trace_names = legacy.load(WL178_TRACE_SET)["traces"]
@@ -231,7 +237,7 @@ def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temper
         if unknown:
             raise ValueError("Unknown traces: " + ", ".join(sorted(unknown)))
         sources = {name: sources[name] for name in trace_names}
-    return sources, empty, snapshot_configs(out, conditions, fixed_temperature=fixed_temperature)
+    return sources, empty, snapshot_configs(out, conditions, fixed_temperature=fixed_temperature, modes=modes)
 
 
 def materialize_dynamic_configs(condition, span_ns, profile, folder, scratch):

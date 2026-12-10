@@ -23,6 +23,7 @@ READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
 PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
 AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine'}
+REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', 'dlv')
 
 
 def coefficient_files(device, config):
@@ -169,9 +170,11 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     root = ET.parse(xml)
     flow = root.find('./Host/Host.IO_Flow')
     pacs = root.find('.//PACS')
+    dlv = root.find('./SSDDevice/DLV')
     ftl = root.find('./SSDDevice/SSDDevice.FTL')
-    if flow is None or ftl is None or (pacs is None) != (mode == 'baseline'):
+    if flow is None or ftl is None or (pacs is not None) != (mode in PACS_POLICIES or mode == 'pacs-full'):
         raise ValueError('incomplete MQSim result XML')
+    _expect(dlv is not None, mode == 'dlv', 'DLV policy report')
     reads, writes = meta['reads'], meta['writes']
     for tag, count in [('Sys_Total_Generate_Requests', reads + writes),
                        ('Sys_Total_Serviced_Requests', reads + writes),
@@ -269,19 +272,31 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
         _expect(ftl.get('Reads_Mapped_On_Demand'), '0', 'reads whose LPA was omitted from preconditioning')
     transactions = int(root.findtext('.//SSDDevice.IO_Stream/Total_Write_Transactions'))
     _expect(transactions, meta['write_pages'], 'host write page transactions')
+    policy = {}
+    if dlv is not None:
+        for name, expected in [('Read_Requests', reads), ('Write_Requests', writes), ('Strong_Block_Seed', seed),
+                               ('Pending_Requests_At_End', 0), ('Outstanding_Pages_At_End', 0)]:
+            _expect(int(dlv.findtext(name)), expected, f'DLV {name}')
+        tags = ('Strong_Blocks', 'Reordered_Read_Requests', 'Reordered_Write_Requests', 'Deadline_FIFO_Dispatches',
+                'Idle_Normal_Write_Requests', 'Planned_Fast_Pages', 'Fast_Program_Pages', 'Sensing_Read_Pages',
+                'Aged_Read_Pages', 'SL_Table_Updates', 'SL_Table_Relaxations', 'Skipped_Sensing_Attempts')
+        counters = {tag: int(dlv.findtext(tag)) for tag in tags}
+        if not 0 <= counters['Fast_Program_Pages'] <= counters['Planned_Fast_Pages'] <= transactions:
+            raise ValueError('Invalid DLV fast page counts')
+        policy['dlv'] = counters
     gc = int(ftl.get('Total_GC_Executions'))
     return {
         'requests_completed': reads + writes, 'reads': reads, 'writes': writes,
         'host_write_page_transactions': transactions, 'gc_executions': gc,
         'initial_invalid_pages': invalid, 'program_latency_source': latency_source if pacs is not None else None,
-        'initial_block_pe': initial_block_pe, **averages, **temperatures,
+        'initial_block_pe': initial_block_pe, **averages, **temperatures, **policy,
     }, int(flow.findtext('Total_Device_Response_Time'))
 
 
 def run_case(*, trace, name, mode, condition, factor, config, workload, simulator,
              trace_tool, meta, output, scratch, memory_samples=False):
     """Return the verified metrics. output is dedicated to this run; scratch is shared."""
-    if mode != 'baseline' and mode not in PACS_POLICIES:
+    if mode not in REPLAY_POLICIES:
         raise ValueError(f'unknown policy {mode}')
     trace, config, workload, simulator, trace_tool = (
         Path(path).resolve(strict=True) for path in (trace, config, workload, simulator, trace_tool))
@@ -322,8 +337,9 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
                 ['0', '1000', '3000', '5000'], 'initial P/E range starts')
     average_flag = device.findtext(AVERAGE_LATENCY_FLAG, device.findtext('PACS_Use_Average_Program_Latency'))
-    if mode == 'baseline':
-        _expect(device.findtext('PACS_Enabled'), 'false', 'Baseline configuration')
+    _expect(device.findtext('DLV_Enabled', 'false'), str(mode == 'dlv').lower(), 'DLV configuration')
+    if mode not in PACS_POLICIES:
+        _expect(device.findtext('PACS_Enabled'), 'false', f'{mode} configuration')
     else:
         _expect(average_flag, 'true' if mode == 'pacs-avg' else 'false', 'PACS configuration')
     timings = device.findall('.//Wordline_Program_Latencies_By_PE/Profile')

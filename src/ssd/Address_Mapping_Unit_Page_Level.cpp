@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "Address_Mapping_Unit_Page_Level.h"
+#include "DLV.h"
+#include "Flash_Block_Manager.h"
 #include "Stats.h"
 #include "../utils/Logical_Address_Partitioning_Unit.h"
 #include "Data_Cache_Manager_Flash_Simple.h"
@@ -466,6 +468,13 @@ namespace SSD_Components
 
 	void Address_Mapping_Unit_Page_Level::Execute_simulator_event(MQSimEngine::Sim_Event* event)
 	{
+		if (dlv) dlv->Dispatch();
+	}
+
+	void Address_Mapping_Unit_Page_Level::Enable_dlv(Flash_Block_Manager& blocks, NVM::FlashMemory::DLV_Media& media)
+	{
+		dlv.reset(new DLV(*this, blocks, *static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller), media));
+		ftl->TSU->Set_dlv(dlv.get());
 	}
 
 	void Address_Mapping_Unit_Page_Level::Store_mapping_table_on_flash_at_start()
@@ -545,6 +554,28 @@ namespace SSD_Components
 			domain.Plane_ids[(lpa / (domain.Die_no * domain.Chip_no * domain.Channel_no)) % domain.Plane_no]);
 	}
 
+	bool Address_Mapping_Unit_Page_Level::get_dlv_target(const NVM_Transaction_Flash& transaction,
+		Physical_Page_Address& address)
+	{
+		const auto stream = transaction.Stream_id;
+		const auto lpa = transaction.LPA;
+		if (is_lpa_locked_for_gc(stream, lpa)) return false;
+		auto& domain = *domains[stream];
+		address = cwdp_target(lpa, domain);
+		if (transaction.Type == Transaction_Type::WRITE) {
+			const auto* plane = block_manager->Get_plane_bookkeeping_entry(address);
+			return plane->Ongoing_erase_operations.empty() && !ftl->GC_and_WL_Unit->Stop_servicing_writes(address);
+		}
+		const auto ppa = domain.Mapping_entry_accessible(ideal_mapping_table, stream, lpa)
+			? domain.Get_ppa(ideal_mapping_table, stream, lpa, false) : domain.GlobalMappingTable[lpa].PPA;
+		if (ppa != NO_PPA) {
+			Convert_ppa_to_address(ppa, address);
+		} else {
+			set_current_write_page(address, *block_manager->Get_plane_bookkeeping_entry(address), stream);
+		}
+		return true;
+	}
+
 	void Address_Mapping_Unit_Page_Level::record_write_load(
 		const std::list<NVM_Transaction*>& transactions, NVM_PHY_ONFI_NVDDR2& phy)
 	{
@@ -585,6 +616,19 @@ namespace SSD_Components
 	}
 
 	void Address_Mapping_Unit_Page_Level::Translate_lpa_to_ppa_and_dispatch(const std::list<NVM_Transaction*>& transactionList)
+	{
+		if (dlv && !transactionList.empty()) {
+			const auto* first = transactionList.front();
+			if (first->Source == Transaction_Source_Type::USERIO && first->UserIORequest
+				&& &transactionList == &first->UserIORequest->Transaction_list) {
+				dlv->Enqueue(*first->UserIORequest);
+				return;
+			}
+		}
+		dispatch_transactions(transactionList);
+	}
+
+	void Address_Mapping_Unit_Page_Level::dispatch_transactions(const std::list<NVM_Transaction*>& transactionList)
 	{
 		const auto decision_time = Simulator->Time();
 		auto* phy = static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
@@ -2160,7 +2204,8 @@ namespace SSD_Components
 		} else {
 			//block_manager->Allocate_block_and_page_in_plane_for_user_write(transaction->Stream_id, transaction->Address);
 
-			/*Inconsistency*/block_manager->Allocate_block_and_page_in_plane_for_user_write(transaction->Stream_id, transaction->Address, transaction->LPA);
+			block_manager->Allocate_block_and_page_in_plane_for_user_write(transaction->Stream_id, transaction->Address,
+				transaction->LPA, transaction->DLV_prefer_fast);
 
 		}
 

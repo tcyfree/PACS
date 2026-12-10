@@ -19,6 +19,8 @@
 
 namespace SSD_Components
 {
+	class DLV;
+	class Flash_Block_Manager;
 #define MAKE_TABLE_INDEX(LPN,STREAM)
 
 	enum class CMTEntryStatus {FREE, WAITING, VALID};
@@ -146,6 +148,7 @@ namespace SSD_Components
 	class Address_Mapping_Unit_Page_Level : public Address_Mapping_Unit_Base
 	{
 		friend class GC_and_WL_Unit_Page_Level;
+		friend class DLV;
 	public:
 		Address_Mapping_Unit_Page_Level(const sim_object_id_type& id, FTL* ftl, NVM_PHY_ONFI* flash_controller, Flash_Block_Manager_Base* block_manager,
 			bool ideal_mapping_table, unsigned int cmt_capacity_in_byte, Flash_Plane_Allocation_Scheme_Type PlaneAllocationScheme,
@@ -160,6 +163,7 @@ namespace SSD_Components
 		void Start_simulation();
 		void Validate_simulation_config();
 		void Execute_simulator_event(MQSimEngine::Sim_Event*);
+		void Enable_dlv(Flash_Block_Manager& blocks, NVM::FlashMemory::DLV_Media& media);
 
 		void Allocate_address_for_preconditioning(const stream_id_type stream_id, std::map<LPA_type, page_status_type>& lpa_list, std::vector<double>& steady_state_distribution);
 		void Precondition_trace_reads(stream_id_type stream_id, const std::map<LPA_type, page_status_type>& read_sectors,
@@ -197,6 +201,9 @@ namespace SSD_Components
 	private:
 		static Address_Mapping_Unit_Page_Level* _my_instance;
 		PACS* pacs = nullptr;
+		std::unique_ptr<DLV> dlv;
+		bool get_dlv_target(const NVM_Transaction_Flash& transaction, NVM::FlashMemory::Physical_Page_Address& address);
+		void dispatch_transactions(const std::list<NVM_Transaction*>& transactions);
 		unsigned int cmt_capacity;
 		AddressMappingDomain** domains;
 		unsigned int CMT_entry_size, GTD_entry_size;//In CMT MQSim stores (lpn, ppn, page status bits) but in GTD it only stores (ppn, page status bits)

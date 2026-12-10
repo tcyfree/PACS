@@ -1,5 +1,6 @@
 #include <string>
 #include "TSU_Base.h"
+#include "DLV.h"
 #include "QSTR_MED.h"
 
 #define TRTOSTR(TR) (TR->Type == Transaction_Type::READ ? "Read, " : (TR->Type == Transaction_Type::WRITE ? "Write, " : "Erase, ") )
@@ -48,6 +49,7 @@ namespace SSD_Components
 		if (_my_instance->qstr_med && transaction->Type == Transaction_Type::WRITE) {
 			_my_instance->qstr_med->Observe_program(transaction->Address);
 		}
+		if (_my_instance->dlv) _my_instance->dlv->Complete(*transaction);
 	}
 
 	void TSU_Base::Enable_lepa(sim_time_type read_time, sim_time_type program_time, sim_time_type erase_time, bool wordline_aware)

@@ -19,9 +19,11 @@ namespace SSD_Components
 		~Flash_Block_Manager();
 		QSTR_MED* Enable_qstr_med(const std::shared_ptr<const QSTR_MED::Profile>& profile,
 			unsigned int pages_per_wordline, std::vector<std::vector<QSTR_MED::Address>> stream_planes);
-		//void Allocate_block_and_page_in_plane_for_user_write(const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& address);
-		
-		/*Inconsistency*/void Allocate_block_and_page_in_plane_for_user_write(const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa);
+		void Enable_dlv(NVM::FlashMemory::DLV_Media& media);
+		bool Preview_dlv_write_page(NVM::FlashMemory::Physical_Page_Address& address, stream_id_type stream,
+			bool strong, unsigned int offset);
+		void Allocate_block_and_page_in_plane_for_user_write(stream_id_type stream_id,
+			NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa, bool dlv_fast = false) override;
 
 		/*Inconsistency*/void Allocate_block_and_page_in_plane_for_precondition(const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa);
 		
@@ -45,6 +47,7 @@ namespace SSD_Components
 		Block_Pool_Slot_Type* next_write_frontier(PlaneBookKeepingType& plane,
 			const QSTR_MED::Address& address, stream_id_type stream, QSTR_MED::Destination destination);
 		std::unique_ptr<QSTR_MED> qstr_med;
+		NVM::FlashMemory::DLV_Media* dlv_media = nullptr;
 		const bool track_valid_page_temperatures;
 	};
 }

@@ -22,6 +22,7 @@ enum class Flash_Scheduling_Type
 };
 class FTL;
 class QSTR_MED;
+class DLV;
 class TSU_Base : public MQSimEngine::Sim_Object
 {
 public:
@@ -78,6 +79,8 @@ public:
 	LEPA* Get_lepa() const { return lepa.get(); }
 	void Set_qstr_med(QSTR_MED* policy) { qstr_med = policy; }
 	const QSTR_MED* Get_qstr_med() const { return qstr_med; }
+	void Set_dlv(DLV* policy) { dlv = policy; }
+	const DLV* Get_dlv() const { return dlv; }
 
 	/* Shedules the transactions currently stored in inputTransactionSlots. The transactions could
 		* be mixes of reads, writes, and erases.
@@ -123,6 +126,7 @@ private:
 	bool independent_wordline_multiplane = false;
 	std::unique_ptr<LEPA> lepa;
 	QSTR_MED* qstr_med = nullptr;
+	DLV* dlv = nullptr;
 	bool issue_independent_wordline_command(Flash_Transaction_Queue& queue, Transaction_Type type, bool suspensionRequired);
 
 	bool transaction_is_ready(NVM_Transaction_Flash* transaction)

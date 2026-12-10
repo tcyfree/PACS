@@ -17,7 +17,7 @@ import tempfile
 import time
 import traceback
 
-from wl178_replay_case import run_case
+from wl178_replay_case import REPLAY_POLICIES, run_case
 from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
 
@@ -284,6 +284,8 @@ def main():
     parser.add_argument("--fixed-pairs", nargs="+", choices=tuple(FIXED_SCENARIOS),
                         help="Select temperature pairs for --fixed-temperature")
     parser.add_argument("--factors", nargs="+", choices=tuple(FACTORS), help="Select interarrival multipliers for every trace")
+    parser.add_argument("--policies", nargs="+", choices=REPLAY_POLICIES,
+                        help="Select the policies to replay in a separate experiment")
     traces = parser.add_mutually_exclusive_group()
     traces.add_argument("--trace", action="append", help="Select a trace by name, repeatable (fixed and dynamic default to the WL178 16-trace set at 1x)")
     traces.add_argument("--trace-at", nargs=2, metavar=("TRACE", "FACTOR"), action="append",
@@ -306,6 +308,9 @@ def main():
         conditions, factors, default_output = tuple(dict.fromkeys(args.temperature_scenarios)), {"1": FACTORS["1"]}, DYNAMIC_OUTPUT
     if args.factors:
         factors = {factor: FACTORS[factor] for factor in dict.fromkeys(args.factors)}
+    modes = tuple(dict.fromkeys(args.policies)) if args.policies else None
+    if modes is not None:
+        default_output = default_output.with_name(default_output.name + "-" + "-".join(modes))
     trace_factors = None
     if args.trace_at:
         trace_factors = dict(args.trace_at)
@@ -324,7 +329,7 @@ def main():
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         try:
             sources, empty, profiles = prepare_inputs(out, conditions, trace_names, fixed_temperature=args.fixed_temperature,
-                                                      all_traces=args.all_traces)
+                                                      all_traces=args.all_traces, modes=modes)
             expected = {"conditions": list(conditions), "interval_divisors": factors, "policies": list(profiles[conditions[0]]["policy_options"]),
                         "sources": sources, "empty_files": empty, "excluded": ["YCSB"],
                         "initial_pe": {"seed": 321, "inclusive_bands": [[0, 999], [1000, 2999], [3000, 4999], [5000, 9999]],

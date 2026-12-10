@@ -12,6 +12,7 @@
 #include "../ssd/Data_Cache_Manager_Flash_Simple.h"
 #include "../ssd/Address_Mapping_Unit_Base.h"
 #include "../ssd/Address_Mapping_Unit_Page_Level.h"
+#include "../ssd/DLV.h"
 #include "../ssd/Address_Mapping_Unit_Hybrid.h"
 #include "../ssd/GC_and_WL_Unit_Page_Level.h"
 #include "../ssd/TSU_OutofOrder.h"
@@ -59,9 +60,10 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 	{
 	case NVM::NVM_Type::FLASH:
 	{
-		const unsigned int policies = parameters->PACS_Enabled + parameters->LEPA_Enabled + parameters->QSTR_MED_Enabled;
+		const unsigned int policies = parameters->PACS_Enabled + parameters->LEPA_Enabled + parameters->QSTR_MED_Enabled
+			+ parameters->DLV_Enabled;
 		if (policies > 1) {
-			throw std::invalid_argument("Enable only one of PACS, LEPA and QSTR-MED");
+			throw std::invalid_argument("Enable only one of PACS, LEPA, QSTR-MED and DLV");
 		}
 		if (parameters->PACS_Request_Level_Enabled
 			&& (!parameters->PACS_Enabled || parameters->Independent_Wordline_Multiplane
@@ -85,11 +87,26 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		}
 		if (policies && (parameters->Address_Mapping != SSD_Components::Flash_Address_Mapping_Type::PAGE_LEVEL
 			|| parameters->Plane_Allocation_Scheme != SSD_Components::Flash_Plane_Allocation_Scheme_Type::CWDP)) {
-			throw std::invalid_argument("PACS, LEPA and QSTR-MED require page-level mapping with CWDP striping");
+			throw std::invalid_argument("PACS, LEPA, QSTR-MED and DLV require page-level mapping with CWDP striping");
 		}
-		if ((parameters->LEPA_Enabled || parameters->QSTR_MED_Enabled)
+		if ((parameters->LEPA_Enabled || parameters->QSTR_MED_Enabled || parameters->DLV_Enabled)
 			&& parameters->Transaction_Scheduling_Policy != SSD_Components::Flash_Scheduling_Type::PRIORITY_OUT_OF_ORDER) {
-			throw std::invalid_argument("LEPA and QSTR-MED with CWDP require the priority out-of-order scheduler in this MQSim");
+			throw std::invalid_argument("LEPA, QSTR-MED and DLV with CWDP require the priority out-of-order scheduler in this MQSim");
+		}
+		std::shared_ptr<NVM::FlashMemory::DLV_Media> dlv_media;
+		if (parameters->DLV_Enabled) {
+			if (parameters->Independent_Wordline_Multiplane
+				|| parameters->Flash_Parameters.CMD_Suspension_Support != NVM::FlashMemory::Command_Suspension_Mode::NONE) {
+				throw std::invalid_argument("DLV requires single-plane NAND commands with command suspension disabled");
+			}
+			for (const auto* flow : *io_flows) {
+				if (flow->Device_Level_Data_Caching_Mode != SSD_Components::Caching_Mode::TURNED_OFF) {
+					throw std::invalid_argument("DLV schedules complete requests with device data caching turned off");
+				}
+			}
+			dlv_media = std::make_shared<NVM::FlashMemory::DLV_Media>(parameters->Flash_Channel_Count,
+				parameters->Chip_No_Per_Channel, parameters->Flash_Parameters.Die_No_Per_Chip,
+				parameters->Flash_Parameters.Plane_No_Per_Die, parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Seed);
 		}
 
 		sim_time_type *read_latencies, *write_latencies;
@@ -258,6 +275,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																		parameters->Flash_Parameters.Suspend_Program_Time, parameters->Flash_Parameters.Suspend_Erase_Time);
 					chips[chip_cntr]->Set_wordline_read_latency_profile(read_profile);
 					chips[chip_cntr]->Set_formula_model(formula_model);
+					if (dlv_media) chips[chip_cntr]->Set_dlv_media(dlv_media);
 					if (temperature_manager) chips[chip_cntr]->Set_temperature_manager(temperature_manager, page_is_valid);
 					Simulator->AddObject(chips[chip_cntr]); //Each simulation object (a child of MQSimEngine::Sim_Object) should be added to the engine
 				}
@@ -273,7 +291,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																 parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 																 parameters->PACS_Enabled, parameters->PACS_Request_Level_Enabled,
 																 parameters->PACS_Cross_Channel_Enabled, pacs_adaptive,
-																 parameters->Workload_Intensity_Stats_Enabled);
+											 parameters->Workload_Intensity_Stats_Enabled, parameters->DLV_Enabled);
 			Simulator->AddObject(device->PHY);
 			break;
 		}
@@ -542,6 +560,11 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		Simulator->AddObject(gcwl);
 		fbm->Set_GC_and_WL_Unit(gcwl);
 		ftl->GC_and_WL_Unit = gcwl;
+		if (dlv_media) {
+			auto& blocks = *static_cast<SSD_Components::Flash_Block_Manager*>(fbm);
+			blocks.Enable_dlv(*dlv_media);
+			static_cast<SSD_Components::Address_Mapping_Unit_Page_Level*>(amu)->Enable_dlv(blocks, *dlv_media);
+		}
 
 		//Step 9: create Data_Cache_Manager
 		SSD_Components::Data_Cache_Manager_Base *dcm;
@@ -697,6 +720,9 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 		}
 		if (const auto* qstr_med = static_cast<SSD_Components::FTL*>(Firmware)->TSU->Get_qstr_med()) {
 			qstr_med->Report_results_in_XML(xmlwriter);
+		}
+		if (const auto* dlv = static_cast<SSD_Components::FTL*>(Firmware)->TSU->Get_dlv()) {
+			dlv->Report_results_in_XML(xmlwriter);
 		}
 		/*****************??****************/
 		unsigned int Die_no_per_chip = SSD_Components::Stats::Die_no_per_Chip;

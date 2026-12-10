@@ -240,6 +240,25 @@ channel chip die plane block tBERS tPROG_WL0 tPROG_WL1 ... tPROG_WL177
 
 [Tseng 等，HPCA 2024，§V](https://doi.org/10.1109/HPCA57654.2024.00055)
 
+## DLV
+
+DLV 实现 Cui 等 §III 的写调度 HWS 和读调度 RRS。HWS 先按 CWDP 确定每页的 Plane，再根据已排队和执行中的 NAND 事务、传输时间和候选页的 `tPROG` 估算请求完成时间。对最多四页的写请求，只有换回普通页会推迟整笔请求完成时才用强块快页。目标 Die 全空闲时使用普通写入。读写竞争同一 Die 时读优先。读写截止时间分别为 500 ms 和 5 s，到期的可调度请求按先入先出顺序派发。写请求遇到目标 Plane 正在 GC 时等待。相同逻辑页上的读写依赖按到达顺序处理。
+
+RRS 用擦除后首个编程完成的时间戳估计保留年龄，预填充数据从仿真时刻 0 起计龄。控制器按普通块、以普通速度写入的强块和快写强块维护感测级数表。需要额外感测级数时，读完成后更新对应的起始年龄。每 100 次成功读取将已降低的门槛向初值恢复一天。
+
+WL178 的实测系数提供基础读写时延。DLV 的逐块强度和保留年龄效应为仿真输入。每个 Plane 用设备种子抽取 25% 的块作为强块，独立于初始 P/E 抽样。快写将该页的阵列编程时间乘以论文表 I 的 `867/1300`，并在读取时增加一档模拟感测需求。RRS 以 90 µs 为感测轮次计量单位，依据原读时延与块年龄估计所需级数，最多七级。跳过一次失败尝试节省该轮一半的估计开销。当前实现使用 CWDP 页映射、无设备数据缓存、单平面指令和 `PRIORITY_OUT_OF_ORDER`。这些参数用于 WL178 下的 DLV 对照。参见 [Cui 等，TCAD 2018，§III–IV](https://doi.org/10.1109/TCAD.2017.2766156)。
+
+批跑脚本用 `--policies` 选择参与对照的策略。下面从 MQSim 目录运行三组固温下的单条 trace 示例。
+
+```bash
+make -j6
+python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 \
+  --policies baseline pacs-fine dlv --trace hm_0 --jobs 3
+```
+
+单独运行可在设备 XML 中启用 `DLV_Enabled`，关闭 PACS、LEPA 和 QSTR-MED，移除 `Device_Parameter_Set` 下的 PACS 分配选项。`PACS_EXACT_PE` 的系数路径位于 `Flash_Parameter_Set`。结果 XML 的 `DLV` 节点记录重排请求数、按截止时间派发的请求数、快写页数、感测表更新数及跳过的感测尝试。回放脚本检查读写请求全部完成，并将计数保存到 `metrics.json`。
+
 ## LEPA
 
 LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写、擦除事务估计 die 负载。它先按 CWD 找静态目标，在达到一个编程时延的负载差时选择负载最低的可用 die，再按该 die 的写 plane 指针选 plane。

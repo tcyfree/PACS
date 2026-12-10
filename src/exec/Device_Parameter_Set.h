@@ -47,6 +47,7 @@ public:
 	static bool LEPA_Enabled;
 	static bool LEPA_WL_Aware_Enabled;
 	static bool QSTR_MED_Enabled;
+	static bool DLV_Enabled;
 	static bool Independent_Wordline_Multiplane;
 	static SSD_Components::Flash_Scheduling_Type Transaction_Scheduling_Policy;
 	static double Overprovisioning_Ratio;//The ratio of spare space with respect to the whole available storage space of SSD

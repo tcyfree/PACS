@@ -311,7 +311,9 @@ namespace SSD_Components
 	for (unsigned int stream_id = 0; stream_id < address_mapping_unit->Get_no_of_input_streams(); stream_id++) {
 		if (((&plane_record->Blocks[gc_wl_candidate_block_id]) == plane_record->Data_wf[stream_id])
 			|| ((&plane_record->Blocks[gc_wl_candidate_block_id]) == plane_record->Translation_wf[stream_id])
-			|| ((&plane_record->Blocks[gc_wl_candidate_block_id]) == plane_record->GC_wf[stream_id])) {
+			|| ((&plane_record->Blocks[gc_wl_candidate_block_id]) == plane_record->GC_wf[stream_id])
+			|| (!plane_record->DLV_strong_wf.empty()
+				&& &plane_record->Blocks[gc_wl_candidate_block_id] == plane_record->DLV_strong_wf[stream_id])) {
 
 			//std::cout << "return1" << std::endl;
 			// if (!gc_or_wl) {

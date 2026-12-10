@@ -51,6 +51,9 @@ namespace NVM
 			{
 				formula_model = model;
 			}
+			void Set_dlv_media(const std::shared_ptr<DLV_Media>& model) { dlv_media = model; }
+			sim_time_type Get_dlv_read_latency(const Physical_Page_Address& address) const;
+			sim_time_type Get_dlv_program_latency(const Physical_Page_Address& address, bool fast) const;
 
 			void Set_temperature_manager(const std::shared_ptr<Temperature_Manager>& manager,
 				std::function<bool(const Physical_Page_Address&)> page_is_valid = {});
@@ -163,7 +166,7 @@ namespace NVM
 
 			sim_time_type Get_configured_program_latency(const Physical_Page_Address& address) const
 			{
-				if (Has_PE_profiles()) {
+				if (Has_PE_profiles() || dlv_media) {
 					return get_program_time(address) + _RBSignalDelayWrite;
 				}
 				return Get_configured_program_latency(address.PageID);
@@ -203,9 +206,15 @@ namespace NVM
 			/**/unsigned int get_block_no_in_plane();
 				
 		private:
-			sim_time_type command_execution_latency(const Flash_Command& command, std::size_t phase, bool record_reads) const;
+			sim_time_type command_execution_latency(const Flash_Command& command, std::size_t phase, bool record_reads,
+				DLV_Media::Read_Observation* observation = nullptr) const;
 			sim_time_type read_at_temperature(const Physical_Page_Address& address, Nand_Temperature pt, Nand_Temperature rt) const;
 			sim_time_type get_program_time(const Physical_Page_Address& address) const
+			{
+				const auto normal = get_base_program_time(address);
+				return dlv_media ? dlv_media->Program_time(address, normal) : normal;
+			}
+			sim_time_type get_base_program_time(const Physical_Page_Address& address) const
 			{
 				if (formula_model) return formula_model->Program_time(address);
 				return block_latency_profile
@@ -231,6 +240,7 @@ namespace NVM
 			std::shared_ptr<const Block_Latency_Profile> block_latency_profile;
 			std::shared_ptr<const Wordline_Read_Latency_Profile> wordline_read_latency_profile;
 			std::shared_ptr<const B47R_Latency_Model> formula_model;
+			std::shared_ptr<DLV_Media> dlv_media;
 			std::shared_ptr<Temperature_Manager> temperature_manager;
 			std::vector<Nand_Temperature> page_program_temperatures;
 			std::function<bool(const Physical_Page_Address&)> page_is_valid;

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <queue>
 #include <set>
+#include <vector>
 #include "Initial_Block_PE.h"
 #include "../nvm_chip/flash_memory/FlashTypes.h"
 #include "../nvm_chip/flash_memory/Physical_Page_Address.h"
@@ -39,6 +40,7 @@ namespace SSD_Components
 		uint64_t* Invalid_page_bitmap;//A bit sequence that keeps track of valid/invalid status of pages in the block. A "0" means valid, and a "1" means invalid.
 		stream_id_type Stream_id = NO_STREAM;
 		bool Holds_mapping_data = false;
+		bool DLV_strong = false;
 		bool Has_ongoing_gc_wl = false;
 
 		/**/bool Has_ongoing_wl = false;
@@ -65,6 +67,8 @@ namespace SSD_Components
 		std::multimap<unsigned int, Block_Pool_Slot_Type*> Free_block_pool;
 		Block_Pool_Slot_Type** Data_wf, ** GC_wf; //The write frontier blocks for data and GC pages. MQSim adopts Double Write Frontier approach for user and GC writes which is shown very advantages in: B. Van Houdt, "On the necessity of hot and cold data identification to reduce the write amplification in flash - based SSDs", Perf. Eval., 2014
 		Block_Pool_Slot_Type** Translation_wf; //The write frontier blocks for translation GC pages
+		std::vector<Block_Pool_Slot_Type*> DLV_strong_wf;
+		unsigned int DLV_free_strong_blocks = 0;
 		std::queue<flash_block_ID_type> Block_usage_history;//A fifo queue that keeps track of flash blocks based on their usage history
 		std::set<flash_block_ID_type> Ongoing_erase_operations;
 		Block_Pool_Slot_Type* Get_a_free_block(stream_id_type stream_id, bool for_mapping_data);
@@ -89,7 +93,8 @@ namespace SSD_Components
 		virtual ~Flash_Block_Manager_Base();
 		//virtual void Allocate_block_and_page_in_plane_for_user_write(const stream_id_type streamID, NVM::FlashMemory::Physical_Page_Address& address) = 0;
 
-		/*Inconsistency*/virtual void Allocate_block_and_page_in_plane_for_user_write(const stream_id_type streamID, NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa) = 0;
+		virtual void Allocate_block_and_page_in_plane_for_user_write(stream_id_type stream_id,
+			NVM::FlashMemory::Physical_Page_Address& address, LPA_type lpa, bool dlv_fast = false) = 0;
 
 		/**///virtual void Allocate_block_and_page_in_plane_for_user_write_for_read(const stream_id_type streamID, NVM::FlashMemory::Physical_Page_Address& address) = 0;
 

@@ -137,6 +137,7 @@ namespace SSD_Components
 		}
 		auto* new_block = entry->second;
 		Free_block_pool.erase(entry);
+		DLV_free_strong_blocks -= new_block->DLV_strong;
 		new_block->Stream_id = stream_id;
 		new_block->Holds_mapping_data = for_mapping_data;
 		Block_usage_history.push(new_block->BlockID);
@@ -161,6 +162,7 @@ namespace SSD_Components
 
 	void PlaneBookKeepingType::Add_to_free_block_pool(Block_Pool_Slot_Type* block, bool consider_dynamic_wl)
 	{
+		DLV_free_strong_blocks += block->DLV_strong;
 		if (consider_dynamic_wl) {
 			std::pair<unsigned int, Block_Pool_Slot_Type*> entry(block->Erase_count, block);
 			Free_block_pool.insert(entry);

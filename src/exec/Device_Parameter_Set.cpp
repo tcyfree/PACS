@@ -35,6 +35,7 @@ SSD_Components::PACS_Adaptive_Options Device_Parameter_Set::PACS_Adaptive;
 bool Device_Parameter_Set::LEPA_Enabled = false;
 bool Device_Parameter_Set::LEPA_WL_Aware_Enabled = false;
 bool Device_Parameter_Set::QSTR_MED_Enabled = false;
+bool Device_Parameter_Set::DLV_Enabled = false;
 bool Device_Parameter_Set::Independent_Wordline_Multiplane = false;
 SSD_Components::Flash_Scheduling_Type Device_Parameter_Set::Transaction_Scheduling_Policy = SSD_Components::Flash_Scheduling_Type::OUT_OF_ORDER;
 double Device_Parameter_Set::Overprovisioning_Ratio = 0.07;//The ratio of spare space with respect to the whole available storage space of SSD
@@ -98,6 +99,7 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	xmlwriter.Write_attribute_string("LEPA_Enabled", LEPA_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LEPA_WL_Aware_Enabled", LEPA_WL_Aware_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("QSTR_MED_Enabled", QSTR_MED_Enabled ? "true" : "false");
+	xmlwriter.Write_attribute_string("DLV_Enabled", DLV_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("Independent_Wordline_Multiplane", Independent_Wordline_Multiplane ? "true" : "false");
 
 	attr = "Memory_Type";
@@ -428,6 +430,7 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	LEPA_Enabled = false;
 	LEPA_WL_Aware_Enabled = false;
 	QSTR_MED_Enabled = false;
+	DLV_Enabled = false;
 	Independent_Wordline_Multiplane = false;
 	try
 	{
@@ -469,6 +472,7 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				|| strcmp(param->name(), "LEPA_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_WL_Aware_Enabled") == 0
 				|| strcmp(param->name(), "QSTR_MED_Enabled") == 0
+				|| strcmp(param->name(), "DLV_Enabled") == 0
 				|| strcmp(param->name(), "Independent_Wordline_Multiplane") == 0) {
 				const std::string name = param->name();
 				std::string val = param->value();
@@ -497,6 +501,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					LEPA_WL_Aware_Enabled = enabled;
 				} else if (name == "QSTR_MED_Enabled") {
 					QSTR_MED_Enabled = enabled;
+				} else if (name == "DLV_Enabled") {
+					DLV_Enabled = enabled;
 				} else {
 					Independent_Wordline_Multiplane = enabled;
 				}

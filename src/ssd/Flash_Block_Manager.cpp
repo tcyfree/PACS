@@ -26,45 +26,109 @@ namespace SSD_Components
 		return qstr_med.get();
 	}
 
+	void Flash_Block_Manager::Enable_dlv(NVM::FlashMemory::DLV_Media& media)
+	{
+		dlv_media = &media;
+		for (unsigned int channel = 0; channel < channel_count; ++channel) {
+			for (unsigned int chip = 0; chip < chip_no_per_channel; ++chip) {
+				for (unsigned int die = 0; die < die_no_per_chip; ++die) {
+					for (unsigned int plane = 0; plane < plane_no_per_die; ++plane) {
+						NVM::FlashMemory::Physical_Page_Address address(channel, chip, die, plane);
+						auto& record = *Get_plane_bookkeeping_entry(address);
+						record.DLV_strong_wf.resize(total_concurrent_streams_no, nullptr);
+						for (unsigned int block = 0; block < block_no_per_plane; ++block) {
+							address.BlockID = block;
+							record.Blocks[block].DLV_strong = media.Is_strong(address);
+						}
+						for (const auto& entry : record.Free_block_pool) {
+							record.DLV_free_strong_blocks += entry.second->DLV_strong;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	bool Flash_Block_Manager::Preview_dlv_write_page(NVM::FlashMemory::Physical_Page_Address& address,
+		stream_id_type stream, bool strong, unsigned int offset)
+	{
+		const auto& plane = *Get_plane_bookkeeping_entry(address);
+		const auto* frontier = strong ? plane.DLV_strong_wf[stream] : plane.Data_wf[stream];
+		if (frontier) {
+			const auto remaining = pages_no_per_block - frontier->Current_page_write_index;
+			if (offset < remaining) {
+				address.BlockID = frontier->BlockID;
+				address.PageID = frontier->Current_page_write_index + offset;
+				return true;
+			}
+			offset -= remaining;
+		}
+		const auto free_strong = plane.DLV_free_strong_blocks;
+		const auto free_normal = plane.Free_block_pool.size() - free_strong;
+		auto block_offset = offset / pages_no_per_block;
+		// A normal write can use a strong block if only strong blocks remain.
+		const bool take_strong = strong || block_offset >= free_normal;
+		if (!strong && take_strong) block_offset -= free_normal;
+		if (block_offset >= (take_strong ? free_strong : free_normal)) return false;
+		for (const auto& entry : plane.Free_block_pool) {
+			if (entry.second->DLV_strong == take_strong && block_offset-- == 0) {
+				address.BlockID = entry.second->BlockID;
+				address.PageID = offset % pages_no_per_block;
+				return true;
+			}
+		}
+		return false;
+	}
+
 	Block_Pool_Slot_Type* Flash_Block_Manager::next_write_frontier(PlaneBookKeepingType& plane,
 		const QSTR_MED::Address& address, stream_id_type stream, QSTR_MED::Destination destination)
 	{
-		return qstr_med ? qstr_med->Take_frontier(stream, address, destination)
-			: plane.Get_a_free_block(stream, destination == QSTR_MED::Destination::MAPPING);
+		if (qstr_med) return qstr_med->Take_frontier(stream, address, destination);
+		const bool mapping = destination == QSTR_MED::Destination::MAPPING;
+		if (dlv_media && plane.DLV_free_strong_blocks < plane.Free_block_pool.size()) {
+			const auto normal = std::find_if(plane.Free_block_pool.begin(), plane.Free_block_pool.end(),
+				[](const std::pair<const unsigned int, Block_Pool_Slot_Type*>& entry) { return !entry.second->DLV_strong; });
+			return plane.Take_free_block(normal, stream, mapping);
+		}
+		return plane.Get_a_free_block(stream, mapping);
 	}
 
-	//void Flash_Block_Manager::Allocate_block_and_page_in_plane_for_user_write(const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& page_address)
-	/*Inconsistency*/void Flash_Block_Manager::Allocate_block_and_page_in_plane_for_user_write(const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& page_address, LPA_type lpa)
+	void Flash_Block_Manager::Allocate_block_and_page_in_plane_for_user_write(stream_id_type stream_id,
+		NVM::FlashMemory::Physical_Page_Address& page_address, LPA_type lpa, bool dlv_fast)
 	{
-		PlaneBookKeepingType *plane_record = &plane_manager[page_address.ChannelID][page_address.ChipID][page_address.DieID][page_address.PlaneID];
-		plane_record->Valid_pages_count++;
-		plane_record->Free_pages_count--;		
-		page_address.BlockID = plane_record->Data_wf[stream_id]->BlockID;
-		page_address.PageID = plane_record->Data_wf[stream_id]->Current_page_write_index++;
+		auto& plane = *Get_plane_bookkeeping_entry(page_address);
+		auto** frontier = &plane.Data_wf[stream_id];
+		bool opened_strong_block = false;
+		if (dlv_fast && dlv_media) {
+			auto& strong = plane.DLV_strong_wf[stream_id];
+			if (!strong && plane.DLV_free_strong_blocks) {
+				const auto entry = std::find_if(plane.Free_block_pool.begin(), plane.Free_block_pool.end(),
+					[](const std::pair<const unsigned int, Block_Pool_Slot_Type*>& item) { return item.second->DLV_strong; });
+				strong = plane.Take_free_block(entry, stream_id, false);
+				page_address.BlockID = strong->BlockID;
+				dlv_media->Use_fast_programming(page_address);
+				opened_strong_block = true;
+			}
+			if (strong) frontier = &strong;
+		}
+		++plane.Valid_pages_count;
+		--plane.Free_pages_count;
+		page_address.BlockID = (*frontier)->BlockID;
+		page_address.PageID = (*frontier)->Current_page_write_index++;
 		program_transaction_issued(page_address);
 
-
-		/*Inconsistency*///gc_and_wl_unit->flash_controller->Change_fake_flash_page_status_for_preconditioning(page_address, lpa);
-
-		//if (page_address.ChannelID == 2 && page_address.ChipID == 1 && page_address.DieID == 0 && page_address.PlaneID == 1 && page_address.BlockID == 0 && page_address.PageID == 122) {
-		//	std::cout << "user-写第0块，122页，要checkgc" << std::endl;
-		//}
-
-		//if (lpa == 188714) {
-		//	std::cout << "user写走188714" << std::endl;
-		//}
-
-		//The current write frontier block is written to the end
-		if(plane_record->Data_wf[stream_id]->Current_page_write_index == pages_no_per_block) {
-			//Assign a new write frontier block
-			plane_record->Data_wf[stream_id] = next_write_frontier(*plane_record, page_address, stream_id, QSTR_MED::Destination::HOST);
-			//if (page_address.ChannelID == 2 && page_address.ChipID == 1 && page_address.DieID == 0 && page_address.PlaneID == 1 && plane_record->Data_wf[stream_id]->BlockID == 0) {
-			//	std::cout << "取到该255块--user_write" << std::endl;
-			//}
-			gc_and_wl_unit->Check_gc_required(plane_record->Get_free_block_pool_size(), page_address);
+		if ((*frontier)->Current_page_write_index == pages_no_per_block) {
+			if (frontier == &plane.Data_wf[stream_id]) {
+				*frontier = next_write_frontier(plane, page_address, stream_id, QSTR_MED::Destination::HOST);
+				gc_and_wl_unit->Check_gc_required(plane.Get_free_block_pool_size(), page_address);
+			} else {
+				*frontier = nullptr;
+			}
 		}
-
-		plane_record->Check_bookkeeping_correctness(page_address);
+		if (opened_strong_block) {
+			gc_and_wl_unit->Check_gc_required(plane.Get_free_block_pool_size(), page_address);
+		}
+		plane.Check_bookkeeping_correctness(page_address);
 	}
 
 	void Flash_Block_Manager::Allocate_block_and_page_in_plane_for_precondition(const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& page_address, LPA_type lpa)
