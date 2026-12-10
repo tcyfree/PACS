@@ -1,10 +1,12 @@
 """Run and verify one WL178 temperature / PACS policy / trace / interval case."""
 
+from contextlib import ExitStack
 import csv
 from decimal import Decimal, ROUND_HALF_UP
 import gzip
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -89,9 +91,10 @@ def _expect(actual, expected, label):
         raise ValueError(f'{label}: expected {expected!r}, observed {actual!r}')
 
 
-def _samples(tool, path, count):
+def _samples(tool, path, count, descriptor=None):
     # trace_tools checks the exact number of samples and sums them in 128 bits.
-    raw = subprocess.check_output([str(tool), 'samples', str(path), str(count)], text=True)
+    descriptors = () if descriptor is None else (descriptor,)
+    raw = subprocess.check_output([str(tool), 'samples', str(path), str(count)], text=True, pass_fds=descriptors)
     total, p99, p999 = raw.split()
     total = int(total)
     if not count:
@@ -276,7 +279,7 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
 
 
 def run_case(*, trace, name, mode, condition, factor, config, workload, simulator,
-             trace_tool, meta, output, scratch):
+             trace_tool, meta, output, scratch, memory_samples=False):
     """Return the verified metrics. output is dedicated to this run; scratch is shared."""
     if mode != 'baseline' and mode not in PACS_POLICIES:
         raise ValueError(f'unknown policy {mode}')
@@ -308,7 +311,10 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     if temperature_mode == 'FIXED':
         initial, operating, cycles = (device.findtext('.//' + tag) for tag in
                                       ('Initial_Temperature', 'Operating_Temperature', 'Initial_Block_PE_Cycles'))
-        _expect(f'PT{initial}_RT{operating}_PE{cycles}', condition, 'fixed temperature pair and initial P/E')
+        expected_condition = f'PT{initial}_RT{operating}'
+        if cycles is not None:
+            expected_condition += f'_PE{cycles}'
+        _expect(expected_condition, condition, 'fixed temperature pair and initial P/E')
     elif temperature_profile is None:
         _expect(device.findtext('.//Read_Temperature_Condition'), condition, 'selected temperature')
     _expect(device.findtext('Seed'), '321', 'device seed')
@@ -328,7 +334,7 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     else:
         _expect(sorted(int(p.get('cycles')) for p in timings), [300, 1000, 3000, 5000], 'program P/E')
     started = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix='replay-', dir=scratch) as tmp:
+    with tempfile.TemporaryDirectory(prefix='replay-', dir=scratch) as tmp, ExitStack() as sample_files:
         work = Path(tmp)
         # MQSim names sample files and its XML after the basename in the workload.
         stem = trace.stem
@@ -336,6 +342,15 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         samples.mkdir()
         for index in (0, 3):
             (samples / f'{stem}_latency_{index}.csv').symlink_to('/dev/null')
+        descriptors = {}
+        if memory_samples and hasattr(os, 'memfd_create'):
+            # Keep the complete latency samples for exact quantiles without filling scratch during parallel runs.
+            for index in (1, 2):
+                sample_name = f'{stem}_latency_{index}.csv'
+                descriptor = os.memfd_create(sample_name)
+                sample_files.callback(os.close, descriptor)
+                descriptors[index] = descriptor
+                (samples / sample_name).symlink_to(f'/proc/self/fd/{descriptor}')
         replay = ET.parse(workload)
         replay.find('.//File_Path').text = str(trace)
         replay.write(work / 'workload.xml', encoding='utf-8')
@@ -343,7 +358,7 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         with log_path.open('w') as log:
             result = subprocess.run([str(simulator), '-i', str(config), '-w', 'workload.xml'],
                                     cwd=work, stdin=subprocess.DEVNULL,
-                                    stdout=log, stderr=subprocess.STDOUT)
+                                    stdout=log, stderr=subprocess.STDOUT, pass_fds=tuple(descriptors.values()))
         lines = log_path.read_text(errors='replace')
         if result.returncode:
             raise RuntimeError(f'MQSim exited {result.returncode}; see {log_path}\n{lines[-1200:]}')
@@ -363,8 +378,8 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         set_count, relay = device.findtext('Set_count'), replay.findtext('.//Relay_Count')
         xml = work / f'w_{stem}_setsize{set_count}_reply_{relay}.xml'
         counters, total_latency = _verify_xml(xml, device, meta, mode, config, temperature_profile)
-        read_sum, read = _samples(trace_tool, samples / f'{stem}_latency_1.csv', meta['reads'])
-        write_sum, write = _samples(trace_tool, samples / f'{stem}_latency_2.csv', meta['writes'])
+        read_sum, read = _samples(trace_tool, samples / f'{stem}_latency_1.csv', meta['reads'], descriptors.get(1))
+        write_sum, write = _samples(trace_tool, samples / f'{stem}_latency_2.csv', meta['writes'], descriptors.get(2))
         _expect((read_sum + write_sum) % (1 << 64), total_latency, 'sum of XML and sampled latencies')
 
         temp_archive = output / 'result.xml.gz.tmp'

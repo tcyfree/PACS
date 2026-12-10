@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -17,7 +18,7 @@ import time
 import traceback
 
 from wl178_replay_case import run_case
-from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, PE_LEVELS, TEMPERATURE_PROFILE,
+from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
 
 
@@ -26,7 +27,7 @@ METRICS = ("average_read_latency_ms", "read_p99_latency_ms", "read_p999_latency_
            "average_write_latency_ms", "p99_write_latency_ms", "p999_write_latency_ms")
 OUTPUT = Path(__file__).resolve().parents[1] / "outputs/wl178-pacs-avg-fine-seed321-all-traces"
 DYNAMIC_OUTPUT = OUTPUT.with_name("wl178-dynamic-temperature")
-FIXED_OUTPUT = OUTPUT.with_name("wl178-fixed-temperature")
+FIXED_OUTPUT = OUTPUT.with_name("wl178-fixed-temperature-random-pe")
 
 
 def timestamp():
@@ -55,13 +56,27 @@ def group_dir(out, name, factor):
     return out / "cases" / name / (factor + "x")
 
 
-def run_group(out, scratch, sources, profiles, name, factor, updates):
+def run_group(out, scratch, sources, profiles, name, factor, updates, case_pool=None):
     folder = group_dir(out, name, factor)
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=name + "-", dir=scratch) as work:
         temp = Path(work)
         trace = temp / (name + ".csv")
         meta = normalize(sources[name], trace, FACTORS[factor], out, next(iter(profiles.values())))
+        if (folder / "input.json").exists() and read_json(folder / "input.json") != meta:
+            raise ValueError(f"Normalized input differs for {name} at {factor}x")
+        write_json(folder / "input.json", meta)
+
+        def replay(condition, mode, config_dir):
+            output = folder / condition / mode
+            run_case(trace=trace, name=name, mode=mode, condition=condition, factor=factor,
+                     config=config_dir / (mode + ".xml"),
+                     workload=out / "config" / "workload.xml", simulator=out / "config" / "MQSim",
+                     trace_tool=out / "config" / "trace_tools", meta=meta, output=output, scratch=temp,
+                     memory_samples=case_pool is not None)
+            updates.put((name, factor, condition, mode))
+
+        futures = []
         for condition, profile in profiles.items():
             scene = folder / condition
             config_dir = Path(profile["config_dir"])
@@ -69,13 +84,14 @@ def run_group(out, scratch, sources, profiles, name, factor, updates):
                 materialize_dynamic_configs(condition, meta["span_ns"], profile, scene, temp)
                 config_dir = scene
             for mode in profile["policy_options"]:
-                case = scene / mode
-                run_case(trace=trace, name=name, mode=mode, condition=condition, factor=factor,
-                         config=config_dir / (mode + ".xml"),
-                         workload=out / "config" / "workload.xml", simulator=out / "config" / "MQSim",
-                         trace_tool=out / "config" / "trace_tools", meta=meta, output=case, scratch=temp)
-                updates.put((name, factor, condition, mode))
-        write_json(folder / "input.json", meta)
+                if case_pool is None:
+                    replay(condition, mode, config_dir)
+                else:
+                    futures.append(case_pool.submit(replay, condition, mode, config_dir))
+        # Keep the shared normalized trace available for every submitted replay, including after a case fails.
+        wait(futures)
+        for future in futures:
+            future.result()
 
 
 def write_csv(dest, header, rows):
@@ -89,18 +105,17 @@ def write_csv(dest, header, rows):
 
 def summary(out, completed, fixed=False):
     labels = ("trace", "interval_factor", "temperature", "policy")
-    fixed_labels = ("initial_pe", "initial_temperature_c", "operating_temperature_c") if fixed else ()
+    fixed_labels = ("initial_temperature_c", "operating_temperature_c", "initial_pe_map_fingerprint") if fixed else ()
     sample_fields = ("time_ns", "valid_pages", "cross_temperature_valid_pages", "cross_temperature_valid_page_ratio")
     latencies, samples = [], []
     order = {condition: i for i, condition in enumerate(FIXED_SCENARIOS)}
     for name, factor, condition, mode in sorted(completed, key=lambda k: (k[0], -float(k[1]), order[k[2]] if fixed else k[2], k[3])):
         item = read_json(group_dir(out, name, factor) / condition / mode / "metrics.json")
-        temperature = condition.rsplit("_PE", 1)[0] if fixed else condition
-        prefix = (name, factor, temperature, mode)
+        prefix = (name, factor, condition, mode)
         extra = ()
         if fixed:
-            initial, operating, pe = FIXED_SCENARIOS[condition]
-            prefix += (pe, initial, operating)
+            initial, operating = FIXED_SCENARIOS[condition]
+            prefix += (initial, operating, item["initial_block_pe"]["map_fingerprint"])
             points = item["valid_page_temperature_samples"]
             extra = (item["gc_executions"], item["nand_read_pages"], item["nand_reads_without_pt"],
                      item["cross_temperature_read_ratio"], points[-1][sample_fields[-1]])
@@ -113,12 +128,13 @@ def summary(out, completed, fixed=False):
         write_csv(out / "cross-temperature-valid-pages.csv", (*labels, *fixed_labels, *sample_fields), samples)
 
 
-def find_completed(out, sources, profiles, factors):
+def find_completed(out, sources, profiles, factors, trace_factors=None):
     completed = set()
     for path in (out / "cases").glob("*/*x/*/*/metrics.json"):
         name, factor_label, condition, mode, _ = path.relative_to(out / "cases").parts
         factor = factor_label[:-1]
-        if (name not in sources or factor not in factors or condition not in profiles
+        if (name not in sources or factor not in factors or (trace_factors is not None and trace_factors.get(name) != factor)
+                or condition not in profiles
                 or mode not in profiles[condition]["policy_options"]):
             raise ValueError(f"Unexpected result at {path}")
         record = read_json(path)
@@ -133,19 +149,17 @@ def find_completed(out, sources, profiles, factors):
                 continue
             if not config.is_file() or sha256(config) != record.get("config_sha256"):
                 continue
-        elif condition in FIXED_SCENARIOS and profiles[condition]["template_sha256"][mode + ".xml"] != record.get("config_sha256"):
+        elif profiles[condition]["template_sha256"][mode + ".xml"] != record.get("config_sha256"):
             continue
         completed.add((name, factor, condition, mode))
     return completed
 
 
-def schedule(out, jobs, sources, profiles, empty, factors):
+def schedule(out, jobs, sources, profiles, empty, factors, *, fixed=False, trace_factors=None):
     scratch = out / "scratch"
     scratch.mkdir(exist_ok=True)
     conditions_and_policies = [(condition, mode) for condition, profile in profiles.items() for mode in profile["policy_options"]]
-    fixed = all(condition in FIXED_SCENARIOS for condition in profiles)
-    completed = find_completed(out, sources, profiles, factors)
-    total = len(sources) * len(factors) * len(conditions_and_policies)
+    completed = find_completed(out, sources, profiles, factors, trace_factors)
     names = sorted(sources, key=lambda n: (sources[n]["estimated_requests"], n))
     # Start some long traces early while shorter traces yield prompt results.
     order = []
@@ -153,7 +167,9 @@ def schedule(out, jobs, sources, profiles, empty, factors):
         order.append(names.pop())
         order.extend(names[:3])
         names = names[3:]
-    todo = [(n, f) for f in factors for n in order
+    groups = [(n, f) for f in factors for n in order if trace_factors is None or trace_factors[n] == f]
+    total = len(groups) * len(conditions_and_policies)
+    todo = [(n, f) for n, f in groups
             if not (group_dir(out, n, f) / "input.json").exists() or
             any((n, f, c, m) not in completed for c, m in conditions_and_policies)]
     state_path = out / "progress.json"
@@ -185,7 +201,9 @@ def schedule(out, jobs, sources, profiles, empty, factors):
         logging.info("%s  %d/%d runs, %d active groups, %d failures",
                      status, len(completed), total, len(active), len(errors))
 
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
+    with ExitStack() as stack:
+        case_pool = stack.enter_context(ThreadPoolExecutor(max_workers=jobs)) if fixed else None
+        pool = stack.enter_context(ThreadPoolExecutor(max_workers=jobs))
         while todo or active:
             while todo and len(active) < jobs:
                 running = {name for name, _, _ in active.values()}
@@ -198,7 +216,7 @@ def schedule(out, jobs, sources, profiles, empty, factors):
                     break
                 i, name, factor, size = next((e for e in eligible if e[1] not in running), eligible[0])
                 todo.pop(i)
-                job = pool.submit(run_group, out, scratch, sources, profiles, name, factor, updates)
+                job = pool.submit(run_group, out, scratch, sources, profiles, name, factor, updates, case_pool)
                 active[job] = (name, factor, size)
             if not active:
                 report("waiting_for_scratch_space")
@@ -238,10 +256,13 @@ def main():
     parser.add_argument("--jobs", type=int, default=12)
     temperature = parser.add_mutually_exclusive_group()
     temperature.add_argument("--fixed-temperature", action="store_true",
-                             help="Replay all six fixed temperature pairs and four initial P/E levels at 1x")
+                             help="Replay all six fixed temperature pairs with range-random initial block P/E")
     temperature.add_argument("--temperature-scenarios", nargs="+", choices=tuple(DYNAMIC_SCENARIOS),
                              help="Replay these dynamic scenarios at 1x with Baseline, PACS-Avg and PACS-Fine")
-    parser.add_argument("--trace", action="append", help="Select a trace by name, repeatable (fixed and dynamic default to the WL178 16-trace set)")
+    traces = parser.add_mutually_exclusive_group()
+    traces.add_argument("--trace", action="append", help="Select a trace by name, repeatable (fixed and dynamic default to the WL178 16-trace set at 1x)")
+    traces.add_argument("--trace-at", nargs=2, metavar=("TRACE", "FACTOR"), action="append",
+                        help="Select a trace with its original interarrival multiplier, repeatable")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
@@ -251,6 +272,13 @@ def main():
         conditions, factors, default_output = tuple(FIXED_SCENARIOS), {"1": FACTORS["1"]}, FIXED_OUTPUT
     elif dynamic:
         conditions, factors, default_output = tuple(dict.fromkeys(args.temperature_scenarios)), {"1": FACTORS["1"]}, DYNAMIC_OUTPUT
+    trace_factors = None
+    if args.trace_at:
+        trace_factors = dict(args.trace_at)
+        if len(trace_factors) != len(args.trace_at) or any(factor not in FACTORS for factor in trace_factors.values()):
+            parser.error("--trace-at requires one entry per trace and a factor in " + ", ".join(FACTORS))
+        factors = {factor: FACTORS[factor] for factor in dict.fromkeys(trace_factors.values())}
+    trace_names = list(trace_factors) if trace_factors is not None else args.trace
     out = (args.output or default_output).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with (out / "run.lock").open("a") as lock:
@@ -259,7 +287,7 @@ def main():
                             level=logging.INFO)
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         try:
-            sources, empty, profiles = prepare_inputs(out, conditions, args.trace)
+            sources, empty, profiles = prepare_inputs(out, conditions, trace_names, fixed_temperature=args.fixed_temperature)
             expected = {"conditions": list(conditions), "interval_divisors": factors, "policies": list(profiles[conditions[0]]["policy_options"]),
                         "sources": sources, "empty_files": empty, "excluded": ["YCSB"],
                         "initial_pe": {"seed": 321, "inclusive_bands": [[0, 999], [1000, 2999], [3000, 4999], [5000, 9999]],
@@ -267,9 +295,9 @@ def main():
                         "normalization": "Time = 1 + floor((timestamp - first_timestamp) * source_tick_ns / interval_divisor).",
                         "profiles": profiles}
             if args.fixed_temperature:
-                expected["initial_pe"] = {"seed": 321, "cycles": list(PE_LEVELS),
-                                          "sampling": "Every physical block starts at the same P/E in a run. Erases advance the block counter."}
                 expected["valid_page_temperature_sampling"] = "Time zero, approximately every 1% of the trace arrival span, and final simulation time."
+            if trace_factors is not None:
+                expected["trace_interval_factors"] = trace_factors
             identity = json.loads(json.dumps(expected, default=os.fspath))
             manifest = out / "experiment.json"
             if manifest.exists() and read_json(manifest) != identity:
@@ -277,7 +305,8 @@ def main():
             if not manifest.exists():
                 write_json(manifest, identity)
             logging.info("Starting %s with %d processes; PID %d", out, args.jobs, os.getpid())
-            return schedule(out, args.jobs, sources, profiles, empty, factors)
+            return schedule(out, args.jobs, sources, profiles, empty, factors,
+                            fixed=args.fixed_temperature, trace_factors=trace_factors)
         except BaseException:
             logging.exception("Batch stopped")
             raise

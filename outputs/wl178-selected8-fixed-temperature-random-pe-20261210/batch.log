@@ -1,0 +1,21 @@
+2026-12-10 13:48:12,968 INFO Starting /home/network/Desktop/Project/PACS/MQSim/outputs/wl178-selected8-fixed-temperature-random-pe-20261210 with 24 processes; PID 4
+2026-12-10 13:48:26,569 INFO running  17/96 runs, 6 active groups, 0 failures
+2026-12-10 13:48:51,930 INFO running  36/96 runs, 4 active groups, 0 failures
+2026-12-10 13:49:20,571 INFO running  68/96 runs, 3 active groups, 0 failures
+2026-12-10 13:49:54,269 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:50:24,270 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:50:54,271 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:51:24,271 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:51:54,293 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:52:24,294 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:52:54,295 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:53:24,296 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:53:54,297 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:54:24,297 INFO running  72/96 runs, 1 active groups, 0 failures
+2026-12-10 13:54:54,323 INFO running  73/96 runs, 1 active groups, 0 failures
+2026-12-10 13:55:24,323 INFO running  76/96 runs, 1 active groups, 0 failures
+2026-12-10 13:55:54,324 INFO running  78/96 runs, 1 active groups, 0 failures
+2026-12-10 13:56:24,325 INFO running  78/96 runs, 1 active groups, 0 failures
+2026-12-10 13:56:54,326 INFO running  83/96 runs, 1 active groups, 0 failures
+2026-12-10 13:57:31,343 INFO running  84/96 runs, 1 active groups, 0 failures
+2026-12-10 13:57:50,765 INFO complete  96/96 runs, 0 active groups, 0 failures

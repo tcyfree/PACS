@@ -28,8 +28,8 @@ TEMPERATURE_PROFILE = "temperature_profile.csv"
 MODES = tuple(PACS_POLICIES)
 PE_LEVELS = (300, 1000, 3000, 5000)
 FIXED_TEMPERATURE_PAIRS = ((-25, 85), (85, -25), (-25, -25), (55, 55), (0, 0), (85, 85))
-FIXED_SCENARIOS = {f"PT{initial}_RT{operating}_PE{pe}": (initial, operating, pe)
-                   for initial, operating in FIXED_TEMPERATURE_PAIRS for pe in PE_LEVELS}
+FIXED_SCENARIOS = {f"PT{initial}_RT{operating}": (initial, operating)
+                   for initial, operating in FIXED_TEMPERATURE_PAIRS}
 OLDER_RUN = REPO / "outputs/mqsim-soml-read-pe300-invalid90-all-traces"
 TIMESTAMP_INVENTORY = REPO / "outputs/hm0-trace-similarity"
 WL178_TRACE_SET = REPO / "outputs/mqsim-soml-read-pe300-invalid90-lepa-pacs-1x/experiment.json"
@@ -114,11 +114,7 @@ def _geometry(device, workload, averages):
     seed = value("Seed")
     limit = value("Block_PE_Cycles_Limit")
     starts = list(map(int, device.findtext(".//Initial_Block_PE_Range_Starts", "").split()))
-    fixed_pe = device.findtext(".//Initial_Block_PE_Cycles")
-    if fixed_pe is not None:
-        if starts or int(fixed_pe) not in PE_LEVELS or int(fixed_pe) >= limit:
-            raise ValueError("Expected one fixed initial P/E value per run")
-    elif (seed, starts, limit) != (321, [0, 1000, 3000, 5000], 10000):
+    if device.find(".//Initial_Block_PE_Cycles") is not None or (seed, starts, limit) != (321, [0, 1000, 3000, 5000], 10000):
         raise ValueError("Expected seed 321 and equal-probability block P/E ranges 0–999, 1000–2999, 3000–4999, 5000–9999")
     pages_per_plane = blocks * pages
     sectors = int(total_planes * pages_per_plane * (1 - float(device.findtext("Overprovisioning_Ratio")))) * (size // 512)
@@ -126,18 +122,14 @@ def _geometry(device, workload, averages):
         "flash_channels": channels, "chips_per_channel": chips, "dies_per_chip": dies, "planes_per_die": planes,
         "blocks_per_plane": blocks, "pages_per_block": pages, "page_capacity_bytes": size, "logical_sectors": sectors,
         "flash_technology": "TLC", "wordline_timings": pages // 3, "pe_levels": list(PE_LEVELS),
-        "initial_block_pe_seed": seed, "block_pe_cycles_limit": limit,
+        "initial_block_pe_seed": seed, "initial_block_pe_range_starts": starts, "block_pe_cycles_limit": limit,
+        "initial_block_pe_distribution": "uniform choice of range, then uniform integer within that range",
         **averages,
         "media_latency_model": device.findtext(".//Media_Latency_Model"),
         "device_data_caching": workload.findtext(".//Device_Level_Data_Caching_Mode"),
         "independent_wordline_multiplane": device.findtext("Independent_Wordline_Multiplane") == "true",
     }
     prefill = dict(target_percent=percent, planes=total_planes, pages_per_plane=pages_per_plane)
-    if fixed_pe is None:
-        settings.update(initial_block_pe_range_starts=starts,
-                        initial_block_pe_distribution="uniform choice of range, then uniform integer within that range")
-    else:
-        settings["initial_block_pe_cycles"] = int(fixed_pe)
     if occupancy is None:
         prefill["invalid_pages_per_plane"] = pages_per_plane * percent // 100
     else:
@@ -146,7 +138,7 @@ def _geometry(device, workload, averages):
     return settings, prefill
 
 
-def snapshot_configs(out, conditions=CONDITIONS):
+def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False):
     """Snapshot the executable, workload, normalization tool and policy templates."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
@@ -185,15 +177,12 @@ def snapshot_configs(out, conditions=CONDITIONS):
             flash = device.find("Flash_Parameter_Set")
             temp_node = flash.find("Read_Temperature_Condition")
             sequence = DYNAMIC_SCENARIOS.get(condition)
-            fixed = FIXED_SCENARIOS.get(condition)
-            if fixed:
-                initial, operating, pe = fixed
+            if fixed_temperature:
+                initial, operating = FIXED_SCENARIOS[condition]
                 flash.remove(temp_node)
                 ET.SubElement(flash, "Temperature_Mode").text = "FIXED"
                 ET.SubElement(flash, "Initial_Temperature").text = str(initial)
                 ET.SubElement(flash, "Operating_Temperature").text = str(operating)
-                flash.find("Initial_Block_PE_Range_Starts").tag = "Initial_Block_PE_Cycles"
-                flash.find("Initial_Block_PE_Cycles").text = str(pe)
                 device.find("Preconditioning_Invalid_Physical_Page_Percentage").tag = "Preconditioning_Physical_Page_Occupancy_Percentage"
                 device.find("PACS_WL_Decision_Stats").text = "false"
             elif sequence:
@@ -221,7 +210,7 @@ def snapshot_configs(out, conditions=CONDITIONS):
                 _install(derived, target)
                 hashes[filename] = legacy.hashfile(target)
             settings, prefill = _geometry(device, workload, averages)
-            if fixed:
+            if fixed_temperature:
                 settings.update(initial_temperature_c=initial, operating_temperature_c=operating)
             elif sequence:
                 settings["temperature_sequence_c"] = list(sequence)
@@ -233,16 +222,16 @@ def snapshot_configs(out, conditions=CONDITIONS):
     return profiles
 
 
-def prepare_inputs(out, conditions=CONDITIONS, trace_names=None):
+def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False):
     sources, empty = inventory()
-    if trace_names is None and any(condition in DYNAMIC_SCENARIOS or condition in FIXED_SCENARIOS for condition in conditions):
+    if trace_names is None and (fixed_temperature or any(condition in DYNAMIC_SCENARIOS for condition in conditions)):
         trace_names = legacy.load(WL178_TRACE_SET)["traces"]
     if trace_names is not None:
         unknown = set(trace_names) - sources.keys()
         if unknown:
             raise ValueError("Unknown traces: " + ", ".join(sorted(unknown)))
         sources = {name: sources[name] for name in trace_names}
-    return sources, empty, snapshot_configs(out, conditions)
+    return sources, empty, snapshot_configs(out, conditions, fixed_temperature=fixed_temperature)
 
 
 def materialize_dynamic_configs(condition, span_ns, profile, folder, scratch):
