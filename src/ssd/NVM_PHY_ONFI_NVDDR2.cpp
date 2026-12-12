@@ -35,11 +35,13 @@ namespace SSD_Components {
 	NVM_PHY_ONFI_NVDDR2::NVM_PHY_ONFI_NVDDR2(const sim_object_id_type& id, ONFI_Channel_NVDDR2** channels,
 		unsigned int ChannelCount, unsigned int chip_no_per_channel, unsigned int DieNoPerChip, unsigned int PlaneNoPerDie,
 		bool pacs_enabled, bool pacs_request_level, bool pacs_cross_channel, PACS_Adaptive_Options pacs_adaptive,
-		bool workload_intensity_stats, bool policy_tracks_queue)
+		bool workload_intensity_stats, bool policy_tracks_queue, bool lb_enabled)
 		: NVM_PHY_ONFI(id, ChannelCount, chip_no_per_channel, DieNoPerChip, PlaneNoPerDie), channels(channels),
 		pacs(pacs_enabled ? new PACS(ChannelCount, chip_no_per_channel, DieNoPerChip, pacs_request_level,
 			pacs_cross_channel, pacs_adaptive) : nullptr),
-		workload_intensity_stats(workload_intensity_stats), track_flash_queue(policy_tracks_queue || workload_intensity_stats || (pacs_enabled && pacs_request_level))
+		workload_intensity_stats(workload_intensity_stats),
+		track_flash_queue(policy_tracks_queue || workload_intensity_stats || (pacs_enabled && pacs_request_level)),
+		lb_enabled(lb_enabled)
 	{
 		WaitingReadTX = new Flash_Transaction_Queue[channel_count];
 		WaitingGCRead_TX = new Flash_Transaction_Queue[channel_count];
@@ -257,6 +259,15 @@ namespace SSD_Components {
 			const auto now = Simulator->Time();
 			die.queue_stats.Update(enqueue, transaction.Type == Transaction_Type::WRITE && transaction.Source == Transaction_Source_Type::USERIO,
 				is_host_read(transaction), now, chip->Get_die_program_time(address.DieID, now));
+		} else if (lb_enabled) {
+			auto& queued = die.queue_stats.queued;
+			if (!enqueue && queued == 0) {
+				throw std::logic_error("LB queue underflow on dispatch");
+			}
+			queued = enqueue ? queued + 1 : queued - 1;
+		}
+		if (!track_flash_queue) {
+			return;
 		}
 		if (enqueue && pacs && pacs->Adaptive_options().read_write_interference_weight > 0 && is_host_read(transaction)) {
 			pacs->Observe_host_read(address, Simulator->Time());
@@ -307,6 +318,27 @@ namespace SSD_Components {
 				throw std::logic_error("Unexpected transaction type in PACS");
 		}
 		update(die.PACS_queued_fixed_work, work);
+	}
+
+	uint64_t NVM_PHY_ONFI_NVDDR2::Get_die_queue_length(const NVM::FlashMemory::Physical_Page_Address& address) const
+	{
+		return bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID].queue_stats.queued;
+	}
+
+	void NVM_PHY_ONFI_NVDDR2::Record_lb_placement(bool redirected)
+	{
+		++lb_write_pages;
+		lb_redirected_pages += redirected;
+	}
+
+	void NVM_PHY_ONFI_NVDDR2::Report_lb(Utils::XmlWriter& xmlwriter) const
+	{
+		if (lb_enabled) {
+			xmlwriter.Write_open_tag("LB");
+			xmlwriter.Write_attribute_string("Write_Pages", std::to_string(lb_write_pages));
+			xmlwriter.Write_attribute_string("Die_Redirections", std::to_string(lb_redirected_pages));
+			xmlwriter.Write_close_tag();
+		}
 	}
 
 	sim_time_type NVM_PHY_ONFI_NVDDR2::Estimate_pacs_channel_ready(flash_channel_ID_type channel) const

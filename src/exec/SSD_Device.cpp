@@ -61,9 +61,9 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 	case NVM::NVM_Type::FLASH:
 	{
 		const unsigned int policies = parameters->PACS_Enabled + parameters->LEPA_Enabled + parameters->QSTR_MED_Enabled
-			+ parameters->DLV_Enabled + parameters->HsaP_Enabled;
+			+ parameters->DLV_Enabled + parameters->HsaP_Enabled + parameters->LB_Enabled;
 		if (policies > 1) {
-			throw std::invalid_argument("Enable at most one of PACS, LEPA, QSTR-MED, DLV and HsaP");
+			throw std::invalid_argument("Enable at most one of PACS, LEPA, QSTR-MED, DLV, HsaP and LB");
 		}
 		if (parameters->PACS_Request_Level_Enabled
 			&& (!parameters->PACS_Enabled || parameters->Independent_Wordline_Multiplane
@@ -87,7 +87,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		}
 		if (policies && (parameters->Address_Mapping != SSD_Components::Flash_Address_Mapping_Type::PAGE_LEVEL
 			|| parameters->Plane_Allocation_Scheme != SSD_Components::Flash_Plane_Allocation_Scheme_Type::CWDP)) {
-			throw std::invalid_argument("PACS, LEPA, QSTR-MED, DLV and HsaP require page-level mapping with CWDP striping");
+			throw std::invalid_argument("PACS, LEPA, QSTR-MED, DLV, HsaP and LB require page-level mapping with CWDP striping");
 		}
 		if ((parameters->LEPA_Enabled || parameters->QSTR_MED_Enabled || parameters->DLV_Enabled || parameters->HsaP_Enabled)
 			&& parameters->Transaction_Scheduling_Policy != SSD_Components::Flash_Scheduling_Type::PRIORITY_OUT_OF_ORDER) {
@@ -304,7 +304,8 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																 parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 																 parameters->PACS_Enabled, parameters->PACS_Request_Level_Enabled,
 																 parameters->PACS_Cross_Channel_Enabled, pacs_adaptive,
-											 parameters->Workload_Intensity_Stats_Enabled, parameters->DLV_Enabled || parameters->HsaP_Enabled);
+											 parameters->Workload_Intensity_Stats_Enabled, parameters->DLV_Enabled || parameters->HsaP_Enabled,
+											 parameters->LB_Enabled);
 			Simulator->AddObject(device->PHY);
 			break;
 		}
@@ -734,6 +735,7 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 		((SSD_Components::FTL *)this->Firmware)->TSU->Report_results_in_XML(ID(), xmlwriter);
 		const auto* nvm_controller = static_cast<SSD_Components::NVM_PHY_ONFI_NVDDR2*>(PHY);
 		nvm_controller->Report_workload_intensity(xmlwriter);
+		nvm_controller->Report_lb(xmlwriter);
 		if (const auto* pacs = nvm_controller->Get_pacs()) {
 			pacs->Report_results_in_XML(xmlwriter);
 		}

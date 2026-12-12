@@ -278,6 +278,14 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 
 手工配置时启用 `HsaP_Enabled`，关闭 PACS、LEPA、QSTR-MED、DLV 及各自附属选项。设备使用 `PAGE_LEVEL`、`CWDP`、`PRIORITY_OUT_OF_ORDER`，`Independent_Wordline_Multiplane=false`、`CMD_Suspension_Support=NONE` 和 `Device_Level_Data_Caching_Mode=TURNED_OFF`。结果 XML 中的 `HsaP` 节点记录策略选择次数、权重更新、多平面命令及重写页数，WL178 回放将这些指标写入 `metrics.json`。
 
+## LB
+
+LB（Queue-length-aware Dynamic Address Allocation）逐页为主机数据写入和缓存写回选址。从所属流可写的 die 中，选择等待派发的 NAND 事务数最少的 die。读、写和擦除各计一个事务，同批中已选址的事务也计入。
+
+队列等长时优先选择 CWDP 对应的 die，目标 die 上优先使用 CWDP 对应的 plane。所有候选 plane 都受到 GC 写入限制时，写入进入 FTL 的等待流程。
+
+WL178 回放用 `--policies lb` 选择 LB，可用 `--policies baseline lb pacs-avg pacs-fine` 生成四种对照配置。手工配置使用 `PAGE_LEVEL`、`CWDP` 和 `LB_Enabled=true`，同时禁用其他地址分配策略。`metrics.json` 的 `lb` 字段记录经 LB 选址的写入页数，以及与 CWDP 选择不同 die 的页数。
+
 ## LEPA
 
 LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写、擦除事务估计 die 负载。它先按 CWD 找静态目标，在达到一个编程时延的负载差时选择负载最低的可用 die，再按该 die 的写 plane 指针选 plane。

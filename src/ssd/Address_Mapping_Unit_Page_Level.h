@@ -223,7 +223,11 @@ namespace SSD_Components
 		PACS_Write_Plan plan_pacs_request(const std::list<NVM_Transaction*>& transactions);
 		void record_write_load(const std::list<NVM_Transaction*>& transactions, NVM_PHY_ONFI_NVDDR2& phy);
 		void allocate_plane_for_user_write(NVM_Transaction_Flash_WR* transaction,
-			const NVM::FlashMemory::Physical_Page_Address* planned_address = nullptr);
+			const NVM::FlashMemory::Physical_Page_Address* planned_address = nullptr,
+			const std::vector<uint64_t>* staged_transactions = nullptr);
+		std::size_t die_index(const NVM::FlashMemory::Physical_Page_Address& address) const;
+		void select_lb_write_target(NVM_Transaction_Flash_WR* transaction, const AddressMappingDomain& domain,
+			const std::vector<uint64_t>* staged_transactions);
 		void select_pacs_write_target(NVM_Transaction_Flash_WR* transaction, const AddressMappingDomain& domain);
 		void select_lepa_write_target(NVM_Transaction_Flash_WR* transaction, const AddressMappingDomain& domain, LEPA& lepa);
 		void allocate_page_in_plane_for_user_write(NVM_Transaction_Flash_WR* transaction, bool is_for_gc);
@@ -236,7 +240,8 @@ namespace SSD_Components
 		bool request_mapping_entry(const stream_id_type streamID, const LPA_type lpn);
 		static void handle_transaction_serviced_signal_from_PHY(NVM_Transaction_Flash* transaction);
 		bool translate_lpa_to_ppa(stream_id_type streamID, NVM_Transaction_Flash* transaction,
-			const NVM::FlashMemory::Physical_Page_Address* planned_address = nullptr);
+			const NVM::FlashMemory::Physical_Page_Address* planned_address = nullptr,
+			const std::vector<uint64_t>* staged_transactions = nullptr);
 		std::set<NVM_Transaction_Flash_WR*>**** Write_transactions_for_overfull_planes;
 
 		void generate_flash_read_request_for_mapping_data(const stream_id_type streamID, const LPA_type lpn);
@@ -248,7 +253,8 @@ namespace SSD_Components
 		LPA_type get_end_LPN_in_MVP(const MVPN_type);
 
 		bool query_cmt(NVM_Transaction_Flash* transaction) override { return query_cmt(transaction, nullptr); }
-		bool query_cmt(NVM_Transaction_Flash* transaction, const NVM::FlashMemory::Physical_Page_Address* planned_address);
+		bool query_cmt(NVM_Transaction_Flash* transaction, const NVM::FlashMemory::Physical_Page_Address* planned_address,
+			const std::vector<uint64_t>* staged_transactions = nullptr);
 		PPA_type online_create_entry_for_reads(LPA_type lpa, const stream_id_type stream_id, NVM::FlashMemory::Physical_Page_Address& read_address, uint64_t read_sectors_bitmap);
 		void mange_unsuccessful_translation(NVM_Transaction_Flash* transaction);
 		void manage_user_transaction_facing_barrier(NVM_Transaction_Flash* transaction);

@@ -210,10 +210,12 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     ET.SubElement(policy_device, "DLV_Enabled").text = "true"
                 elif mode == "hsap":
                     ET.SubElement(policy_device, "HsaP_Enabled").text = "true"
+                elif mode == "lb":
+                    ET.SubElement(policy_device, "LB_Enabled").text = "true"
                 filename = mode + ".xml"
                 policies[mode] = {node.tag: node.text for node in policy_device if
                                   node.tag.startswith(("PACS_", "HsaP_", "Preconditioning_")) or
-                                  node.tag in ("DLV_Enabled", "Workload_Intensity_Stats_Enabled")}
+                                  node.tag in ("DLV_Enabled", "LB_Enabled", "Workload_Intensity_Stats_Enabled")}
                 if mode == "qstr-med":
                     policies[mode]["QSTR_MED_Enabled"] = "true"
                 derived = temp / filename
