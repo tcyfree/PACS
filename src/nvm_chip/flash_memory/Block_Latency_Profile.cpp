@@ -27,10 +27,18 @@ namespace NVM
 
 		Block_Latency_Profile::Block_Latency_Profile(unsigned int channels, unsigned int chips, unsigned int dies,
 			unsigned int planes, unsigned int block_count, const std::vector<sim_time_type>& program,
-			sim_time_type erase, const std::string& filename, const PE_Tables& pe_tables, Erase_Count count)
+			sim_time_type erase, const std::string& filename, const PE_Tables& pe_tables, Erase_Count count,
+			Program_Curve curve)
 			: chips_per_channel(chips), dies_per_chip(dies), planes_per_die(planes), blocks_per_plane(block_count),
-			erase_count(std::move(count))
+			erase_count(std::move(count)), program_curve(std::move(curve))
 		{
+			if (program_curve) {
+				if (!erase_count || !program.empty() || !filename.empty() || !pe_tables.empty()) {
+					throw std::invalid_argument("A P/E program curve requires an erase counter and no latency tables");
+				}
+				pe_profiles.emplace(0, Timings{erase, program_curve(0)});
+				return;
+			}
 			if (program.empty() && pe_tables.empty()) {
 				throw std::invalid_argument("Block latency profiles require a wordline program latency table");
 			}
@@ -114,6 +122,13 @@ namespace NVM
 
 		const std::vector<sim_time_type>& Block_Latency_Profile::Program_times(const Physical_Page_Address& address) const
 		{
+			if (program_curve) {
+				const auto erases = erase_count(address);
+				if (!erases) return Default_program_times();
+				const auto entry = program_by_erase_count.find(erases);
+				if (entry != program_by_erase_count.end()) return entry->second;
+				return program_by_erase_count.emplace(erases, program_curve(erases)).first->second;
+			}
 			return timings_for(address).program;
 		}
 

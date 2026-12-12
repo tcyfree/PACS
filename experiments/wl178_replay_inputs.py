@@ -204,7 +204,9 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     ET.SubElement(policy_device, "PACS_Enabled").text = "false"
                 else:
                     policy_device.find(AVERAGE_LATENCY_FLAG).text = str(mode == "pacs-avg").lower()
-                if mode == "dlv":
+                if mode == "qstr-med":
+                    policy_device.find("QSTR_MED_Enabled").text = "true"
+                elif mode == "dlv":
                     ET.SubElement(policy_device, "DLV_Enabled").text = "true"
                 elif mode == "hsap":
                     ET.SubElement(policy_device, "HsaP_Enabled").text = "true"
@@ -212,6 +214,8 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                 policies[mode] = {node.tag: node.text for node in policy_device if
                                   node.tag.startswith(("PACS_", "HsaP_", "Preconditioning_")) or
                                   node.tag in ("DLV_Enabled", "Workload_Intensity_Stats_Enabled")}
+                if mode == "qstr-med":
+                    policies[mode]["QSTR_MED_Enabled"] = "true"
                 derived = temp / filename
                 policy_tree.write(derived, encoding="utf-8", xml_declaration=True)
                 target = folder / condition / filename

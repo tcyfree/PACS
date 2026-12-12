@@ -280,6 +280,7 @@ namespace SSD_Components
 	void QSTR_MED::Report_results_in_XML(Utils::XmlWriter& xmlwriter) const
 	{
 		xmlwriter.Write_open_tag("QSTR_MED");
+		xmlwriter.Write_attribute_string("Program_Latency_Source", profile->Uses_program_curve() ? "PE_FORMULA" : "TABLE");
 		xmlwriter.Write_attribute_string("Profiled_Blocks", std::to_string(profile->Override_count()));
 		xmlwriter.Write_attribute_string("Fast_Superblocks", std::to_string(fast_groups));
 		xmlwriter.Write_attribute_string("Slow_Superblocks", std::to_string(slow_groups));

@@ -178,7 +178,6 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		std::shared_ptr<const B47R_Latency_Model> formula_model;
 		const auto& media_model = parameters->Flash_Parameters.Media_Latency_Model;
 		if (!media_model.empty()) {
-			if (parameters->QSTR_MED_Enabled) throw std::invalid_argument("QSTR-MED needs a block latency table");
 			const auto& condition = parameters->Flash_Parameters.Read_Temperature_Condition;
 			if (media_model == Flash_Parameter_Set::PACS_Exact_Model) {
 				const auto read_file = relative_to_configuration(configuration_file, parameters->Flash_Parameters.PACS_Read_Coefficients_File);
@@ -416,16 +415,22 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		const auto& profile_file = parameters->Flash_Parameters.Block_Latency_Profile_File;
 		const auto& pe_tables = parameters->Flash_Parameters.Wordline_Program_Latencies_By_PE;
 		if (parameters->QSTR_MED_Enabled || !profile_file.empty() || !pe_tables.empty()) {
+			Block_Latency_Profile::Program_Curve curve;
+			if (formula_model) {
+				curve = [formula_model](unsigned int erases) { return formula_model->Wordline_program_times(erases); };
+			}
 			block_profiles = std::make_shared<Block_Latency_Profile>(Channel_count, Chip_no_per_channel,
 				parameters->Flash_Parameters.Die_No_Per_Chip, parameters->Flash_Parameters.Plane_No_Per_Die,
 				parameters->Flash_Parameters.Block_No_Per_Plane, parameters->Flash_Parameters.Wordline_Program_Latencies,
-				parameters->Flash_Parameters.Block_Erase_Latency, profile_file, pe_tables, erase_count);
-			for (auto* channel : Channels) {
-				for (unsigned int chip = 0; chip < Chip_no_per_channel; ++chip) {
-					static_cast<SSD_Components::ONFI_Channel_NVDDR2*>(channel)->Chips[chip]->Set_block_latency_profile(block_profiles);
+				parameters->Flash_Parameters.Block_Erase_Latency, profile_file, pe_tables, erase_count, std::move(curve));
+			if (!formula_model) {
+				for (auto* channel : Channels) {
+					for (unsigned int chip = 0; chip < Chip_no_per_channel; ++chip) {
+						static_cast<SSD_Components::ONFI_Channel_NVDDR2*>(channel)->Chips[chip]->Set_block_latency_profile(block_profiles);
+					}
 				}
+				PRINT_MESSAGE("Loaded " << block_profiles->Override_count() << " per-block NAND latency profiles")
 			}
-			PRINT_MESSAGE("Loaded " << block_profiles->Override_count() << " per-block NAND latency profiles")
 			if (!pe_tables.empty()) {
 				PRINT_MESSAGE("Using " << block_profiles->PE_profile_count() << " wordline program latency profiles by block erase count")
 			}

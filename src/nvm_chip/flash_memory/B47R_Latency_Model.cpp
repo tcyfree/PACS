@@ -303,4 +303,13 @@ sim_time_type B47R_Latency_Model::Program_time(const Physical_Page_Address& a) c
 {
     return Program_ns_at(a.PageID, erase_count(a));
 }
+
+std::vector<sim_time_type> B47R_Latency_Model::Wordline_program_times(unsigned int erases) const
+{
+    std::vector<sim_time_type> times(wordline_count);
+    for (unsigned int wl = 0; wl < wordline_count; ++wl) {
+        times[wl] = Program_ns_at(wl * pages_per_wordline, erases);
+    }
+    return times;
+}
 }}

@@ -23,7 +23,7 @@ READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
 PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
 AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine'}
-REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', 'dlv', 'hsap')
+REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', 'qstr-med', 'dlv', 'hsap')
 
 
 def coefficient_files(device, config):
@@ -170,11 +170,13 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     root = ET.parse(xml)
     flow = root.find('./Host/Host.IO_Flow')
     pacs = root.find('.//PACS')
+    qstr = root.find('./SSDDevice/QSTR_MED')
     dlv = root.find('./SSDDevice/DLV')
     hsap = root.find('./SSDDevice/HsaP')
     ftl = root.find('./SSDDevice/SSDDevice.FTL')
     if flow is None or ftl is None or (pacs is not None) != (mode in PACS_POLICIES or mode == 'pacs-full'):
         raise ValueError('incomplete MQSim result XML')
+    _expect(qstr is not None, mode == 'qstr-med', 'QSTR-MED policy report')
     _expect(dlv is not None, mode == 'dlv', 'DLV policy report')
     _expect(hsap is not None, mode == 'hsap', 'HsaP policy report')
     reads, writes = meta['reads'], meta['writes']
@@ -275,6 +277,17 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     transactions = int(root.findtext('.//SSDDevice.IO_Stream/Total_Write_Transactions'))
     _expect(transactions, meta['write_pages'], 'host write page transactions')
     policy = {}
+    if qstr is not None:
+        source = 'PE_FORMULA' if device.findtext('.//Media_Latency_Model') else 'TABLE'
+        _expect(qstr.findtext('Program_Latency_Source'), source, 'QSTR-MED block program latencies')
+        tags = ('Profiled_Blocks', 'Fast_Superblocks', 'Slow_Superblocks', 'Fully_Allocated_Superblocks',
+                'Cancelled_Superblocks', 'Local_Fallback_Allocations', 'Hamming_Distance_Checks',
+                'Updated_Block_Signatures', 'Extra_Superblock_Program_Time_ns', 'Extra_Superblock_Erase_Time_ns')
+        counters = {tag: int(qstr.findtext(tag)) for tag in tags}
+        if (counters['Fully_Allocated_Superblocks'] + counters['Cancelled_Superblocks']
+                > counters['Fast_Superblocks'] + counters['Slow_Superblocks']):
+            raise ValueError('Invalid QSTR-MED superblock counts')
+        policy['qstr_med'] = dict(counters, Program_Latency_Source=source)
     if dlv is not None:
         for name, expected in [('Read_Requests', reads), ('Write_Requests', writes), ('Strong_Block_Seed', seed),
                                ('Pending_Requests_At_End', 0), ('Outstanding_Pages_At_End', 0)]:
@@ -361,6 +374,7 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
                 ['0', '1000', '3000', '5000'], 'initial P/E range starts')
     average_flag = device.findtext(AVERAGE_LATENCY_FLAG, device.findtext('PACS_Use_Average_Program_Latency'))
+    _expect(device.findtext('QSTR_MED_Enabled', 'false'), str(mode == 'qstr-med').lower(), 'QSTR-MED configuration')
     _expect(device.findtext('DLV_Enabled', 'false'), str(mode == 'dlv').lower(), 'DLV configuration')
     _expect(device.findtext('HsaP_Enabled', 'false'), str(mode == 'hsap').lower(), 'HsaP configuration')
     if mode not in PACS_POLICIES:
