@@ -12,6 +12,8 @@
 		<PACS_Request_Level_Enabled>false</PACS_Request_Level_Enabled>
 		<PACS_Cross_Channel_Enabled>true</PACS_Cross_Channel_Enabled>
 		<PACS_Cross_Channel_Adaptive_Enabled>true</PACS_Cross_Channel_Adaptive_Enabled>
+		<PACS_Cross_Channel_Gain_Beta>0.5</PACS_Cross_Channel_Gain_Beta>
+		<PACS_Cross_Channel_Search_Budget>256</PACS_Cross_Channel_Search_Budget>
 		<PACS_Use_Average_Latency>true</PACS_Use_Average_Latency>
 		<PACS_WL_Decision_Stats>false</PACS_WL_Decision_Stats>
 		<Workload_Intensity_Stats_Enabled>true</Workload_Intensity_Stats_Enabled>

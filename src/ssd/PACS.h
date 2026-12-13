@@ -15,7 +15,7 @@ namespace SSD_Components
 
 	struct PACS_Adaptive_Options {
 		bool enabled = false;
-		double gain_beta = 1.0;
+		double gain_beta = 0.5;
 		double screening_beta = -1.0;
 		unsigned int search_budget = 256;
 		bool use_average_latency = false;

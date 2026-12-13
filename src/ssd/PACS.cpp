@@ -335,7 +335,13 @@ namespace SSD_Components
 			outstanding_programs += die.outstanding_programs;
 		}
 		xmlwriter.Write_open_tag("PACS");
-		xmlwriter.Write_attribute_string("Write_Allocation_Mode", request_level ? "REQUEST_LEVEL" : "GLOBAL_PAGE_GREEDY");
+		xmlwriter.Write_attribute_string("Write_Allocation_Mode", request_level ? "REQUEST_LEVEL" : "PAGE_GREEDY");
+		if (!request_level) {
+			xmlwriter.Write_attribute_string("Cross_Channel_Enabled", cross_channel ? "true" : "false");
+			if (cross_channel) {
+				xmlwriter.Write_attribute_string("Gain_Beta", std::to_string(adaptive.gain_beta));
+			}
+		}
 		if (Uses_online_program_profiling()) {
 			xmlwriter.Write_attribute_string("Median_Batch_Size", std::to_string(batch_size));
 			xmlwriter.Write_attribute_string("Minimum_Samples", std::to_string(minimum_samples));

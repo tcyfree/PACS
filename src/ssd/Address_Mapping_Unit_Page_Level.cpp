@@ -2230,11 +2230,18 @@ namespace SSD_Components
 	void Address_Mapping_Unit_Page_Level::select_pacs_greedy_write_target(NVM_Transaction_Flash_WR* transaction,
 		AddressMappingDomain& domain, const Write_Allocation_Batch* batch)
 	{
-		const auto* phy = static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
-		const auto original = transaction->Address;
-		const auto original_die = die_index(original);
+		auto* phy = static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
+		auto original = transaction->Address;
 		const auto stream = transaction->Stream_id;
-		const bool use_average = pacs->Adaptive_options().use_average_latency;
+		const auto& options = pacs->Adaptive_options();
+		const bool use_average = options.use_average_latency;
+		const bool online_profiling = pacs->Uses_online_program_profiling();
+		set_current_write_page(original, *block_manager->Get_plane_bookkeeping_entry(original), stream);
+		const auto original_type = phy->Get_chip(original.ChannelID, original.ChipID)->Get_page_type(original.PageID);
+		if (online_profiling && !ftl->GC_and_WL_Unit->Stop_servicing_writes(original)
+			&& pacs->Estimate_program_latency(original, original_type) == 0) {
+			return;
+		}
 
 		const auto channel_ready = [&](flash_channel_ID_type channel) {
 			return double(phy->Estimate_pacs_channel_ready(channel)) + (batch ? batch->pacs_channel_work[channel] : 0);
@@ -2252,36 +2259,54 @@ namespace SSD_Components
 			data_ready = std::max(channel_ready(old_page.ChannelID), die_ready(old_page)) + read.command + read.execution + read.data_out;
 		}
 
-		auto best = original;
-		double best_finish = std::numeric_limits<double>::infinity();
+		struct Candidate {
+			Physical_Page_Address address;
+			double finish, program;
+		};
+		const auto unavailable = std::numeric_limits<double>::infinity();
+		Candidate local{original, unavailable, 0}, remote = local;
+		const auto evaluate = [&](Physical_Page_Address address, Candidate& best) {
+			if (ftl->GC_and_WL_Unit->Stop_servicing_writes(address)) {
+				return;
+			}
+			set_current_write_page(address, *block_manager->Get_plane_bookkeeping_entry(address), stream);
+			if (online_profiling && (phy->Get_chip(address.ChannelID, address.ChipID)->Get_page_type(address.PageID) != original_type
+				|| pacs->Estimate_program_latency(address, original_type) == 0)) {
+				return;
+			}
+			const auto program = phy->Estimate_pacs_page_program(address, use_average);
+			const auto transfer = phy->Estimate_pacs_write_transfer(address.ChannelID, transaction->Data_and_metadata_size_in_byte);
+			const double finish = std::max({channel_ready(address.ChannelID), die_ready(address), data_ready}) + transfer + program;
+			if (finish < best.finish) {
+				best = {address, finish, program};
+			}
+		};
+		evaluate(original, local);
+		const auto plane_options = online_profiling ? 1U : domain.Plane_no;
 		for (unsigned int c = 0; c < domain.Channel_no; ++c) {
 			const auto channel = domain.Channel_ids[c];
-			const auto transfer = phy->Estimate_pacs_write_transfer(channel, transaction->Data_and_metadata_size_in_byte);
-			const double ready = std::max(channel_ready(channel), data_ready);
+			const bool same_channel = channel == original.ChannelID;
+			if (!same_channel && !pacs->Cross_channel_enabled()) {
+				continue;
+			}
 			for (unsigned int w = 0; w < domain.Chip_no; ++w) {
-				for (unsigned int d = 0; d < domain.Die_no; ++d) {
-					Physical_Page_Address candidate(channel, domain.Chip_ids[w], domain.Die_ids[d], domain.Plane_ids[0]);
-					const auto program_start = std::max(ready, die_ready(candidate)) + transfer;
-					const bool original_die_candidate = die_index(candidate) == original_die;
-					for (unsigned int p = 0; p < domain.Plane_no; ++p) {
-						candidate.PlaneID = domain.Plane_ids[p];
-						if (ftl->GC_and_WL_Unit->Stop_servicing_writes(candidate)) {
+				for (unsigned int d = 0; d < (same_channel ? 1U : domain.Die_no); ++d) {
+					const auto die = same_channel ? original.DieID : domain.Die_ids[d];
+					for (unsigned int p = 0; p < plane_options; ++p) {
+						const auto plane = online_profiling ? original.PlaneID : domain.Plane_ids[p];
+						if (same_channel && domain.Chip_ids[w] == original.ChipID && plane == original.PlaneID) {
 							continue;
 						}
-						set_current_write_page(candidate, *block_manager->Get_plane_bookkeeping_entry(candidate), stream);
-						const auto finish = program_start + phy->Estimate_pacs_page_program(candidate, use_average);
-						const bool original_plane = original_die_candidate && candidate.PlaneID == original.PlaneID;
-						if (finish < best_finish || (finish == best_finish && original_plane)) {
-							best = candidate;
-							best_finish = finish;
-						}
+						evaluate(Physical_Page_Address(channel, domain.Chip_ids[w], die, plane), same_channel ? local : remote);
 					}
 				}
 			}
 		}
-		if (std::isfinite(best_finish)) {
-			transaction->Address = best;
-			pacs->Record_ranked_allocation(die_index(best) != original_die || best.PlaneID != original.PlaneID);
+		const bool use_remote = remote.finish < local.finish && local.finish - remote.finish >= options.gain_beta * local.program;
+		const auto& best = use_remote ? remote : local;
+		if (std::isfinite(best.finish)) {
+			transaction->Address = best.address;
+			pacs->Record_ranked_allocation(die_index(best.address) != die_index(original) || best.address.PlaneID != original.PlaneID);
 		}
 	}
 

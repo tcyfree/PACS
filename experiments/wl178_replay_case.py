@@ -287,6 +287,15 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
             if allocation not in expected:
                 raise ValueError(f'Unexpected PACS write allocation {allocation!r}, expected one of {expected}')
             policy['pacs_write_allocation'] = allocation
+            # Older page-greedy archives did not report the cross-channel settings.
+            if allocation == 'PAGE_GREEDY' and pacs.find('Cross_Channel_Enabled') is not None:
+                enabled = device.findtext('PACS_Cross_Channel_Enabled', 'false')
+                _expect(pacs.findtext('Cross_Channel_Enabled'), enabled, 'PACS cross-channel placement')
+                policy['pacs_cross_channel_enabled'] = enabled == 'true'
+                if enabled == 'true':
+                    beta = float(device.findtext('PACS_Cross_Channel_Gain_Beta', '0.5'))
+                    _expect(pacs.findtext('Gain_Beta'), f'{beta:.6f}', 'PACS cross-channel gain beta')
+                    policy['pacs_cross_channel_gain_beta'] = beta
     if qstr is not None:
         source = 'PE_FORMULA' if device.findtext('.//Media_Latency_Model') else 'TABLE'
         _expect(qstr.findtext('Program_Latency_Source'), source, 'QSTR-MED block program latencies')

@@ -75,11 +75,13 @@ mkdir -p 1612_2
 
 QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORDER` 配置。
 
-## 全局逐页贪心 PACS
+## 同通道优先的逐页贪心 PACS
 
 当前 WL178 的 PACS-Avg 和 PACS-Fine 将 `PACS_Request_Level_Enabled` 设为 `false`。每个主机写页按到达地址映射的顺序选址。PACS 根据通道和 Die 的预计就绪时间、关联读、传输时间和编程时间比较可写候选。每页完成地址映射后，其预计传输与阵列耗时计入同批次后续页的评分。Avg 使用平均介质延迟，Fine 使用候选物理页的细粒度介质延迟。
 
-每页在所属 I/O 流的所有可写 Channel、Chip、Die 和 Plane 上统一评分，选择预计完成时间最短的候选。预计时间并列时优先 CWDP 原地址。结果 XML 的 `Write_Allocation_Mode` 记录 `GLOBAL_PAGE_GREEDY`。
+每页优先在 CWDP 原通道内选择预计完成时间最短的可写地址，保留原 DieID，允许更换 Chip 和 Plane。预计时间并列时优先 CWDP 原地址。启用 `PACS_Cross_Channel_Enabled` 后，另行比较其他通道的可写候选。只有跨通道方案更快且满足 `T_local − T_remote ≥ β × tPROG_local` 时才跨通道。这里的 `tPROG_local` 是最佳同通道候选的预计编程时延，`PACS_Cross_Channel_Gain_Beta` 默认为 0.5。若同通道无可写候选，允许直接使用可写的跨通道地址。
+
+结果 XML 中的 `Write_Allocation_Mode` 为 `PAGE_GREEDY`，并记录 `Cross_Channel_Enabled` 和启用时的 `Gain_Beta`。历史上无同通道优先和收益门槛的结果标记为 `GLOBAL_PAGE_GREEDY`。
 
 ## 请求级 PACS
 
@@ -101,7 +103,7 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 
 ```xml
 <PACS_Cross_Channel_Adaptive_Enabled>true</PACS_Cross_Channel_Adaptive_Enabled>
-<PACS_Cross_Channel_Gain_Beta>1</PACS_Cross_Channel_Gain_Beta>
+<PACS_Cross_Channel_Gain_Beta>0.5</PACS_Cross_Channel_Gain_Beta>
 <PACS_Cross_Channel_Search_Budget>256</PACS_Cross_Channel_Search_Budget>
 ```
 
