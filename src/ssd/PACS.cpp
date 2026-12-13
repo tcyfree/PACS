@@ -335,6 +335,7 @@ namespace SSD_Components
 			outstanding_programs += die.outstanding_programs;
 		}
 		xmlwriter.Write_open_tag("PACS");
+		xmlwriter.Write_attribute_string("Write_Allocation_Mode", request_level ? "REQUEST_LEVEL" : "PAGE_GREEDY");
 		if (Uses_online_program_profiling()) {
 			xmlwriter.Write_attribute_string("Median_Batch_Size", std::to_string(batch_size));
 			xmlwriter.Write_attribute_string("Minimum_Samples", std::to_string(minimum_samples));
@@ -359,10 +360,10 @@ namespace SSD_Components
 			xmlwriter.Write_attribute_string("Redirected_Multipage_Write_Requests", std::to_string(redirected_requests));
 			xmlwriter.Write_attribute_string("Redirected_Multipage_Write_Pages", std::to_string(redirected_request_pages));
 		}
-		if (cross_channel) {
+		if (request_level && cross_channel) {
 			xmlwriter.Write_attribute_string("Cross_Channel_Multipage_Write_Requests", std::to_string(cross_channel_requests));
 		}
-		if (adaptive.enabled) {
+		if (request_level && adaptive.enabled) {
 			xmlwriter.Write_attribute_string("Single_Page_Cross_Channel_Writes", std::to_string(single_page_cross_channel_writes));
 			xmlwriter.Write_attribute_string("Single_Page_Cross_Plane_Writes", std::to_string(single_page_cross_plane_writes));
 			xmlwriter.Write_attribute_string("Cross_Plane_Multipage_Write_Pages", std::to_string(multipage_cross_plane_pages));

@@ -40,7 +40,7 @@ namespace SSD_Components {
 		pacs(pacs_enabled ? new PACS(ChannelCount, chip_no_per_channel, DieNoPerChip, pacs_request_level,
 			pacs_cross_channel, pacs_adaptive) : nullptr),
 		workload_intensity_stats(workload_intensity_stats),
-		track_flash_queue(policy_tracks_queue || workload_intensity_stats || (pacs_enabled && pacs_request_level)),
+		track_flash_queue(policy_tracks_queue || workload_intensity_stats || pacs_enabled),
 		lb_enabled(lb_enabled)
 	{
 		WaitingReadTX = new Flash_Transaction_Queue[channel_count];

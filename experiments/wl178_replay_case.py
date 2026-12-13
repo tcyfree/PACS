@@ -279,6 +279,12 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     transactions = int(root.findtext('.//SSDDevice.IO_Stream/Total_Write_Transactions'))
     _expect(transactions, meta['write_pages'], 'host write page transactions')
     policy = {}
+    if pacs is not None:
+        allocation = pacs.findtext('Write_Allocation_Mode')
+        if allocation is not None:
+            request_level = device.findtext('PACS_Request_Level_Enabled') == 'true'
+            _expect(allocation, 'REQUEST_LEVEL' if request_level else 'PAGE_GREEDY', 'PACS write allocation')
+            policy['pacs_write_allocation'] = allocation
     if qstr is not None:
         source = 'PE_FORMULA' if device.findtext('.//Media_Latency_Model') else 'TABLE'
         _expect(qstr.findtext('Program_Latency_Source'), source, 'QSTR-MED block program latencies')

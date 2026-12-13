@@ -792,11 +792,22 @@ namespace SSD_Components
 			? plan_pacs_request(transactionList) : PACS_Write_Plan{};
 		const bool uses_block_timings = !plan.addresses.empty() && !pacs->Uses_online_program_profiling()
 			&& phy->Get_chip(0, 0)->Has_PE_profiles();
-		std::vector<uint64_t> staged_transactions;
-		if (phy->LB_enabled() && transactionList.size() > 1) {
-			staged_transactions.resize(static_cast<std::size_t>(channel_count) * chip_no_per_channel * die_no_per_chip);
+		Write_Allocation_Batch batch;
+		const bool track_lb = transactionList.size() > 1 && phy->LB_enabled();
+		const bool track_pacs = transactionList.size() > 1 && pacs && !pacs->Request_level_enabled()
+			&& std::any_of(transactionList.begin(), transactionList.end(), [](const NVM_Transaction* transaction) {
+				return transaction->Type == Transaction_Type::WRITE && transaction->Source == Transaction_Source_Type::USERIO
+					&& transaction->UserIORequest;
+			});
+		const auto die_count = static_cast<std::size_t>(channel_count) * chip_no_per_channel * die_no_per_chip;
+		if (track_lb) {
+			batch.lb_transactions.resize(die_count);
 		}
-		const auto* staged = staged_transactions.empty() ? nullptr : &staged_transactions;
+		if (track_pacs) {
+			batch.pacs_channel_work.resize(channel_count);
+			batch.pacs_die_work.resize(die_count);
+		}
+		const auto* staged = track_lb || track_pacs ? &batch : nullptr;
 		std::size_t next_target = 0, redirected_pages = 0, crossed_pages = 0, changed_planes = 0, placed_as_planned = 0, placed_pages = 0;
 		for (std::list<NVM_Transaction*>::const_iterator it = transactionList.begin();
 			it != transactionList.end(); ) {
@@ -813,11 +824,18 @@ namespace SSD_Components
 			}
 			if (placed && staged) {
 				// The batch is submitted to the TSU after all of its pages have been mapped.
-				++staged_transactions[die_index(transaction->Address)];
+				const auto record = [&](const NVM_Transaction_Flash& entry) {
+					if (track_lb) {
+						++batch.lb_transactions[die_index(entry.Address)];
+					} else {
+						record_pacs_batch_work(entry, *phy, batch);
+					}
+				};
+				record(*transaction);
 				if (transaction->Type == Transaction_Type::WRITE) {
 					const auto* related_read = static_cast<NVM_Transaction_Flash_WR*>(transaction)->RelatedRead;
 					if (related_read) {
-						++staged_transactions[die_index(related_read->Address)];
+						record(*related_read);
 					}
 				}
 			}
@@ -875,7 +893,7 @@ namespace SSD_Components
 	}
 
 	bool Address_Mapping_Unit_Page_Level::query_cmt(NVM_Transaction_Flash* transaction, const Physical_Page_Address* planned_address,
-		const std::vector<uint64_t>* staged_transactions)
+		const Write_Allocation_Batch* batch)
 	{
 		stream_id_type stream_id = transaction->Stream_id;
 		Stats::total_CMT_queries++;
@@ -898,7 +916,7 @@ namespace SSD_Components
 				Stats::writeTR_CMT_hits_per_stream[stream_id]++;
 			}
 
-			if (translate_lpa_to_ppa(stream_id, transaction, planned_address, staged_transactions)) {
+			if (translate_lpa_to_ppa(stream_id, transaction, planned_address, batch)) {
 				return true;
 			} else {
 				mange_unsuccessful_translation(transaction);
@@ -920,7 +938,7 @@ namespace SSD_Components
 					Stats::writeTR_CMT_miss++;
 					Stats::writeTR_CMT_miss_per_stream[stream_id]++;
 				}
-				if (translate_lpa_to_ppa(stream_id, transaction, planned_address, staged_transactions)) {
+				if (translate_lpa_to_ppa(stream_id, transaction, planned_address, batch)) {
 					return true;
 				} else {
 					mange_unsuccessful_translation(transaction);
@@ -950,7 +968,7 @@ namespace SSD_Components
 	* Otherwise, the call to the CMT->Rerieve_ppa, within this function, will throw an exception.
 	*/
 	bool Address_Mapping_Unit_Page_Level::translate_lpa_to_ppa(stream_id_type streamID, NVM_Transaction_Flash* transaction,
-		const Physical_Page_Address* planned_address, const std::vector<uint64_t>* staged_transactions)
+		const Physical_Page_Address* planned_address, const Write_Allocation_Batch* batch)
 	{
 		PPA_type ppa = domains[streamID]->Get_ppa(ideal_mapping_table, streamID, transaction->LPA);
 
@@ -976,7 +994,7 @@ namespace SSD_Components
 			
 			return true;
 		} else {//This is a write transaction
-			allocate_plane_for_user_write((NVM_Transaction_Flash_WR*)transaction, planned_address, staged_transactions);
+			allocate_plane_for_user_write((NVM_Transaction_Flash_WR*)transaction, planned_address, batch);
 			//there are too few free pages remaining only for GC
 			if (ftl->GC_and_WL_Unit->Stop_servicing_writes(transaction->Address)){
 				return false;
@@ -1399,7 +1417,7 @@ namespace SSD_Components
 	}
 
 	void Address_Mapping_Unit_Page_Level::allocate_plane_for_user_write(NVM_Transaction_Flash_WR* transaction,
-		const Physical_Page_Address* planned_address, const std::vector<uint64_t>* staged_transactions)
+		const Physical_Page_Address* planned_address, const Write_Allocation_Batch* batch)
 	{
 		LPA_type lpn = transaction->LPA;
 		NVM::FlashMemory::Physical_Page_Address& targetAddress = transaction->Address;
@@ -1412,6 +1430,8 @@ namespace SSD_Components
 				if (pacs && transaction->Source == Transaction_Source_Type::USERIO && transaction->UserIORequest) {
 					if (planned_address && !ftl->GC_and_WL_Unit->Stop_servicing_writes(*planned_address)) {
 						targetAddress = *planned_address;
+					} else if (!pacs->Request_level_enabled()) {
+						select_pacs_greedy_write_target(transaction, *domain, batch);
 					} else {
 						select_pacs_write_target(transaction, *domain);
 					}
@@ -1421,7 +1441,7 @@ namespace SSD_Components
 					}
 				} else if (static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller)->LB_enabled()
 					&& (transaction->Source == Transaction_Source_Type::USERIO || transaction->Source == Transaction_Source_Type::CACHE)) {
-					select_lb_write_target(transaction, *domain, staged_transactions);
+					select_lb_write_target(transaction, *domain, batch ? &batch->lb_transactions : nullptr);
 				}
 
 				if (auto* tsu = dynamic_cast<TSU_Priority_OutOfOrder*>(ftl->TSU)) {
@@ -2185,6 +2205,109 @@ namespace SSD_Components
 		}
 		pacs->Record_wl_decision(comparison);
 		return selected;
+	}
+
+	void Address_Mapping_Unit_Page_Level::record_pacs_batch_work(const NVM_Transaction_Flash& transaction,
+		const NVM_PHY_ONFI_NVDDR2& phy, Write_Allocation_Batch& batch) const
+	{
+		const auto& address = transaction.Address;
+		const auto bytes = transaction.Data_and_metadata_size_in_byte;
+		const auto use_average = pacs->Adaptive_options().use_average_latency;
+		sim_time_type transfer;
+		double execution;
+		if (transaction.Type == Transaction_Type::READ) {
+			const auto read = phy.Estimate_pacs_read(address, bytes, use_average);
+			transfer = read.command + read.data_out;
+			execution = read.execution;
+		} else {
+			transfer = phy.Estimate_pacs_write_transfer(address.ChannelID, bytes);
+			execution = phy.Estimate_pacs_page_program(address, use_average);
+		}
+		batch.pacs_channel_work[address.ChannelID] += transfer;
+		batch.pacs_die_work[die_index(address)] += transfer + execution;
+	}
+
+	void Address_Mapping_Unit_Page_Level::select_pacs_greedy_write_target(NVM_Transaction_Flash_WR* transaction,
+		AddressMappingDomain& domain, const Write_Allocation_Batch* batch)
+	{
+		auto* phy = static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
+		auto original = transaction->Address;
+		const auto stream = transaction->Stream_id;
+		const auto& options = pacs->Adaptive_options();
+		const bool use_average = options.use_average_latency;
+		const bool online_profiling = pacs->Uses_online_program_profiling();
+		set_current_write_page(original, *block_manager->Get_plane_bookkeeping_entry(original), stream);
+		const auto original_type = phy->Get_chip(original.ChannelID, original.ChipID)->Get_page_type(original.PageID);
+		if (online_profiling && !ftl->GC_and_WL_Unit->Stop_servicing_writes(original)
+			&& pacs->Estimate_program_latency(original, original_type) == 0) {
+			return;
+		}
+
+		const auto channel_ready = [&](flash_channel_ID_type channel) {
+			return double(phy->Estimate_pacs_channel_ready(channel)) + (batch ? batch->pacs_channel_work[channel] : 0);
+		};
+		const auto die_ready = [&](const Physical_Page_Address& address) {
+			return phy->Estimate_pacs_die_ready(address, use_average) + (batch ? batch->pacs_die_work[die_index(address)] : 0);
+		};
+		double data_ready = 0;
+		const auto old_ppa = domain.Get_ppa(ideal_mapping_table, stream, transaction->LPA, false);
+		const auto read_sectors = domain.Get_page_status(ideal_mapping_table, stream, transaction->LPA) & ~transaction->write_sectors_bitmap;
+		if (old_ppa != NO_PPA && read_sectors) {
+			const auto old_page = Convert_ppa_to_address(old_ppa);
+			const auto bytes = count_sector_no_from_status_bitmap(read_sectors) * SECTOR_SIZE_IN_BYTE;
+			const auto read = phy->Estimate_pacs_read(old_page, bytes, use_average);
+			data_ready = std::max(channel_ready(old_page.ChannelID), die_ready(old_page)) + read.command + read.execution + read.data_out;
+		}
+
+		struct Candidate {
+			Physical_Page_Address address;
+			double finish, program;
+		};
+		const auto unavailable = std::numeric_limits<double>::infinity();
+		Candidate local{original, unavailable, 0}, remote = local;
+		const auto evaluate = [&](Physical_Page_Address address, Candidate& best) {
+			if (ftl->GC_and_WL_Unit->Stop_servicing_writes(address)) {
+				return;
+			}
+			set_current_write_page(address, *block_manager->Get_plane_bookkeeping_entry(address), stream);
+			if (online_profiling && (phy->Get_chip(address.ChannelID, address.ChipID)->Get_page_type(address.PageID) != original_type
+				|| pacs->Estimate_program_latency(address, original_type) == 0)) {
+				return;
+			}
+			const auto program = phy->Estimate_pacs_page_program(address, use_average);
+			const auto transfer = phy->Estimate_pacs_write_transfer(address.ChannelID, transaction->Data_and_metadata_size_in_byte);
+			const double finish = std::max({channel_ready(address.ChannelID), die_ready(address), data_ready}) + transfer + program;
+			if (finish < best.finish) {
+				best = {address, finish, program};
+			}
+		};
+		evaluate(original, local);
+		const auto plane_options = online_profiling ? 1U : domain.Plane_no;
+		for (unsigned int c = 0; c < domain.Channel_no; ++c) {
+			const auto channel = domain.Channel_ids[c];
+			const bool same_channel = channel == original.ChannelID;
+			if (!same_channel && !pacs->Cross_channel_enabled()) {
+				continue;
+			}
+			for (unsigned int w = 0; w < domain.Chip_no; ++w) {
+				for (unsigned int d = 0; d < (same_channel ? 1U : domain.Die_no); ++d) {
+					const auto die = same_channel ? original.DieID : domain.Die_ids[d];
+					for (unsigned int p = 0; p < plane_options; ++p) {
+						const auto plane = online_profiling ? original.PlaneID : domain.Plane_ids[p];
+						if (same_channel && domain.Chip_ids[w] == original.ChipID && plane == original.PlaneID) {
+							continue;
+						}
+						evaluate(Physical_Page_Address(channel, domain.Chip_ids[w], die, plane), same_channel ? local : remote);
+					}
+				}
+			}
+		}
+		const bool use_remote = remote.finish < local.finish && local.finish - remote.finish >= options.gain_beta * local.program;
+		const auto& best = use_remote ? remote : local;
+		if (std::isfinite(best.finish)) {
+			transaction->Address = best.address;
+			pacs->Record_ranked_allocation(die_index(best.address) != die_index(original) || best.address.PlaneID != original.PlaneID);
+		}
 	}
 
 	void Address_Mapping_Unit_Page_Level::select_pacs_write_target(NVM_Transaction_Flash_WR* transaction, const AddressMappingDomain& domain)
