@@ -283,7 +283,9 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
         allocation = pacs.findtext('Write_Allocation_Mode')
         if allocation is not None:
             request_level = device.findtext('PACS_Request_Level_Enabled') == 'true'
-            _expect(allocation, 'REQUEST_LEVEL' if request_level else 'PAGE_GREEDY', 'PACS write allocation')
+            expected = ('REQUEST_LEVEL',) if request_level else ('PAGE_GREEDY', 'GLOBAL_PAGE_GREEDY')
+            if allocation not in expected:
+                raise ValueError(f'Unexpected PACS write allocation {allocation!r}, expected one of {expected}')
             policy['pacs_write_allocation'] = allocation
     if qstr is not None:
         source = 'PE_FORMULA' if device.findtext('.//Media_Latency_Model') else 'TABLE'

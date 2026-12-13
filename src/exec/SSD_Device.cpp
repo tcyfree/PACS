@@ -70,11 +70,11 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 				|| parameters->Flash_Parameters.CMD_Suspension_Support != NVM::FlashMemory::Command_Suspension_Mode::NONE)) {
 			throw std::invalid_argument("Request-level allocation requires PACS with single-plane commands and no command suspension");
 		}
-		if (parameters->PACS_Cross_Channel_Enabled && !parameters->PACS_Enabled) {
-			throw std::invalid_argument("PACS_Cross_Channel_Enabled requires PACS_Enabled");
+		if ((parameters->PACS_Cross_Channel_Enabled || parameters->PACS_Adaptive.enabled) && !parameters->PACS_Enabled) {
+			throw std::invalid_argument("PACS cross-channel options require PACS_Enabled");
 		}
-		if (parameters->PACS_Adaptive.enabled && !parameters->PACS_Cross_Channel_Enabled) {
-			throw std::invalid_argument("PACS_Cross_Channel_Adaptive_Enabled requires PACS_Cross_Channel_Enabled");
+		if (parameters->PACS_Request_Level_Enabled && parameters->PACS_Adaptive.enabled && !parameters->PACS_Cross_Channel_Enabled) {
+			throw std::invalid_argument("Adaptive request-level PACS requires PACS_Cross_Channel_Enabled");
 		}
 		if ((parameters->PACS_Adaptive.use_average_latency || parameters->PACS_Adaptive.record_wl_decisions
 			|| parameters->PACS_Adaptive.screening_beta >= 0 || parameters->PACS_Adaptive.read_parallelism_weight > 0

@@ -75,11 +75,11 @@ mkdir -p 1612_2
 
 QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORDER` 配置。
 
-## 逐页贪心 PACS
+## 全局逐页贪心 PACS
 
 当前 WL178 的 PACS-Avg 和 PACS-Fine 将 `PACS_Request_Level_Enabled` 设为 `false`。每个主机写页按到达地址映射的顺序选址。PACS 根据通道和 Die 的预计就绪时间、关联读、传输时间和编程时间比较可写候选。每页完成地址映射后，其预计传输与阵列耗时计入同批次后续页的评分。Avg 使用平均介质延迟，Fine 使用候选物理页的细粒度介质延迟。
 
-通道内候选沿用 CWDP 的 DieID，允许选择其他 Chip 和 Plane。跨通道候选来自该流的可写资源。单页预计收益达到 `PACS_Cross_Channel_Gain_Beta` 乘以最佳同通道候选的编程时间时，可以采用跨通道地址。结果 XML 的 `Write_Allocation_Mode` 记录 `PAGE_GREEDY`。
+每页在所属 I/O 流的所有可写 Channel、Chip、Die 和 Plane 上统一评分，选择预计完成时间最短的候选。预计时间并列时优先 CWDP 原地址。结果 XML 的 `Write_Allocation_Mode` 记录 `GLOBAL_PAGE_GREEDY`。
 
 ## 请求级 PACS
 
@@ -93,7 +93,7 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 
 每笔跨页写先生成同通道放置方案。对该方案中预计最晚完成的一页，尝试将它放到其他通道的可写候选上，再用同一个模型估算整笔请求的完工时间。只有整笔请求预计缩短的时间达到该页在同通道方案中的预计编程时延，才采用跨通道方案。每笔请求最多跨通道重定向一页。
 
-`PACS_Cross_Channel_Enabled` 默认为 `false`。启用时，结果 XML 中的 `Cross_Channel_Multipage_Write_Requests` 记录实际提交了跨通道选址的请求数。
+请求级模式中，`PACS_Cross_Channel_Enabled` 默认为 `false`。启用时，结果 XML 中的 `Cross_Channel_Multipage_Write_Requests` 记录实际提交了跨通道选址的请求数。
 
 ### 自适应关键页
 
