@@ -145,7 +145,7 @@ namespace SSD_Components
 		void Update_flash_queue(const NVM_Transaction_Flash& transaction, bool enqueue);
 		uint64_t Get_die_queue_length(const NVM::FlashMemory::Physical_Page_Address& address) const;
 		sim_time_type Get_die_queued_media_time(const NVM::FlashMemory::Physical_Page_Address& address) const;
-		void Record_lb_placement(bool redirected, bool longer_queue);
+		void Record_lb_placement(bool redirected, bool longer_queue, uint64_t plane_candidates);
 		void Report_lb(Utils::XmlWriter& xmlwriter) const;
 		struct Die_Load_Snapshot { bool idle; double ready_time; };
 		Die_Load_Snapshot Get_die_load_snapshot(const NVM::FlashMemory::Physical_Page_Address& address) const;
@@ -204,6 +204,7 @@ namespace SSD_Components
 		const bool workload_intensity_stats, track_flash_queue;
 		const sim_time_type average_read_latency, average_program_latency;
 		uint64_t lb_write_pages = 0, lb_redirected_pages = 0, lb_longer_queue_pages = 0;
+		uint64_t lb_plane_candidates = 0;
 		struct Write_Load_Statistics {
 			uint64_t observed = 0, all_idle = 0, gap_under_460us = 0;
 			uint64_t placed_requests = 0, placed_pages = 0, crossed_requests = 0, crossed_pages = 0;

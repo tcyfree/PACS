@@ -368,9 +368,10 @@ namespace SSD_Components {
 		return die.Queued_read_time(chip) + die.PACS_queued_program_time + die.LB_queued_erase_time;
 	}
 
-	void NVM_PHY_ONFI_NVDDR2::Record_lb_placement(bool redirected, bool longer_queue)
+	void NVM_PHY_ONFI_NVDDR2::Record_lb_placement(bool redirected, bool longer_queue, uint64_t plane_candidates)
 	{
 		++lb_write_pages;
+		lb_plane_candidates += plane_candidates;
 		lb_redirected_pages += redirected;
 		lb_longer_queue_pages += longer_queue;
 	}
@@ -382,6 +383,7 @@ namespace SSD_Components {
 			const bool average = lb_mode == LB_Mode::AVERAGE;
 			xmlwriter.Write_attribute_string("Policy", average ? "LB-Avg" : LB_fine_enabled() ? "LB-Fine" : "LB");
 			xmlwriter.Write_attribute_string("Write_Pages", std::to_string(lb_write_pages));
+			xmlwriter.Write_attribute_string("Plane_Candidates_Evaluated", std::to_string(lb_plane_candidates));
 			xmlwriter.Write_attribute_string("Die_Redirections", std::to_string(lb_redirected_pages));
 			if (LB_uses_latency()) {
 				xmlwriter.Write_attribute_string("Read_Latency_Source", average ? "AVERAGE" : "CONFIGURED");

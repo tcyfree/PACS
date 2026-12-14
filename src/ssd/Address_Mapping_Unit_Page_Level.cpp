@@ -2392,54 +2392,47 @@ namespace SSD_Components
 	{
 		auto& phy = *static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
 		const bool use_latency = phy.LB_uses_latency();
-		const bool fine = phy.LB_fine_enabled();
 		const auto original = transaction->Address;
 		const auto original_die = die_index(original);
 		auto best = original;
+		auto best_die = original_die;
 		auto shortest_queue = std::numeric_limits<uint64_t>::max();
 		auto best_cost = std::numeric_limits<uint64_t>::max();
-		uint64_t selected_queue = 0;
+		uint64_t selected_queue = 0, candidates = 0;
 		for (unsigned int channel = 0; channel < domain.Channel_no; ++channel) {
 			for (unsigned int chip = 0; chip < domain.Chip_no; ++chip) {
 				for (unsigned int die = 0; die < domain.Die_no; ++die) {
-					Physical_Page_Address candidate(domain.Channel_ids[channel], domain.Chip_ids[chip],
-						domain.Die_ids[die], original.PlaneID);
-					const auto index = die_index(candidate);
-					const auto queue = phy.Get_die_queue_length(candidate) + (batch ? batch->lb_transactions[index] : 0);
-					if (!use_latency && (queue > shortest_queue || (queue == shortest_queue && index != original_die))) {
-						continue;
-					}
-					const auto load = use_latency ? phy.Get_die_queued_media_time(candidate)
+					// Planes share their die's queue, but each has its own write frontier.
+					const Physical_Page_Address target_die(domain.Channel_ids[channel], domain.Chip_ids[chip], domain.Die_ids[die]);
+					const auto index = die_index(target_die);
+					const auto queue = phy.Get_die_queue_length(target_die) + (batch ? batch->lb_transactions[index] : 0);
+					const auto load = use_latency ? phy.Get_die_queued_media_time(target_die)
 						+ (batch ? batch->lb_media_time[index] : 0) : queue;
-					// Only LB-Fine has a different program cost per plane. For LB and
-					// LB-Avg the first writable plane (CWDP first) wins the tie.
-					for (unsigned int p = 0; p <= domain.Plane_no; ++p) {
-						if (p && domain.Plane_ids[p - 1] == original.PlaneID) {
-							continue;
-						}
-						candidate.PlaneID = p ? domain.Plane_ids[p - 1] : original.PlaneID;
+					for (unsigned int p = 0; p < domain.Plane_no; ++p) {
+						auto candidate = target_die;
+						candidate.PlaneID = domain.Plane_ids[p];
 						if (ftl->GC_and_WL_Unit->Stop_servicing_writes(candidate)) {
 							continue;
 						}
+						set_current_write_page(candidate, *block_manager->Get_plane_bookkeeping_entry(candidate), transaction->Stream_id);
+						const auto cost = load + (use_latency ? phy.Estimate_lb_media_time(candidate, Transaction_Type::WRITE) : 0);
+						++candidates;
 						shortest_queue = std::min(shortest_queue, queue);
-						auto cost = load;
-						if (fine) {
-							set_current_write_page(candidate, *block_manager->Get_plane_bookkeeping_entry(candidate), transaction->Stream_id);
-						}
-						if (use_latency) cost += phy.Estimate_lb_media_time(candidate, Transaction_Type::WRITE);
-						if (cost < best_cost || (cost == best_cost && index == original_die && die_index(best) != original_die)) {
+						// On ties prefer the CWDP die, then its plane number within the winning die.
+						const bool prefer_cwdp = index == best_die ? candidate.PlaneID == original.PlaneID : index == original_die;
+						if (candidates == 1 || cost < best_cost || (cost == best_cost && prefer_cwdp)) {
 							best = candidate;
+							best_die = index;
 							best_cost = cost;
 							selected_queue = queue;
 						}
-						if (!fine) break;
 					}
 				}
 			}
 		}
-		if (shortest_queue != std::numeric_limits<uint64_t>::max()) {
+		if (candidates) {
 			transaction->Address = best;
-			phy.Record_lb_placement(die_index(best) != original_die, selected_queue > shortest_queue);
+			phy.Record_lb_placement(best_die != original_die, selected_queue > shortest_queue, candidates);
 		}
 	}
 

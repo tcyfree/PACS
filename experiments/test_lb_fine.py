@@ -39,10 +39,14 @@ class LoadBalancingTest(unittest.TestCase):
             lb = replay('lb')
             avg = replay('lb-avg')
             fine = replay('lb-fine')
-            self.assertEqual(lb['lb'], {'Write_Pages': 1024, 'Die_Redirections': 0})
+            # Both planes on each of eight dies are writable throughout this burst.
+            for result in (lb, avg, fine):
+                with self.subTest(mode=result['mode']):
+                    self.assertEqual(result['lb']['Write_Pages'], 1024)
+                    self.assertEqual(result['lb']['Plane_Candidates_Evaluated'], 1024 * 16)
+            self.assertEqual(lb['lb']['Die_Redirections'], 0)
             self.assertEqual(avg['lb']['Die_Redirections'], 0)
             self.assertEqual(avg['latency_sum_ns'], lb['latency_sum_ns'])
-            self.assertEqual(fine['lb']['Write_Pages'], 1024)
             self.assertGreater(fine['lb']['Longer_Queue_Selections'], 0)
             self.assertEqual(fine['initial_block_pe'], lb['initial_block_pe'])
             without_stats = replay('lb-fine', stats=False)

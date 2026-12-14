@@ -355,6 +355,12 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
         counters = {tag: int(lb.findtext(tag)) for tag in ('Write_Pages', 'Die_Redirections')}
         if not 0 <= counters['Die_Redirections'] <= counters['Write_Pages'] <= transactions:
             raise ValueError('Invalid LB placement counts')
+        # Older result archives did not count the writable planes evaluated per page.
+        if lb.find('Plane_Candidates_Evaluated') is not None:
+            evaluated = int(lb.findtext('Plane_Candidates_Evaluated'))
+            if not counters['Write_Pages'] <= evaluated <= planes * counters['Write_Pages']:
+                raise ValueError(f'Invalid {mode} plane candidate count')
+            counters['Plane_Candidates_Evaluated'] = evaluated
         if lb_uses_latency:
             counters['Longer_Queue_Selections'] = int(lb.findtext('Longer_Queue_Selections'))
             if not 0 <= counters['Longer_Queue_Selections'] <= counters['Write_Pages']:

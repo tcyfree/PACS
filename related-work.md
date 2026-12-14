@@ -288,18 +288,20 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 
 ## LB
 
-LB（Queue-length-aware Dynamic Address Allocation）逐页为主机数据写入和缓存写回选址。从所属流可写的 die 中，选择等待派发的 NAND 事务数最少的 die。读、写和擦除各计一个事务，同批中已选址的事务也计入。
+LB、LB-Avg 和 LB-Fine 逐页为主机数据写入和缓存写回选址。三者都遍历所属流的全部可写 Plane，每个 Plane 当前数据写指针指向的物理页是一个候选位置。WL178 默认配置有 4 个通道，每个通道 2 个芯片，每个芯片 1 个 Die，每个 Die 2 个 Plane，每页最多评估 16 个候选位置。
 
-队列等长时优先选择 CWDP 对应的 die，目标 die 上优先使用 CWDP 对应的 plane。所有候选 plane 都受到 GC 写入限制时，写入进入 FTL 的等待流程。
+LB（Queue-length-aware Dynamic Address Allocation）按候选 Plane 所属 Die 的待派发 NAND 事务数评分，读、写和擦除各计一个事务，同批中已选址的事务也计入。同一 Die 的 Plane 共享队列，LB 和 LB-Avg 给这些 Plane 相同的分数。三种策略都在同分时优先选择 CWDP 对应的 Die，在同一 Die 内优先选择 CWDP 对应的 Plane 编号。所有候选 Plane 都受 GC 限写时，写入进入 FTL 的等待流程。
+
+结果 XML 和 `metrics.json` 的 `lb.Plane_Candidates_Evaluated` 记录累计评估的可写 Plane 数。用它除以 `lb.Write_Pages` 可得到每个写入页平均评估的候选数。旧批次没有这一字段。
 
 WL178 回放用 `--policies lb` 选择 LB，可用 `--policies baseline lb pacs-avg pacs-fine` 生成四种对照配置。手工配置使用 `PAGE_LEVEL`、`CWDP` 和 `LB_Enabled=true`，同时禁用其他地址分配策略。`metrics.json` 的 `lb` 字段记录经 LB 选址的写入页数，以及与 CWDP 选择不同 die 的页数。
 
 ## LB-Avg
 
-LB-Avg 逐页遍历所属流的所有可写 Die，选择下式最小的 Die。每项的单位是纳秒。
+LB-Avg 选择下式最小的可写 Plane。其中 \(p\) 是候选页，\(d\) 是该页所属的 Die，每项的单位是纳秒。
 
 \[
-C_{\mathrm{avg}}(d)
+C_{\mathrm{avg}}(d,p)
  = N_{r,d}\,\bar t_{\mathrm{read}}
  + (N_{w,d}+1)\,\bar t_{\mathrm{prog}}
  + N_{e,d}\,t_{\mathrm{erase}}.
@@ -336,7 +338,7 @@ python3 experiments/run_wl178_traces.py --fixed-temperature \
 
 回放脚本为选中的策略分别生成 XML。手工配置 LB-Fine 时设置 `LB_Enabled=true` 和 `LB_Fine_Enabled=true`，关闭 `LB_Avg_Enabled` 及其他分配策略。只启用 `LB_Enabled` 时保持普通 LB。结果 XML 的 `LB/Policy` 标识策略。LB-Avg 和 LB-Fine 的 `metrics.json` 中，`lb.Longer_Queue_Selections` 统计所选 Die 的队列长度严格大于当时最短可写队列的写页数。
 
-编译后运行 `python3 experiments/test_lb_fine.py`，用合成读写负载验证较长队列可以胜出，并检查关闭工作负载统计后选址计数和延迟总和是否保持一致。
+编译后运行 `python3 experiments/test_lb_fine.py`，验证三种策略在所有 Plane 均可写时每页都评估 16 个候选位置，并检查负载评分和统计开关对选址结果的影响。
 
 ## LEPA
 
