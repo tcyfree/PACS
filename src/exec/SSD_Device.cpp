@@ -71,9 +71,13 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		if (parameters->LB_Avg_Enabled && parameters->LB_Fine_Enabled) {
 			throw std::invalid_argument("LB_Avg_Enabled and LB_Fine_Enabled are mutually exclusive");
 		}
+		if (parameters->LB_Fine_Space_Enabled && !parameters->LB_Fine_Enabled) {
+			throw std::invalid_argument("LB-Fine-Space requires LB_Fine_Enabled");
+		}
 		using SSD_Components::LB_Mode;
 		const auto lb_mode = !parameters->LB_Enabled ? LB_Mode::DISABLED
 			: parameters->LB_Avg_Enabled ? LB_Mode::AVERAGE
+			: parameters->LB_Fine_Space_Enabled ? LB_Mode::FINE_SPACE
 			: parameters->LB_Fine_Enabled ? LB_Mode::FINE : LB_Mode::QUEUE_LENGTH;
 		if (parameters->PACS_Request_Level_Enabled
 			&& (!parameters->PACS_Enabled || parameters->Independent_Wordline_Multiplane
@@ -246,7 +250,8 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		pacs_adaptive.initial_read_latency = average_flash_read_latency;
 		pacs_adaptive.average_read_latency = average_flash_read_latency;
 		pacs_adaptive.average_program_latency = average_flash_write_latency;
-		if (pacs_adaptive.use_average_latency || pacs_adaptive.record_wl_decisions || lb_mode == LB_Mode::AVERAGE) {
+		if (pacs_adaptive.use_average_latency || pacs_adaptive.record_wl_decisions || lb_mode == LB_Mode::AVERAGE
+			|| lb_mode == LB_Mode::FINE_SPACE) {
 			if (formula_model) {
 				pacs_adaptive.average_read_latency = formula_model->Average_read();
 				pacs_adaptive.average_program_latency = formula_model->Average_program();
@@ -590,6 +595,17 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		Simulator->AddObject(gcwl);
 		fbm->Set_GC_and_WL_Unit(gcwl);
 		ftl->GC_and_WL_Unit = gcwl;
+		if (lb_mode == LB_Mode::FINE_SPACE) {
+			// MQSim's getter returns the effective block-pool threshold, including the GC concurrency floor.
+			const auto trigger = gcwl->Get_minimum_number_of_free_pages_before_GC();
+			const auto safe = parameters->LB_Space_Safe_Blocks;
+			if (safe <= trigger || safe > parameters->Flash_Parameters.Block_No_Per_Plane) {
+				throw std::invalid_argument("LB_Space_Safe_Blocks must exceed the GC threshold ("
+					+ std::to_string(trigger) + ") and not exceed Block_No_Per_Plane");
+			}
+			static_cast<SSD_Components::NVM_PHY_ONFI_NVDDR2*>(device->PHY)->Configure_lb_space(
+				safe, parameters->LB_Space_Lambda, trigger);
+		}
 		if (dlv_media) {
 			auto& blocks = *static_cast<SSD_Components::Flash_Block_Manager*>(fbm);
 			blocks.Enable_dlv(*dlv_media);
@@ -697,6 +713,7 @@ void SSD_Device::Perform_preconditioning(std::vector<Utils::Workload_Statistics 
 		PRINT_MESSAGE("SSD Device preconditioning started .........");
 		this->Firmware->Perform_precondition(workload_stats);
 		this->Cache_manager->Do_warmup(workload_stats);
+		if (Device_Parameter_Set::LB_Enabled) fbm->Start_plane_stats();
 		if (temperature_manager && temperature_manager->Is_fixed()) {
 			sim_time_type trace_end = 0;
 			for (const auto* stats : workload_stats) trace_end = std::max(trace_end, stats->Preconditioning_trace_end_ns);
@@ -710,6 +727,7 @@ void SSD_Device::Perform_preconditioning(std::vector<Utils::Workload_Statistics 
 
 void SSD_Device::Start_simulation()
 {
+	if (!Preconditioning_required && Device_Parameter_Set::LB_Enabled) fbm->Start_plane_stats();
 }
 
 void SSD_Device::Validate_simulation_config()
@@ -767,6 +785,7 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 		unsigned int Block_no_per_die =SSD_Components::Stats::Block_no_per_Plane;
 		/*************************************/
 		double erase_count[Channel_count]={0};
+		if (nvm_controller->LB_enabled()) xmlwriter.Write_open_tag("LB_Plane_Stats");
 
 		for (unsigned int channel_cntr = 0; channel_cntr < Channel_count; channel_cntr++)
 		{
@@ -781,6 +800,22 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 						SSD_Components::PlaneBookKeepingType* current_plane_record = fbm->Get_plane_bookkeeping_entry(current_plane_address);
 						unsigned int current_plane_Erase_count = fbm->Get_total_erase_count_in_plane(current_plane_address);
 						sum=sum+current_plane_Erase_count;
+						if (nvm_controller->LB_enabled()) {
+							const auto& record = *current_plane_record;
+							xmlwriter.Write_start_element_tag("Plane");
+							xmlwriter.Write_attribute_string_inline("Channel", std::to_string(channel_cntr));
+							xmlwriter.Write_attribute_string_inline("Chip", std::to_string(chip_cntr));
+							xmlwriter.Write_attribute_string_inline("Die", std::to_string(die_cntr));
+							xmlwriter.Write_attribute_string_inline("Plane", std::to_string(plane_cntr));
+							xmlwriter.Write_attribute_string_inline("Host_Write_Pages", std::to_string(record.Host_Write_Pages));
+							xmlwriter.Write_attribute_string_inline("GC_Count", std::to_string(record.Total_GC_count));
+							xmlwriter.Write_attribute_string_inline("GC_Moved_Pages", std::to_string(record.GC_Moved_Pages));
+							xmlwriter.Write_attribute_string_inline("Deferred_WL_Moved_Pages", std::to_string(record.Deferred_WL_Moved_Pages));
+							xmlwriter.Write_attribute_string_inline("Free_Block_Count", std::to_string(record.Free_block_pool.size()));
+							xmlwriter.Write_attribute_string_inline("Min_Free_Block_Count", std::to_string(record.Min_Free_Blocks));
+							xmlwriter.Write_attribute_string_inline("Average_Free_Block_Count", std::to_string(record.Average_free_blocks(Simulator->Time())));
+							xmlwriter.Write_end_element_tag();
+						}
 
 
 					}
@@ -788,6 +823,7 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 			}
 			erase_count[channel_cntr] = sum;
 		}
+		if (nvm_controller->LB_enabled()) xmlwriter.Write_close_tag();
 		for(unsigned int i=0;i<Channel_count;i++){
 			xmlwriter.Write_start_element_tag("channel_erase_count");
 			std::string attr = "channel_"+std::to_string(i)+"_erase_count_is_";

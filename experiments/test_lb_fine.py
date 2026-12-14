@@ -1,5 +1,6 @@
-"""Exercise all three LB modes with synthetic WL178 workloads after building MQSim."""
+"""Exercise the LB modes with synthetic WL178 workloads after building MQSim."""
 import hashlib
+import random
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,26 +11,61 @@ from wl178_replay_inputs import snapshot_configs
 
 
 class LoadBalancingTest(unittest.TestCase):
+    def test_plane_gc_migrations(self):
+        # Random victims include partially valid blocks even with the invalid-page prefill.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mode, condition = 'lb-fine-space', 'PT0_RT0'
+            snapshot_configs(root, [condition], fixed_temperature=True, modes=[mode])
+            config = root / 'config'
+            tree = ET.parse(config / condition / (mode + '.xml'))
+            tree.find('.//GC_Block_Selection_Policy').text = 'RANDOM_P'
+            tree.find('.//Static_Wearleveling_Enabled').text = 'false'
+            tree.find('.//Preconditioning_Physical_Page_Occupancy_Percentage').text = '94'
+            xml = config / condition / 'migration.xml'
+            tree.write(xml)
+            trace = root / 'migration.csv'
+            rng = random.Random(9)
+            writes = 65536
+            with trace.open('w') as stream:
+                for i in range(writes):
+                    stream.write(f'{1 + i * 1000} 0 {rng.randrange(22000) * 256} 256 0\n')
+            meta = dict(sha256=hashlib.sha256(trace.read_bytes()).hexdigest(),
+                        reads=0, writes=writes, write_pages=writes * 8)
+            data = run_case(trace=trace, name=trace.stem, mode=mode, condition=condition, factor='1',
+                            config=xml, workload=config / 'workload.xml', simulator=config / 'MQSim',
+                            trace_tool=config / 'trace_tools', meta=meta, output=root / mode, scratch=root)
+            self.assertGreater(data['gc_moved_pages'], 0)
+            self.assertEqual(data['deferred_wl_moved_pages'], 0)
+            self.assertEqual(data['gc_moved_pages_per_gc'], data['gc_moved_pages'] / data['gc_executions'])
+            self.assertEqual(data['gc_moved_pages_per_host_write'], data['gc_moved_pages'] / (writes * 8))
+
     def test_media_time_can_outweigh_queue_length(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             condition = 'PT0_RT0'
-            snapshot_configs(root, [condition], fixed_temperature=True, modes=['lb', 'lb-avg', 'lb-fine', 'pacs-avg'])
+            snapshot_configs(root, [condition], fixed_temperature=True, modes=['lb', 'lb-avg', 'lb-fine', 'lb-fine-space', 'pacs-avg'])
             config = root / 'config'
 
-            def replay(mode, stats=True, read_sectors=256):
+            def replay(mode, stats=True, read_sectors=256, pressure=False, weight=None):
                 # Eight-page writes span all dies. One-page reads concentrate work on one die.
-                trace = root / f'burst{read_sectors}.csv'
+                count = 3072 if pressure else 192
+                trace = root / f'burst{read_sectors}-{count}.csv'
                 trace.write_text(''.join(
                     f'{i + 1} 0 {i * 256} {read_sectors if i % 3 == 0 else 256} {int(i % 3 == 0)}\n'
-                    for i in range(192)))
+                    for i in range(count)))
                 meta = dict(sha256=hashlib.sha256(trace.read_bytes()).hexdigest(),
-                            reads=64, writes=128, write_pages=1024)
+                            reads=count // 3, writes=2 * count // 3, write_pages=16 * count // 3)
                 xml = config / condition / (mode + '.xml')
-                if not stats:
+                if not stats or pressure or weight is not None:
                     tree = ET.parse(xml)
-                    tree.find('.//Workload_Intensity_Stats_Enabled').text = 'false'
-                    xml = xml.with_name(mode + '-no-stats.xml')
+                    if not stats:
+                        tree.find('.//Workload_Intensity_Stats_Enabled').text = 'false'
+                    if pressure:
+                        tree.find('.//Preconditioning_Physical_Page_Occupancy_Percentage').text = '94'
+                    if weight is not None:
+                        tree.find('.//LB_Space_Lambda').text = str(weight)
+                    xml = xml.with_name(f'{mode}-{stats}-{pressure}-{weight}.xml')
                     tree.write(xml)
                 return run_case(trace=trace, name=trace.stem, mode=mode, condition=condition, factor='1',
                                 config=xml, workload=config / 'workload.xml', simulator=config / 'MQSim',
@@ -39,8 +75,18 @@ class LoadBalancingTest(unittest.TestCase):
             lb = replay('lb')
             avg = replay('lb-avg')
             fine = replay('lb-fine')
+            space = replay('lb-fine-space')
+            self.assertEqual(space['lb']['GC_Trigger_Blocks'], 71)
+            self.assertEqual(space['lb']['Space_Safe_Blocks'], 100)
+            self.assertEqual(space['lb']['Space_Lambda'], 1)
+            self.assertEqual(space['lb']['Space_Mean_Program_ns'], avg['average_program_latency_ns'])
+            self.assertEqual(space['lb']['Under_Threshold_Candidates'], 0)
+            self.assertEqual(space['lb']['Space_Changed_Selections'], 0)
+            self.assertEqual(space['lb_planes'], fine['lb_planes'])
+            self.assertEqual(space['latency_sum_ns'], fine['latency_sum_ns'])
+            self.assertEqual(space['program_latency_source'], 'CONFIGURED')
             # Both planes on each of eight dies are writable throughout this burst.
-            for result in (lb, avg, fine):
+            for result in (lb, avg, fine, space):
                 with self.subTest(mode=result['mode']):
                     self.assertEqual(result['lb']['Write_Pages'], 1024)
                     self.assertEqual(result['lb']['Plane_Candidates_Evaluated'], 1024 * 16)
@@ -52,6 +98,23 @@ class LoadBalancingTest(unittest.TestCase):
             without_stats = replay('lb-fine', stats=False)
             self.assertEqual(without_stats['lb'], fine['lb'])
             self.assertEqual(without_stats['latency_sum_ns'], fine['latency_sum_ns'])
+
+            # Exercise the pressure branch while the planes are writable and above the GC trigger.
+            original = replay('lb-fine', pressure=True)
+            zero = replay('lb-fine-space', pressure=True, weight=0)
+            stressed = replay('lb-fine-space', pressure=True)
+            self.assertEqual(zero['latency_sum_ns'], original['latency_sum_ns'])
+            self.assertEqual(zero['lb_planes'], original['lb_planes'])
+            self.assertEqual(zero['lb']['Space_Changed_Selections'], 0)
+            self.assertEqual(stressed['lb']['Under_Threshold_Candidates'], stressed['lb']['Plane_Candidates_Evaluated'])
+            self.assertGreater(stressed['lb']['Space_Changed_Selections'], 0)
+            self.assertNotEqual(stressed['lb_planes'], original['lb_planes'])
+            self.assertEqual(stressed['lb_planes'], replay('lb-fine-space', pressure=True, stats=False)['lb_planes'])
+            self.assertEqual(len(stressed['lb_planes']), 16)
+            self.assertEqual(stressed['gc_executions'], 0)
+            self.assertIsNone(stressed['gc_moved_pages_per_gc'])
+            self.assertGreater(stressed['plane_write_jfi'], 0)
+            self.assertLessEqual(stressed['plane_write_jfi'], 1)
 
             # A longer queue of reads can cost less than a shorter queue of writes.
             mixed = replay('lb-avg', read_sectors=32)

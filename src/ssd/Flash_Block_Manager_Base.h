@@ -59,6 +59,10 @@ namespace SSD_Components
 		
 		/**/unsigned int Total_WL_count;
 		/**/unsigned int Total_GC_count;
+		uint64_t Host_Write_Pages = 0, GC_Moved_Pages = 0, Deferred_WL_Moved_Pages = 0;
+		unsigned int Min_Free_Blocks = 0;
+		void Start_space_stats();
+		long double Average_free_blocks(sim_time_type now) const;
 
 		unsigned int Total_pages_count;
 		unsigned int Free_pages_count;
@@ -78,7 +82,13 @@ namespace SSD_Components
 			stream_id_type stream_id, bool for_mapping_data);
 		unsigned int Get_free_block_pool_size();
 		void Check_bookkeeping_correctness(const NVM::FlashMemory::Physical_Page_Address& plane_address);
-		void Add_to_free_block_pool(Block_Pool_Slot_Type* block, bool consider_dynamic_wl);		
+		void Add_to_free_block_pool(Block_Pool_Slot_Type* block, bool consider_dynamic_wl);
+
+	private:
+		void Account_free_blocks();
+		bool track_space = false;
+		sim_time_type last_pool_update = 0;
+		long double free_block_time = 0;
 
 	};
 
@@ -124,6 +134,7 @@ namespace SSD_Components
 
 		unsigned int Get_min_max_erase_difference(const NVM::FlashMemory::Physical_Page_Address& plane_address);
 		void Set_GC_and_WL_Unit(GC_and_WL_Unit_Base* );
+		void Start_plane_stats();
 		PlaneBookKeepingType* Get_plane_bookkeeping_entry(const NVM::FlashMemory::Physical_Page_Address& plane_address);
 		bool Block_has_ongoing_gc_wl(const NVM::FlashMemory::Physical_Page_Address& block_address);//Checks if there is an ongoing gc for block_address
 

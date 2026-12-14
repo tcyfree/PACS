@@ -2,6 +2,7 @@
 from copy import deepcopy
 import csv
 import importlib.util
+import math
 import os
 from pathlib import Path
 import shutil
@@ -139,7 +140,8 @@ def _geometry(device, workload, averages):
     return settings, prefill
 
 
-def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, modes=None):
+def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, modes=None,
+                     lb_space_lambda=1.0, lb_space_safe_blocks=100):
     """Snapshot the executable, workload, normalization tool and policy templates."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
@@ -215,8 +217,18 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     ET.SubElement(policy_device, "LB_Enabled").text = "true"
                     if mode == "lb-avg":
                         ET.SubElement(policy_device, "LB_Avg_Enabled").text = "true"
-                    elif mode == "lb-fine":
+                    elif mode in ("lb-fine", "lb-fine-space"):
                         ET.SubElement(policy_device, "LB_Fine_Enabled").text = "true"
+                        if mode == "lb-fine-space":
+                            blocks = int(flash.findtext("Block_No_Per_Plane"))
+                            trigger = max(10, int(float(device.findtext("GC_Exec_Threshold")) * blocks))
+                            if not math.isfinite(lb_space_lambda) or lb_space_lambda < 0:
+                                raise ValueError("LB space lambda must be finite and nonnegative")
+                            if not isinstance(lb_space_safe_blocks, int) or not trigger < lb_space_safe_blocks <= blocks:
+                                raise ValueError(f"LB safe blocks must be an integer in ({trigger}, {blocks}]")
+                            ET.SubElement(policy_device, "LB_Fine_Space_Enabled").text = "true"
+                            ET.SubElement(policy_device, "LB_Space_Lambda").text = str(lb_space_lambda)
+                            ET.SubElement(policy_device, "LB_Space_Safe_Blocks").text = str(lb_space_safe_blocks)
                 filename = mode + ".xml"
                 policies[mode] = {node.tag: node.text for node in policy_device if
                                   node.tag.startswith(("PACS_", "HsaP_", "LB_", "Preconditioning_")) or
@@ -241,7 +253,8 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
     return profiles
 
 
-def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False, all_traces=False, modes=None):
+def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False, all_traces=False, modes=None,
+                   lb_space_lambda=1.0, lb_space_safe_blocks=100):
     sources, empty = inventory(include_aliases=all_traces)
     if trace_names is None and not all_traces and (fixed_temperature or any(condition in DYNAMIC_SCENARIOS for condition in conditions)):
         trace_names = legacy.load(WL178_TRACE_SET)["traces"]
@@ -250,7 +263,8 @@ def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temper
         if unknown:
             raise ValueError("Unknown traces: " + ", ".join(sorted(unknown)))
         sources = {name: sources[name] for name in trace_names}
-    return sources, empty, snapshot_configs(out, conditions, fixed_temperature=fixed_temperature, modes=modes)
+    return sources, empty, snapshot_configs(out, conditions, fixed_temperature=fixed_temperature, modes=modes,
+                                            lb_space_lambda=lb_space_lambda, lb_space_safe_blocks=lb_space_safe_blocks)
 
 
 def materialize_dynamic_configs(condition, span_ns, profile, folder, scratch):

@@ -1,4 +1,6 @@
 #include <stdexcept>
+#include <algorithm>
+#include "../sim/Engine.h"
 #include "Flash_Block_Manager.h"
 #include "Stats.h"
 
@@ -129,6 +131,36 @@ namespace SSD_Components
 		return Take_free_block(Free_block_pool.begin(), stream_id, for_mapping_data);
 	}
 
+	void Flash_Block_Manager_Base::Start_plane_stats()
+	{
+		for (unsigned int c = 0; c < channel_count; ++c)
+			for (unsigned int k = 0; k < chip_no_per_channel; ++k)
+				for (unsigned int d = 0; d < die_no_per_chip; ++d)
+					for (unsigned int p = 0; p < plane_no_per_die; ++p)
+						plane_manager[c][k][d][p].Start_space_stats();
+	}
+
+	void PlaneBookKeepingType::Start_space_stats()
+	{
+		// Called at simulation time zero after any preconditioning has finished.
+		track_space = true;
+		Min_Free_Blocks = Get_free_block_pool_size();
+		Host_Write_Pages = GC_Moved_Pages = Deferred_WL_Moved_Pages = 0;
+	}
+
+	void PlaneBookKeepingType::Account_free_blocks()
+	{
+		const auto now = Simulator->Time();
+		free_block_time += static_cast<long double>(now - last_pool_update) * Free_block_pool.size();
+		last_pool_update = now;
+	}
+
+	long double PlaneBookKeepingType::Average_free_blocks(sim_time_type now) const
+	{
+		if (!now) return Free_block_pool.size();
+		return (free_block_time + static_cast<long double>(now - last_pool_update) * Free_block_pool.size()) / now;
+	}
+
 	Block_Pool_Slot_Type* PlaneBookKeepingType::Take_free_block(decltype(Free_block_pool)::iterator entry,
 		stream_id_type stream_id, bool for_mapping_data)
 	{
@@ -136,7 +168,9 @@ namespace SSD_Components
 			throw std::runtime_error("Requesting an unavailable free block");
 		}
 		auto* new_block = entry->second;
+		if (track_space) Account_free_blocks();
 		Free_block_pool.erase(entry);
+		if (track_space) Min_Free_Blocks = std::min(Min_Free_Blocks, Get_free_block_pool_size());
 		DLV_free_strong_blocks -= new_block->DLV_strong;
 		new_block->Stream_id = stream_id;
 		new_block->Holds_mapping_data = for_mapping_data;
@@ -162,6 +196,7 @@ namespace SSD_Components
 
 	void PlaneBookKeepingType::Add_to_free_block_pool(Block_Pool_Slot_Type* block, bool consider_dynamic_wl)
 	{
+		if (track_space) Account_free_blocks();
 		DLV_free_strong_blocks += block->DLV_strong;
 		if (consider_dynamic_wl) {
 			std::pair<unsigned int, Block_Pool_Slot_Type*> entry(block->Erase_count, block);

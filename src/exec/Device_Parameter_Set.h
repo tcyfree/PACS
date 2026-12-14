@@ -43,6 +43,9 @@ public:
 	static bool LB_Enabled;
 	static bool LB_Avg_Enabled;
 	static bool LB_Fine_Enabled;
+	static bool LB_Fine_Space_Enabled;
+	static double LB_Space_Lambda;
+	static unsigned int LB_Space_Safe_Blocks;
 	static bool PACS_Enabled;
 	static bool Workload_Intensity_Stats_Enabled;
 	static bool PACS_Request_Level_Enabled;

@@ -961,6 +961,8 @@ namespace SSD_Components
 			}
 		}
 
+		xmlwriter.Write_attribute_string_inline("Total_GC_Moved_Pages", std::to_string(Stats::Total_page_movements_for_gc));
+		xmlwriter.Write_attribute_string_inline("Total_WL_Moved_Pages", std::to_string(Stats::Total_page_movements_for_wl));
 		attr = "Average_Page_Movement_For_GC";
 		val = std::to_string(double(Stats::Total_page_movements_for_gc) / double(Stats::Total_gc_executions));
 		xmlwriter.Write_attribute_string_inline(attr, val);

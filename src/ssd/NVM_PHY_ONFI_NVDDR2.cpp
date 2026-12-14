@@ -368,6 +368,14 @@ namespace SSD_Components {
 		return die.Queued_read_time(chip) + die.PACS_queued_program_time + die.LB_queued_erase_time;
 	}
 
+	void NVM_PHY_ONFI_NVDDR2::Configure_lb_space(unsigned int safe, double weight, unsigned int trigger)
+	{
+		lb_safe_blocks = safe;
+		lb_gc_trigger = trigger;
+		lb_space_lambda = weight;
+		lb_penalty_per_block = static_cast<long double>(weight) * average_program_latency / safe;
+	}
+
 	void NVM_PHY_ONFI_NVDDR2::Record_lb_placement(bool redirected, bool longer_queue, uint64_t plane_candidates)
 	{
 		++lb_write_pages;
@@ -381,7 +389,7 @@ namespace SSD_Components {
 		if (LB_enabled()) {
 			xmlwriter.Write_open_tag("LB");
 			const bool average = lb_mode == LB_Mode::AVERAGE;
-			xmlwriter.Write_attribute_string("Policy", average ? "LB-Avg" : LB_fine_enabled() ? "LB-Fine" : "LB");
+			xmlwriter.Write_attribute_string("Policy", LB_space_enabled() ? "LB-Fine-Space" : average ? "LB-Avg" : LB_fine_enabled() ? "LB-Fine" : "LB");
 			xmlwriter.Write_attribute_string("Write_Pages", std::to_string(lb_write_pages));
 			xmlwriter.Write_attribute_string("Plane_Candidates_Evaluated", std::to_string(lb_plane_candidates));
 			xmlwriter.Write_attribute_string("Die_Redirections", std::to_string(lb_redirected_pages));
@@ -389,6 +397,14 @@ namespace SSD_Components {
 				xmlwriter.Write_attribute_string("Read_Latency_Source", average ? "AVERAGE" : "CONFIGURED");
 				xmlwriter.Write_attribute_string("Program_Latency_Source", average ? "AVERAGE" : "CONFIGURED");
 				xmlwriter.Write_attribute_string("Longer_Queue_Selections", std::to_string(lb_longer_queue_pages));
+			}
+			if (LB_space_enabled()) {
+				xmlwriter.Write_attribute_string("Space_Safe_Blocks", std::to_string(lb_safe_blocks));
+				xmlwriter.Write_attribute_double("Space_Lambda", lb_space_lambda);
+				xmlwriter.Write_attribute_string("GC_Trigger_Blocks", std::to_string(lb_gc_trigger));
+				xmlwriter.Write_attribute_string("Space_Mean_Program_ns", std::to_string(average_program_latency));
+				xmlwriter.Write_attribute_string("Under_Threshold_Candidates", std::to_string(lb_under_threshold));
+				xmlwriter.Write_attribute_string("Space_Changed_Selections", std::to_string(lb_space_changes));
 			}
 			if (average) {
 				xmlwriter.Write_attribute_string("Average_Read_Latency_ns", std::to_string(average_read_latency));

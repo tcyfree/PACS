@@ -305,6 +305,7 @@ namespace SSD_Components
 					for (flash_page_ID_type pageID = 0; pageID < block->Current_page_write_index; pageID++) {
 						if (block_manager->Is_page_valid(block, pageID)) {
 							Stats::Total_page_movements_for_gc++;
+							++pbke->GC_Moved_Pages;
 							gc_candidate_address.PageID = pageID;
 							if (use_copyback) {
 								gc_write = new NVM_Transaction_Flash_WR(Transaction_Source_Type::GC_WL, block->Stream_id, sector_no_per_page * SECTOR_SIZE_IN_BYTE,

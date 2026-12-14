@@ -1009,6 +1009,9 @@ namespace SSD_Components
 			allocate_page_in_plane_for_user_write((NVM_Transaction_Flash_WR*)transaction, false);
 			
 			Stats::channel_origin[transaction->Address.ChannelID]++;
+			if (transaction->Source == Transaction_Source_Type::USERIO || transaction->Source == Transaction_Source_Type::CACHE) {
+				++block_manager->Get_plane_bookkeeping_entry(transaction->Address)->Host_Write_Pages;
+			}
 
 			transaction->Physical_address_determined = true;
 			
@@ -2392,12 +2395,17 @@ namespace SSD_Components
 	{
 		auto& phy = *static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
 		const bool use_latency = phy.LB_uses_latency();
+		const bool use_space = phy.LB_space_enabled();
 		const auto original = transaction->Address;
 		const auto original_die = die_index(original);
 		auto best = original;
 		auto best_die = original_die;
 		auto shortest_queue = std::numeric_limits<uint64_t>::max();
-		auto best_cost = std::numeric_limits<uint64_t>::max();
+		long double best_cost = 0;
+		// Compare against LB-Fine on the same queue and frontier snapshot for diagnostics only.
+		auto fine_die = original_die;
+		auto fine_plane = original.PlaneID;
+		uint64_t fine_cost = 0;
 		uint64_t selected_queue = 0, candidates = 0;
 		for (unsigned int channel = 0; channel < domain.Channel_no; ++channel) {
 			for (unsigned int chip = 0; chip < domain.Chip_no; ++chip) {
@@ -2414,8 +2422,20 @@ namespace SSD_Components
 						if (ftl->GC_and_WL_Unit->Stop_servicing_writes(candidate)) {
 							continue;
 						}
-						set_current_write_page(candidate, *block_manager->Get_plane_bookkeeping_entry(candidate), transaction->Stream_id);
-						const auto cost = load + (use_latency ? phy.Estimate_lb_media_time(candidate, Transaction_Type::WRITE) : 0);
+						auto& plane = *block_manager->Get_plane_bookkeeping_entry(candidate);
+						set_current_write_page(candidate, plane, transaction->Stream_id);
+						const auto media_cost = load + (use_latency ? phy.Estimate_lb_media_time(candidate, Transaction_Type::WRITE) : 0);
+						long double cost = media_cost;
+						if (use_space) {
+							const bool prefer = index == fine_die ? candidate.PlaneID == original.PlaneID : index == original_die;
+							if (!candidates || media_cost < fine_cost || (media_cost == fine_cost && prefer)) {
+								fine_cost = media_cost;
+								fine_die = index;
+								fine_plane = candidate.PlaneID;
+							}
+							// Space pressure affects ranking only. It is never queued as NAND service time.
+							cost += phy.LB_space_penalty(plane.Get_free_block_pool_size());
+						}
 						++candidates;
 						shortest_queue = std::min(shortest_queue, queue);
 						// On ties prefer the CWDP die, then its plane number within the winning die.
@@ -2432,6 +2452,9 @@ namespace SSD_Components
 		}
 		if (candidates) {
 			transaction->Address = best;
+			if (use_space && (best_die != fine_die || best.PlaneID != fine_plane)) {
+				phy.Record_lb_space_change();
+			}
 			phy.Record_lb_placement(best_die != original_die, selected_queue > shortest_queue, candidates);
 		}
 	}

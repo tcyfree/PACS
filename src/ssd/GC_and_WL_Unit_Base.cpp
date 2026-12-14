@@ -83,7 +83,8 @@ namespace SSD_Components
 						NVM::FlashMemory::Physical_Page_Address gc_wl_candidate_address(transaction->Address);
 						Block_Pool_Slot_Type* block = &pbke->Blocks[transaction->Address.BlockID];
 
-						/**/if (_my_instance->block_manager->Block_has_ongoing_wl(transaction->Address)) {
+						const bool is_wl = _my_instance->block_manager->Block_has_ongoing_wl(transaction->Address);
+						if (is_wl) {
 							Stats::Total_wl_executions++;
 							/**/pbke->Total_WL_count++;
 						}
@@ -103,7 +104,14 @@ namespace SSD_Components
 							NVM_Transaction_Flash_WR* gc_wl_write = NULL;
 							for (flash_page_ID_type pageID = 0; pageID < block->Current_page_write_index; pageID++) {
 								if (_my_instance->block_manager->Is_page_valid(block, pageID)) {
-									Stats::Total_page_movements_for_gc++;
+									// Delayed static wear leveling uses this same path as GC.
+									if (is_wl) {
+										++Stats::Total_page_movements_for_wl;
+										++pbke->Deferred_WL_Moved_Pages;
+									} else {
+										++Stats::Total_page_movements_for_gc;
+										++pbke->GC_Moved_Pages;
+									}
 									gc_wl_candidate_address.PageID = pageID;
 									if (_my_instance->use_copyback) {
 										gc_wl_write = new NVM_Transaction_Flash_WR(Transaction_Source_Type::GC_WL, block->Stream_id, _my_instance->sector_no_per_page * SECTOR_SIZE_IN_BYTE,

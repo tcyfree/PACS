@@ -288,9 +288,9 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 
 ## LB
 
-LB、LB-Avg 和 LB-Fine 逐页为主机数据写入和缓存写回选址。三者都遍历所属流的全部可写 Plane，每个 Plane 当前数据写指针指向的物理页是一个候选位置。WL178 默认配置有 4 个通道，每个通道 2 个芯片，每个芯片 1 个 Die，每个 Die 2 个 Plane，每页最多评估 16 个候选位置。
+LB、LB-Avg、LB-Fine 和 LB-Fine-Space 逐页为主机数据写入和缓存写回选址。四者都遍历所属流的全部可写 Plane，每个 Plane 当前数据写指针指向的物理页是一个候选位置。WL178 默认配置有 4 个通道，每个通道 2 个芯片，每个芯片 1 个 Die，每个 Die 2 个 Plane，每页最多评估 16 个候选位置。
 
-LB（Queue-length-aware Dynamic Address Allocation）按候选 Plane 所属 Die 的待派发 NAND 事务数评分，读、写和擦除各计一个事务，同批中已选址的事务也计入。同一 Die 的 Plane 共享队列，LB 和 LB-Avg 给这些 Plane 相同的分数。三种策略都在同分时优先选择 CWDP 对应的 Die，在同一 Die 内优先选择 CWDP 对应的 Plane 编号。所有候选 Plane 都受 GC 限写时，写入进入 FTL 的等待流程。
+LB（Queue-length-aware Dynamic Address Allocation）按候选 Plane 所属 Die 的待派发 NAND 事务数评分，读、写和擦除各计一个事务，同批中已选址的事务也计入。同一 Die 的 Plane 共享队列，LB 和 LB-Avg 给这些 Plane 相同的分数。四种策略都在同分时优先选择 CWDP 对应的 Die，在同一 Die 内优先选择 CWDP 对应的 Plane 编号。所有候选 Plane 都受 GC 限写时，写入进入 FTL 的等待流程。
 
 结果 XML 和 `metrics.json` 的 `lb.Plane_Candidates_Evaluated` 记录累计评估的可写 Plane 数。用它除以 `lb.Write_Pages` 可得到每个写入页平均评估的候选数。旧批次没有这一字段。
 
@@ -338,7 +338,35 @@ python3 experiments/run_wl178_traces.py --fixed-temperature \
 
 回放脚本为选中的策略分别生成 XML。手工配置 LB-Fine 时设置 `LB_Enabled=true` 和 `LB_Fine_Enabled=true`，关闭 `LB_Avg_Enabled` 及其他分配策略。只启用 `LB_Enabled` 时保持普通 LB。结果 XML 的 `LB/Policy` 标识策略。LB-Avg 和 LB-Fine 的 `metrics.json` 中，`lb.Longer_Queue_Selections` 统计所选 Die 的队列长度严格大于当时最短可写队列的写页数。
 
-编译后运行 `python3 experiments/test_lb_fine.py`，验证三种策略在所有 Plane 均可写时每页都评估 16 个候选位置，并检查负载评分和统计开关对选址结果的影响。
+## LB-Fine-Space
+
+在 LB-Fine 的逐页评分上增加空间压力项，候选范围、GC 限写和同分规则保持一致。
+
+\[
+ C_{\mathrm{space}}(d,p) = C_{\mathrm{fine}}(d,p)
+ + \lambda\,\bar t_{\mathrm{prog}}\,
+ \max\left(0, 1-\frac{F_p}{F_{\mathrm{safe}}}\right).
+\]
+
+\(F_p\) 取当前候选 Plane 的空闲块池大小。达到安全阈值时惩罚为零，低于阈值后每少一个空闲块增加 \(\lambda\bar t_{\mathrm{prog}}/F_{\mathrm{safe}}\) 纳秒。惩罚只用于当次选址。后续页看到的批内负载及队列耗时仍按细粒度介质延迟计算。WL178 使用 LB-Avg 的平均编程耗时 1,453,913 ns 作为惩罚尺度。
+
+在 MQSim 目录中可运行以下对照实验。
+
+```
+python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 --factors 1 \
+  --policies lb-fine lb-fine-space --lb-space-lambda 1 --lb-space-safe-blocks 100 \
+  --trace 14 --trace 1612_1 --trace Ali_24h_11 --jobs 6
+```
+
+手工配置时开启 `LB_Enabled`、`LB_Fine_Enabled` 和 `LB_Fine_Space_Enabled`。`LB_Space_Lambda` 默认为 1，允许有限非负数，取 0 时复现 LB-Fine。`LB_Space_Safe_Blocks` 默认为 100，须大于实际 GC 触发门槛且不超过每个 Plane 的块数。当前 WL178 每个 Plane 有 1,437 块，空闲块少于 71 时触发 GC。扫描不同参数时请用 `--output` 分别指定输出目录。
+
+- `lb-space-summary.csv` 按用例列出 16 个 Plane 的主机写入 JFI、整盘 GC 和搬移开销及平均写延迟。无主机写或无 GC 时，对应比值留空。
+- `Under_Threshold_Candidates` 是低于阈值的可写候选累计数。`Space_Changed_Selections` 统计在相同队列和写指针状态下，加入惩罚后改变选址的页数。两个独立回放的状态可能随写入逐渐分化。
+- `lb-plane-stats.csv` 每个 Plane 一行，对应结果 XML 的 `LB_Plane_Stats/Plane` 和 `metrics.json` 的 `lb_planes`。主机写页含用户写和缓存写回，排除预填充及 GC。空闲块统计从预填充结束开始，按每次空闲块池变化计算最小值和时间加权均值。
+- 延后执行的静态磨损均衡搬移单列为 `Deferred_WL_Moved_Pages`，计入磨损均衡总量。历史版本将这部分计入 GC。对照旧版 GC 搬移页数时，把新版的 `gc_moved_pages` 与 `deferred_wl_moved_pages` 相加。该统计修正适用于所有策略，不改变调度。
+
+编译后运行 `python3 -B experiments/test_lb_fine.py`，检查候选数、空间充足和紧张场景、零权重与统计开关。
 
 ## LEPA
 

@@ -1,4 +1,7 @@
 #include "XMLWriter.h"
+#include <iomanip>
+#include <limits>
+#include <sstream>
 #include "../sim/Engine.h"
 
 namespace Utils
@@ -45,6 +48,13 @@ namespace Utils
 		}
 	}
 	
+	void XmlWriter::Write_attribute_double(const std::string& name, double value)
+	{
+		std::ostringstream text;
+		text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+		Write_attribute_string(name, text.str());
+	}
+
 	void XmlWriter::Write_attribute_string(const std::string attribute_name, const std::string attribute_value)
 	{
 		if (outFile.is_open()) {
