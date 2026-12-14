@@ -213,7 +213,9 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     ET.SubElement(policy_device, "HsaP_Enabled").text = "true"
                 elif mode in LB_POLICIES:
                     ET.SubElement(policy_device, "LB_Enabled").text = "true"
-                    if mode == "lb-fine":
+                    if mode == "lb-avg":
+                        ET.SubElement(policy_device, "LB_Avg_Enabled").text = "true"
+                    elif mode == "lb-fine":
                         ET.SubElement(policy_device, "LB_Fine_Enabled").text = "true"
                 filename = mode + ".xml"
                 policies[mode] = {node.tag: node.text for node in policy_device if

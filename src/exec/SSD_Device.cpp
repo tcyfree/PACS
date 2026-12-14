@@ -65,9 +65,16 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		if (policies > 1) {
 			throw std::invalid_argument("Enable at most one of PACS, LEPA, QSTR-MED, DLV, HsaP and LB");
 		}
-		if (parameters->LB_Fine_Enabled && !parameters->LB_Enabled) {
-			throw std::invalid_argument("LB_Fine_Enabled requires LB_Enabled");
+		if ((parameters->LB_Avg_Enabled || parameters->LB_Fine_Enabled) && !parameters->LB_Enabled) {
+			throw std::invalid_argument("LB-Avg and LB-Fine require LB_Enabled");
 		}
+		if (parameters->LB_Avg_Enabled && parameters->LB_Fine_Enabled) {
+			throw std::invalid_argument("LB_Avg_Enabled and LB_Fine_Enabled are mutually exclusive");
+		}
+		using SSD_Components::LB_Mode;
+		const auto lb_mode = !parameters->LB_Enabled ? LB_Mode::DISABLED
+			: parameters->LB_Avg_Enabled ? LB_Mode::AVERAGE
+			: parameters->LB_Fine_Enabled ? LB_Mode::FINE : LB_Mode::QUEUE_LENGTH;
 		if (parameters->PACS_Request_Level_Enabled
 			&& (!parameters->PACS_Enabled || parameters->Independent_Wordline_Multiplane
 				|| parameters->Flash_Parameters.CMD_Suspension_Support != NVM::FlashMemory::Command_Suspension_Mode::NONE)) {
@@ -239,7 +246,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		pacs_adaptive.initial_read_latency = average_flash_read_latency;
 		pacs_adaptive.average_read_latency = average_flash_read_latency;
 		pacs_adaptive.average_program_latency = average_flash_write_latency;
-		if (pacs_adaptive.use_average_latency || pacs_adaptive.record_wl_decisions) {
+		if (pacs_adaptive.use_average_latency || pacs_adaptive.record_wl_decisions || lb_mode == LB_Mode::AVERAGE) {
 			if (formula_model) {
 				pacs_adaptive.average_read_latency = formula_model->Average_read();
 				pacs_adaptive.average_program_latency = formula_model->Average_program();
@@ -308,7 +315,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																 parameters->PACS_Enabled, parameters->PACS_Request_Level_Enabled,
 																 parameters->PACS_Cross_Channel_Enabled, pacs_adaptive,
 											 parameters->Workload_Intensity_Stats_Enabled, parameters->DLV_Enabled || parameters->HsaP_Enabled,
-											 parameters->LB_Enabled, parameters->LB_Fine_Enabled);
+											 lb_mode);
 			Simulator->AddObject(device->PHY);
 			break;
 		}

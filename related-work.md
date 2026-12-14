@@ -294,6 +294,23 @@ LB（Queue-length-aware Dynamic Address Allocation）逐页为主机数据写入
 
 WL178 回放用 `--policies lb` 选择 LB，可用 `--policies baseline lb pacs-avg pacs-fine` 生成四种对照配置。手工配置使用 `PAGE_LEVEL`、`CWDP` 和 `LB_Enabled=true`，同时禁用其他地址分配策略。`metrics.json` 的 `lb` 字段记录经 LB 选址的写入页数，以及与 CWDP 选择不同 die 的页数。
 
+## LB-Avg
+
+LB-Avg 逐页遍历所属流的所有可写 Die，选择下式最小的 Die。每项的单位是纳秒。
+
+\[
+C_{\mathrm{avg}}(d)
+ = N_{r,d}\,\bar t_{\mathrm{read}}
+ + (N_{w,d}+1)\,\bar t_{\mathrm{prog}}
+ + N_{e,d}\,t_{\mathrm{erase}}.
+\]
+
+计数包括等待派发的读、写、擦除事务和本批次已映射的事务。部分覆盖写的关联读计入旧页所在的 Die。加一代表当前候选页，在 WL178 下对所有候选增加相同的编程耗时。代价相同时优先选择 CWDP 对应的 Die，选定 Die 内优先使用 CWDP 对应的可写 Plane。选址不计通道传输时间和在途命令剩余时间，也不设跨通道收益门槛。
+
+读写预测复用 PACS-Avg 的固定阵列均值，当前 WL178 系数给出读 102,961 ns、编程 1,453,913 ns。芯片接口在均值上加就绪信号延迟，当前读为 20 ns、编程为 0 ns。擦除使用配置的标称值，当前为 10 ms。实际 NAND 执行与 LB-Fine 共用逐页介质模型。结果 XML 的 `LB` 节点记录均值，回放脚本据系数独立核对并写入 `metrics.json` 的 `average_read_latency_ns` 和 `average_program_latency_ns`。
+
+运行时使用 `--policies lb-avg`。手工配置时设置 `LB_Enabled=true`、`LB_Avg_Enabled=true`，关闭 `LB_Fine_Enabled` 及其他地址分配策略。
+
 ## LB-Fine
 
 LB-Fine 对每个主机写入页或缓存写回页，遍历所属流中所有可写的 Die 和 Plane。候选页是该 Plane 当前数据写指针指向的物理页。用纳秒为单位计算以下代价，选择代价最小的页。
@@ -309,15 +326,15 @@ C(d,p) = \sum_{r\in R_d} t_{\mathrm{read}}(r)
 
 队列较长的 Die 也可以胜出。代价相同时优先 CWDP 对应的 Die，同一 Die 内优先 CWDP 对应的 Plane。GC 限写的 Plane 跳过，所有 Plane 均限写时沿用原有等待流程。该策略不计通道传输时间、在途命令剩余时间，也不设同通道优先或跨通道收益门槛。
 
-在 MQSim 目录中可对同一条 trace 运行 LB 和 LB-Fine。
+在 MQSim 目录中可对同一条 trace 运行三种 LB 策略。
 
 ```bash
 python3 experiments/run_wl178_traces.py --fixed-temperature \
   --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 --factors 1 0.01 \
-  --policies lb lb-fine --trace 1707_4 --jobs 2
+  --policies lb lb-avg lb-fine --trace 1707_4 --jobs 3
 ```
 
-回放脚本自动生成 `lb-fine.xml`。手工配置时，在 LB 配置上同时设置 `LB_Enabled=true` 和 `LB_Fine_Enabled=true`，关闭其他分配策略。省略后者时保持普通 LB。结果 XML 的 `LB/Policy` 标识策略，`metrics.json` 中的 `lb.Longer_Queue_Selections` 统计所选 Die 的队列长度严格大于当时最短可写队列的写页数。
+回放脚本为选中的策略分别生成 XML。手工配置 LB-Fine 时设置 `LB_Enabled=true` 和 `LB_Fine_Enabled=true`，关闭 `LB_Avg_Enabled` 及其他分配策略。只启用 `LB_Enabled` 时保持普通 LB。结果 XML 的 `LB/Policy` 标识策略。LB-Avg 和 LB-Fine 的 `metrics.json` 中，`lb.Longer_Queue_Selections` 统计所选 Die 的队列长度严格大于当时最短可写队列的写页数。
 
 编译后运行 `python3 experiments/test_lb_fine.py`，用合成读写负载验证较长队列可以胜出，并检查关闭工作负载统计后选址计数和延迟总和是否保持一致。
 

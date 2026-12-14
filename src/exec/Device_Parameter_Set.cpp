@@ -28,6 +28,7 @@ unsigned int Device_Parameter_Set::CMT_Capacity = 2 * 1024 * 1024;//Size of SRAM
 SSD_Components::CMT_Sharing_Mode Device_Parameter_Set::CMT_Sharing_Mode = SSD_Components::CMT_Sharing_Mode::SHARED;//How the entire CMT space is shared among concurrently running flows
 SSD_Components::Flash_Plane_Allocation_Scheme_Type Device_Parameter_Set::Plane_Allocation_Scheme = SSD_Components::Flash_Plane_Allocation_Scheme_Type::CWDP;
 bool Device_Parameter_Set::LB_Enabled = false;
+bool Device_Parameter_Set::LB_Avg_Enabled = false;
 bool Device_Parameter_Set::LB_Fine_Enabled = false;
 bool Device_Parameter_Set::PACS_Enabled = false;
 bool Device_Parameter_Set::Workload_Intensity_Stats_Enabled = false;
@@ -101,6 +102,7 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	xmlwriter.Write_attribute_string("PACS_WL_Decision_Stats", PACS_Adaptive.record_wl_decisions ? "true" : "false");
 	xmlwriter.Write_attribute_string("Workload_Intensity_Stats_Enabled", Workload_Intensity_Stats_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LB_Enabled", LB_Enabled ? "true" : "false");
+	xmlwriter.Write_attribute_string("LB_Avg_Enabled", LB_Avg_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LB_Fine_Enabled", LB_Fine_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LEPA_Enabled", LEPA_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LEPA_WL_Aware_Enabled", LEPA_WL_Aware_Enabled ? "true" : "false");
@@ -438,6 +440,7 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	PACS_Adaptive = SSD_Components::PACS_Adaptive_Options{};
 	Workload_Intensity_Stats_Enabled = false;
 	LB_Enabled = false;
+	LB_Avg_Enabled = false;
 	LB_Fine_Enabled = false;
 	LEPA_Enabled = false;
 	LEPA_WL_Aware_Enabled = false;
@@ -484,6 +487,7 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				|| strcmp(param->name(), "PACS_WL_Decision_Stats") == 0
 				|| strcmp(param->name(), "Workload_Intensity_Stats_Enabled") == 0
 				|| strcmp(param->name(), "LB_Enabled") == 0
+				|| strcmp(param->name(), "LB_Avg_Enabled") == 0
 				|| strcmp(param->name(), "LB_Fine_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_WL_Aware_Enabled") == 0
@@ -514,6 +518,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					Workload_Intensity_Stats_Enabled = enabled;
 				} else if (name == "LB_Enabled") {
 					LB_Enabled = enabled;
+				} else if (name == "LB_Avg_Enabled") {
+					LB_Avg_Enabled = enabled;
 				} else if (name == "LB_Fine_Enabled") {
 					LB_Fine_Enabled = enabled;
 				} else if (name == "LEPA_Enabled") {

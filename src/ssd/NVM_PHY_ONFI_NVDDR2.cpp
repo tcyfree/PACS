@@ -35,13 +35,13 @@ namespace SSD_Components {
 	NVM_PHY_ONFI_NVDDR2::NVM_PHY_ONFI_NVDDR2(const sim_object_id_type& id, ONFI_Channel_NVDDR2** channels,
 		unsigned int ChannelCount, unsigned int chip_no_per_channel, unsigned int DieNoPerChip, unsigned int PlaneNoPerDie,
 		bool pacs_enabled, bool pacs_request_level, bool pacs_cross_channel, PACS_Adaptive_Options pacs_adaptive,
-		bool workload_intensity_stats, bool policy_tracks_queue, bool lb_enabled, bool lb_fine_enabled)
+		bool workload_intensity_stats, bool policy_tracks_queue, LB_Mode lb_mode)
 		: NVM_PHY_ONFI(id, ChannelCount, chip_no_per_channel, DieNoPerChip, PlaneNoPerDie), channels(channels),
 		pacs(pacs_enabled ? new PACS(ChannelCount, chip_no_per_channel, DieNoPerChip, pacs_request_level,
 			pacs_cross_channel, pacs_adaptive) : nullptr),
-		workload_intensity_stats(workload_intensity_stats),
-		track_flash_queue(policy_tracks_queue || workload_intensity_stats || pacs_enabled || lb_fine_enabled),
-		lb_enabled(lb_enabled), lb_fine_enabled(lb_fine_enabled)
+		lb_mode(lb_mode), workload_intensity_stats(workload_intensity_stats),
+		track_flash_queue(policy_tracks_queue || workload_intensity_stats || pacs_enabled || LB_uses_latency()),
+		average_read_latency(pacs_adaptive.average_read_latency), average_program_latency(pacs_adaptive.average_program_latency)
 	{
 		WaitingReadTX = new Flash_Transaction_Queue[channel_count];
 		WaitingGCRead_TX = new Flash_Transaction_Queue[channel_count];
@@ -266,7 +266,7 @@ namespace SSD_Components {
 			const auto now = Simulator->Time();
 			die.queue_stats.Update(enqueue, transaction.Type == Transaction_Type::WRITE && transaction.Source == Transaction_Source_Type::USERIO,
 				is_host_read(transaction), now, chip->Get_die_program_time(address.DieID, now));
-		} else if (lb_enabled) {
+		} else if (LB_enabled()) {
 			auto& queued = die.queue_stats.queued;
 			if (!enqueue && queued == 0) {
 				throw std::logic_error("LB queue underflow on dispatch");
@@ -285,15 +285,19 @@ namespace SSD_Components {
 			}
 			count = enqueue ? count + amount : count - amount;
 		};
+		// Workload statistics use actual media timings even when LB places pages using means.
+		const bool track_configured = lb_mode != LB_Mode::AVERAGE || workload_intensity_stats;
+		const bool track_average = pacs || lb_mode == LB_Mode::AVERAGE;
 		sim_time_type work = 0;
 		const auto update_read_array = [&]() {
+			if (track_average) {
+				update(die.PACS_queued_average_read_time, chip->Get_average_read_latency(average_read_latency));
+			}
+			if (!track_configured) return;
 			if (chip->Has_dynamic_temperature()) {
 				die.Update_temperature_read(*chip, address, enqueue);
 			} else {
 				update(die.PACS_queued_read_time, chip->Get_read_latency(address));
-			}
-			if (pacs) {
-				update(die.PACS_queued_average_read_time, chip->Get_average_read_latency(pacs->Adaptive_options().average_read_latency));
 			}
 		};
 		switch (transaction.Type) {
@@ -312,16 +316,18 @@ namespace SSD_Components {
 				if (pacs && pacs->Uses_online_program_profiling()) {
 					update(die.PACS_queued_programs[chip->Get_page_type(address.PageID)], 1);
 				} else {
-					update(die.PACS_queued_program_time, chip->Get_configured_program_latency(address));
-					if (pacs) {
-						update(die.PACS_queued_average_program_time, chip->Get_average_program_latency(pacs->Adaptive_options().average_program_latency));
+					if (track_configured) {
+						update(die.PACS_queued_program_time, chip->Get_configured_program_latency(address));
+					}
+					if (track_average) {
+						update(die.PACS_queued_average_program_time, chip->Get_average_program_latency(average_program_latency));
 					}
 				}
 				break;
 			case Transaction_Type::ERASE:
 				work = channel->EraseCommandTime[1] + chip->Get_nominal_erase_latency();
-				if (lb_fine_enabled) {
-					update(die.LB_queued_erase_time, chip->Get_erase_latency(address));
+				if (LB_uses_latency()) {
+					update(die.LB_queued_erase_time, Estimate_lb_media_time(address, transaction.Type));
 				}
 				break;
 			default:
@@ -335,11 +341,30 @@ namespace SSD_Components {
 		return bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID].queue_stats.queued;
 	}
 
+	sim_time_type NVM_PHY_ONFI_NVDDR2::Estimate_lb_media_time(const NVM::FlashMemory::Physical_Page_Address& address,
+		Transaction_Type type) const
+	{
+		const auto* chip = channels[address.ChannelID]->Chips[address.ChipID];
+		switch (type) {
+			case Transaction_Type::READ:
+				return LB_fine_enabled() ? chip->Get_read_latency(address) : chip->Get_average_read_latency(average_read_latency);
+			case Transaction_Type::WRITE:
+				return LB_fine_enabled() ? chip->Get_configured_program_latency(address) : chip->Get_average_program_latency(average_program_latency);
+			case Transaction_Type::ERASE:
+				return LB_fine_enabled() ? chip->Get_erase_latency(address) : chip->Get_nominal_erase_latency();
+			default:
+				throw std::logic_error("Unexpected transaction type in LB");
+		}
+	}
+
 	sim_time_type NVM_PHY_ONFI_NVDDR2::Get_die_queued_media_time(const NVM::FlashMemory::Physical_Page_Address& address) const
 	{
 		const auto& die = bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID];
+		// PACS_queued_fixed_work includes bus transfers. Both LB variants count only queued NAND operations.
+		if (lb_mode == LB_Mode::AVERAGE) {
+			return die.PACS_queued_average_read_time + die.PACS_queued_average_program_time + die.LB_queued_erase_time;
+		}
 		const auto& chip = *channels[address.ChannelID]->Chips[address.ChipID];
-		// PACS_queued_fixed_work includes bus transfers. LB-Fine counts only queued NAND operations.
 		return die.Queued_read_time(chip) + die.PACS_queued_program_time + die.LB_queued_erase_time;
 	}
 
@@ -352,14 +377,20 @@ namespace SSD_Components {
 
 	void NVM_PHY_ONFI_NVDDR2::Report_lb(Utils::XmlWriter& xmlwriter) const
 	{
-		if (lb_enabled) {
+		if (LB_enabled()) {
 			xmlwriter.Write_open_tag("LB");
-			xmlwriter.Write_attribute_string("Policy", lb_fine_enabled ? "LB-Fine" : "LB");
+			const bool average = lb_mode == LB_Mode::AVERAGE;
+			xmlwriter.Write_attribute_string("Policy", average ? "LB-Avg" : LB_fine_enabled() ? "LB-Fine" : "LB");
 			xmlwriter.Write_attribute_string("Write_Pages", std::to_string(lb_write_pages));
 			xmlwriter.Write_attribute_string("Die_Redirections", std::to_string(lb_redirected_pages));
-			if (lb_fine_enabled) {
-				xmlwriter.Write_attribute_string("Program_Latency_Source", "CONFIGURED");
+			if (LB_uses_latency()) {
+				xmlwriter.Write_attribute_string("Read_Latency_Source", average ? "AVERAGE" : "CONFIGURED");
+				xmlwriter.Write_attribute_string("Program_Latency_Source", average ? "AVERAGE" : "CONFIGURED");
 				xmlwriter.Write_attribute_string("Longer_Queue_Selections", std::to_string(lb_longer_queue_pages));
+			}
+			if (average) {
+				xmlwriter.Write_attribute_string("Average_Read_Latency_ns", std::to_string(average_read_latency));
+				xmlwriter.Write_attribute_string("Average_Program_Latency_ns", std::to_string(average_program_latency));
 			}
 			xmlwriter.Write_close_tag();
 		}

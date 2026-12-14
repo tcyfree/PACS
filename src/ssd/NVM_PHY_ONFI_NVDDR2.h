@@ -122,6 +122,8 @@ namespace SSD_Components
 		/**/	//void PrepareResume() { HasSuspend = false; No_of_active_dies++; }
 	};
 
+	enum class LB_Mode { DISABLED, QUEUE_LENGTH, AVERAGE, FINE };
+
 	class NVM_PHY_ONFI_NVDDR2 : public NVM_PHY_ONFI
 	{
 	public:
@@ -129,14 +131,16 @@ namespace SSD_Components
 			unsigned int ChannelCount, unsigned int chip_no_per_channel, unsigned int DieNoPerChip, unsigned int PlaneNoPerDie,
 			bool pacs_enabled = false, bool pacs_request_level = false, bool pacs_cross_channel = false,
 			PACS_Adaptive_Options pacs_adaptive = {}, bool workload_intensity_stats = false, bool policy_tracks_queue = false,
-			bool lb_enabled = false, bool lb_fine_enabled = false);
+			LB_Mode lb_mode = LB_Mode::DISABLED);
 		PACS* Get_pacs() const { return pacs.get(); }
 		struct PACS_Read_Timing {
 			sim_time_type command, execution, data_out;
 		};
-		bool Tracks_flash_queue() const { return track_flash_queue || lb_enabled; }
-		bool LB_enabled() const { return lb_enabled; }
-		bool LB_fine_enabled() const { return lb_fine_enabled; }
+		bool Tracks_flash_queue() const { return track_flash_queue || LB_enabled(); }
+		bool LB_enabled() const { return lb_mode != LB_Mode::DISABLED; }
+		bool LB_uses_latency() const { return lb_mode == LB_Mode::AVERAGE || lb_mode == LB_Mode::FINE; }
+		bool LB_fine_enabled() const { return lb_mode == LB_Mode::FINE; }
+		sim_time_type Estimate_lb_media_time(const NVM::FlashMemory::Physical_Page_Address& address, Transaction_Type type) const;
 		bool Workload_intensity_stats_enabled() const { return workload_intensity_stats; }
 		void Update_flash_queue(const NVM_Transaction_Flash& transaction, bool enqueue);
 		uint64_t Get_die_queue_length(const NVM::FlashMemory::Physical_Page_Address& address) const;
@@ -196,7 +200,9 @@ namespace SSD_Components
 		static NVM_PHY_ONFI_NVDDR2* _my_instance;
 		ONFI_Channel_NVDDR2** channels;
 		std::unique_ptr<PACS> pacs;
-		const bool workload_intensity_stats, track_flash_queue, lb_enabled, lb_fine_enabled;
+		const LB_Mode lb_mode;
+		const bool workload_intensity_stats, track_flash_queue;
+		const sim_time_type average_read_latency, average_program_latency;
 		uint64_t lb_write_pages = 0, lb_redirected_pages = 0, lb_longer_queue_pages = 0;
 		struct Write_Load_Statistics {
 			uint64_t observed = 0, all_idle = 0, gap_under_460us = 0;
