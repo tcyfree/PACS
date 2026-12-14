@@ -65,6 +65,9 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		if (policies > 1) {
 			throw std::invalid_argument("Enable at most one of PACS, LEPA, QSTR-MED, DLV, HsaP and LB");
 		}
+		if (parameters->LB_Fine_Enabled && !parameters->LB_Enabled) {
+			throw std::invalid_argument("LB_Fine_Enabled requires LB_Enabled");
+		}
 		if (parameters->PACS_Request_Level_Enabled
 			&& (!parameters->PACS_Enabled || parameters->Independent_Wordline_Multiplane
 				|| parameters->Flash_Parameters.CMD_Suspension_Support != NVM::FlashMemory::Command_Suspension_Mode::NONE)) {
@@ -305,7 +308,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																 parameters->PACS_Enabled, parameters->PACS_Request_Level_Enabled,
 																 parameters->PACS_Cross_Channel_Enabled, pacs_adaptive,
 											 parameters->Workload_Intensity_Stats_Enabled, parameters->DLV_Enabled || parameters->HsaP_Enabled,
-											 parameters->LB_Enabled);
+											 parameters->LB_Enabled, parameters->LB_Fine_Enabled);
 			Simulator->AddObject(device->PHY);
 			break;
 		}

@@ -35,13 +35,13 @@ namespace SSD_Components {
 	NVM_PHY_ONFI_NVDDR2::NVM_PHY_ONFI_NVDDR2(const sim_object_id_type& id, ONFI_Channel_NVDDR2** channels,
 		unsigned int ChannelCount, unsigned int chip_no_per_channel, unsigned int DieNoPerChip, unsigned int PlaneNoPerDie,
 		bool pacs_enabled, bool pacs_request_level, bool pacs_cross_channel, PACS_Adaptive_Options pacs_adaptive,
-		bool workload_intensity_stats, bool policy_tracks_queue, bool lb_enabled)
+		bool workload_intensity_stats, bool policy_tracks_queue, bool lb_enabled, bool lb_fine_enabled)
 		: NVM_PHY_ONFI(id, ChannelCount, chip_no_per_channel, DieNoPerChip, PlaneNoPerDie), channels(channels),
 		pacs(pacs_enabled ? new PACS(ChannelCount, chip_no_per_channel, DieNoPerChip, pacs_request_level,
 			pacs_cross_channel, pacs_adaptive) : nullptr),
 		workload_intensity_stats(workload_intensity_stats),
-		track_flash_queue(policy_tracks_queue || workload_intensity_stats || pacs_enabled),
-		lb_enabled(lb_enabled)
+		track_flash_queue(policy_tracks_queue || workload_intensity_stats || pacs_enabled || lb_fine_enabled),
+		lb_enabled(lb_enabled), lb_fine_enabled(lb_fine_enabled)
 	{
 		WaitingReadTX = new Flash_Transaction_Queue[channel_count];
 		WaitingGCRead_TX = new Flash_Transaction_Queue[channel_count];
@@ -217,6 +217,13 @@ namespace SSD_Components {
 		}
 	}
 
+	sim_time_type DieBookKeepingEntry::Queued_read_time(const NVM::FlashMemory::Flash_Chip& chip) const
+	{
+		return chip.Has_dynamic_temperature()
+			? PACS_queued_reads_by_temperature[static_cast<std::size_t>(chip.Current_temperature())]
+			: PACS_queued_read_time;
+	}
+
 	void DieBookKeepingEntry::Update_temperature_read(const NVM::FlashMemory::Flash_Chip& chip,
 		const NVM::FlashMemory::Physical_Page_Address& address, bool enqueue)
 	{
@@ -313,6 +320,9 @@ namespace SSD_Components {
 				break;
 			case Transaction_Type::ERASE:
 				work = channel->EraseCommandTime[1] + chip->Get_nominal_erase_latency();
+				if (lb_fine_enabled) {
+					update(die.LB_queued_erase_time, chip->Get_erase_latency(address));
+				}
 				break;
 			default:
 				throw std::logic_error("Unexpected transaction type in PACS");
@@ -325,18 +335,32 @@ namespace SSD_Components {
 		return bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID].queue_stats.queued;
 	}
 
-	void NVM_PHY_ONFI_NVDDR2::Record_lb_placement(bool redirected)
+	sim_time_type NVM_PHY_ONFI_NVDDR2::Get_die_queued_media_time(const NVM::FlashMemory::Physical_Page_Address& address) const
+	{
+		const auto& die = bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID];
+		const auto& chip = *channels[address.ChannelID]->Chips[address.ChipID];
+		// PACS_queued_fixed_work includes bus transfers. LB-Fine counts only queued NAND operations.
+		return die.Queued_read_time(chip) + die.PACS_queued_program_time + die.LB_queued_erase_time;
+	}
+
+	void NVM_PHY_ONFI_NVDDR2::Record_lb_placement(bool redirected, bool longer_queue)
 	{
 		++lb_write_pages;
 		lb_redirected_pages += redirected;
+		lb_longer_queue_pages += longer_queue;
 	}
 
 	void NVM_PHY_ONFI_NVDDR2::Report_lb(Utils::XmlWriter& xmlwriter) const
 	{
 		if (lb_enabled) {
 			xmlwriter.Write_open_tag("LB");
+			xmlwriter.Write_attribute_string("Policy", lb_fine_enabled ? "LB-Fine" : "LB");
 			xmlwriter.Write_attribute_string("Write_Pages", std::to_string(lb_write_pages));
 			xmlwriter.Write_attribute_string("Die_Redirections", std::to_string(lb_redirected_pages));
+			if (lb_fine_enabled) {
+				xmlwriter.Write_attribute_string("Program_Latency_Source", "CONFIGURED");
+				xmlwriter.Write_attribute_string("Longer_Queue_Selections", std::to_string(lb_longer_queue_pages));
+			}
 			xmlwriter.Write_close_tag();
 		}
 	}
@@ -359,10 +383,7 @@ namespace SSD_Components {
 		const auto* media = channels[address.ChannelID]->Chips[address.ChipID];
 		const auto& die = chip.Die_book_keeping_records[address.DieID];
 		const auto queued_program = use_average ? die.PACS_queued_average_program_time : die.PACS_queued_program_time;
-		auto queued_read = use_average ? die.PACS_queued_average_read_time : die.PACS_queued_read_time;
-		if (!use_average && media->Has_dynamic_temperature()) {
-			queued_read = die.PACS_queued_reads_by_temperature[static_cast<std::size_t>(media->Current_temperature())];
-		}
+		const auto queued_read = use_average ? die.PACS_queued_average_read_time : die.Queued_read_time(*media);
 		double remaining = die.PACS_queued_fixed_work + queued_program + queued_read;
 		for (unsigned int type = 0; type < die.PACS_queued_programs.size(); ++type) {
 			if (die.PACS_queued_programs[type]) {

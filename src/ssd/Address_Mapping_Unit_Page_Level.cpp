@@ -802,6 +802,9 @@ namespace SSD_Components
 		const auto die_count = static_cast<std::size_t>(channel_count) * chip_no_per_channel * die_no_per_chip;
 		if (track_lb) {
 			batch.lb_transactions.resize(die_count);
+			if (phy->LB_fine_enabled()) {
+				batch.lb_media_time.resize(die_count);
+			}
 		}
 		if (track_pacs) {
 			batch.pacs_channel_work.resize(channel_count);
@@ -826,7 +829,13 @@ namespace SSD_Components
 				// The batch is submitted to the TSU after all of its pages have been mapped.
 				const auto record = [&](const NVM_Transaction_Flash& entry) {
 					if (track_lb) {
-						++batch.lb_transactions[die_index(entry.Address)];
+						const auto index = die_index(entry.Address);
+						++batch.lb_transactions[index];
+						if (phy->LB_fine_enabled()) {
+							const auto* chip = phy->Get_chip(entry.Address.ChannelID, entry.Address.ChipID);
+							batch.lb_media_time[index] += entry.Type == Transaction_Type::READ
+								? chip->Get_read_latency(entry.Address) : chip->Get_configured_program_latency(entry.Address);
+						}
 					} else {
 						record_pacs_batch_work(entry, *phy, batch);
 					}
@@ -1441,7 +1450,7 @@ namespace SSD_Components
 					}
 				} else if (static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller)->LB_enabled()
 					&& (transaction->Source == Transaction_Source_Type::USERIO || transaction->Source == Transaction_Source_Type::CACHE)) {
-					select_lb_write_target(transaction, *domain, batch ? &batch->lb_transactions : nullptr);
+					select_lb_write_target(transaction, *domain, batch);
 				}
 
 				if (auto* tsu = dynamic_cast<TSU_Priority_OutOfOrder*>(ftl->TSU)) {
@@ -2381,43 +2390,57 @@ namespace SSD_Components
 	}
 
 	void Address_Mapping_Unit_Page_Level::select_lb_write_target(NVM_Transaction_Flash_WR* transaction,
-		const AddressMappingDomain& domain, const std::vector<uint64_t>* staged_transactions)
+		const AddressMappingDomain& domain, const Write_Allocation_Batch* batch)
 	{
 		auto& phy = *static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
+		const bool fine = phy.LB_fine_enabled();
 		const auto original = transaction->Address;
 		const auto original_die = die_index(original);
 		auto best = original;
 		auto shortest_queue = std::numeric_limits<uint64_t>::max();
+		auto best_cost = std::numeric_limits<uint64_t>::max();
+		uint64_t selected_queue = 0;
 		for (unsigned int channel = 0; channel < domain.Channel_no; ++channel) {
 			for (unsigned int chip = 0; chip < domain.Chip_no; ++chip) {
 				for (unsigned int die = 0; die < domain.Die_no; ++die) {
 					Physical_Page_Address candidate(domain.Channel_ids[channel], domain.Chip_ids[chip],
 						domain.Die_ids[die], original.PlaneID);
 					const auto index = die_index(candidate);
-					const auto queue = phy.Get_die_queue_length(candidate) + (staged_transactions ? (*staged_transactions)[index] : 0);
-					if (queue > shortest_queue || (queue == shortest_queue && index != original_die)) {
+					const auto queue = phy.Get_die_queue_length(candidate) + (batch ? batch->lb_transactions[index] : 0);
+					if (!fine && (queue > shortest_queue || (queue == shortest_queue && index != original_die))) {
 						continue;
 					}
-					if (ftl->GC_and_WL_Unit->Stop_servicing_writes(candidate)) {
-						const auto end = domain.Plane_ids + domain.Plane_no;
-						const auto plane = std::find_if(domain.Plane_ids, end, [&](flash_plane_ID_type id) {
-							auto address = candidate;
-							address.PlaneID = id;
-							return !ftl->GC_and_WL_Unit->Stop_servicing_writes(address);
-						});
-						if (plane == end) {
+					const auto load = fine ? phy.Get_die_queued_media_time(candidate)
+						+ (batch ? batch->lb_media_time[index] : 0) : queue;
+					// Visit the CWDP plane first. LB stops at the first writable plane,
+					// while LB-Fine compares the current write frontier of every plane.
+					for (unsigned int p = 0; p <= domain.Plane_no; ++p) {
+						if (p && domain.Plane_ids[p - 1] == original.PlaneID) {
 							continue;
 						}
-						candidate.PlaneID = *plane;
+						candidate.PlaneID = p ? domain.Plane_ids[p - 1] : original.PlaneID;
+						if (ftl->GC_and_WL_Unit->Stop_servicing_writes(candidate)) {
+							continue;
+						}
+						shortest_queue = std::min(shortest_queue, queue);
+						auto cost = load;
+						if (fine) {
+							set_current_write_page(candidate, *block_manager->Get_plane_bookkeeping_entry(candidate), transaction->Stream_id);
+							cost += phy.Get_chip(candidate.ChannelID, candidate.ChipID)->Get_configured_program_latency(candidate);
+						}
+						if (cost < best_cost || (cost == best_cost && index == original_die && die_index(best) != original_die)) {
+							best = candidate;
+							best_cost = cost;
+							selected_queue = queue;
+						}
+						if (!fine) break;
 					}
-					shortest_queue = queue;
-					best = candidate;
 				}
 			}
 		}
 		if (shortest_queue != std::numeric_limits<uint64_t>::max()) {
 			transaction->Address = best;
-			phy.Record_lb_placement(die_index(best) != original_die);
+			phy.Record_lb_placement(die_index(best) != original_die, selected_queue > shortest_queue);
 		}
 	}
 

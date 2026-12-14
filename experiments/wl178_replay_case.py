@@ -23,7 +23,8 @@ READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
 PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
 AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine'}
-REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', 'lb', 'qstr-med', 'dlv', 'hsap')
+LB_POLICIES = {'lb': 'LB', 'lb-fine': 'LB-Fine'}
+REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', *LB_POLICIES, 'qstr-med', 'dlv', 'hsap')
 
 
 def coefficient_files(device, config):
@@ -180,7 +181,7 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     _expect(qstr is not None, mode == 'qstr-med', 'QSTR-MED policy report')
     _expect(dlv is not None, mode == 'dlv', 'DLV policy report')
     _expect(hsap is not None, mode == 'hsap', 'HsaP policy report')
-    _expect(lb is not None, mode == 'lb', 'LB policy report')
+    _expect(lb is not None, mode in LB_POLICIES, 'LB policy report')
     reads, writes = meta['reads'], meta['writes']
     for tag, count in [('Sys_Total_Generate_Requests', reads + writes),
                        ('Sys_Total_Serviced_Requests', reads + writes),
@@ -341,15 +342,23 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
             raise ValueError('Invalid HsaP allocation or rewrite statistics')
         policy['hsap'] = counters
     if lb is not None:
+        # Historical LB results predate the policy label.
+        _expect(lb.findtext('Policy', 'LB'), LB_POLICIES[mode], 'LB policy')
         counters = {tag: int(lb.findtext(tag)) for tag in ('Write_Pages', 'Die_Redirections')}
         if not 0 <= counters['Die_Redirections'] <= counters['Write_Pages'] <= transactions:
             raise ValueError('Invalid LB placement counts')
+        if mode == 'lb-fine':
+            _expect(lb.findtext('Program_Latency_Source'), latency_source, 'LB-Fine program latency')
+            counters['Longer_Queue_Selections'] = int(lb.findtext('Longer_Queue_Selections'))
+            if not 0 <= counters['Longer_Queue_Selections'] <= counters['Write_Pages']:
+                raise ValueError('Invalid LB-Fine longer queue count')
         policy['lb'] = counters
     gc = int(ftl.get('Total_GC_Executions'))
     return {
         'requests_completed': reads + writes, 'reads': reads, 'writes': writes,
         'host_write_page_transactions': transactions, 'gc_executions': gc,
-        'initial_invalid_pages': invalid, 'program_latency_source': latency_source if pacs is not None else None,
+        'initial_invalid_pages': invalid,
+        'program_latency_source': latency_source if pacs is not None or mode == 'lb-fine' else None,
         'initial_block_pe': initial_block_pe, **averages, **temperatures, **policy,
     }, int(flow.findtext('Total_Device_Response_Time'))
 
@@ -401,7 +410,8 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     _expect(device.findtext('QSTR_MED_Enabled', 'false'), str(mode == 'qstr-med').lower(), 'QSTR-MED configuration')
     _expect(device.findtext('DLV_Enabled', 'false'), str(mode == 'dlv').lower(), 'DLV configuration')
     _expect(device.findtext('HsaP_Enabled', 'false'), str(mode == 'hsap').lower(), 'HsaP configuration')
-    _expect(device.findtext('LB_Enabled', 'false'), str(mode == 'lb').lower(), 'LB configuration')
+    _expect(device.findtext('LB_Enabled', 'false'), str(mode in LB_POLICIES).lower(), 'LB configuration')
+    _expect(device.findtext('LB_Fine_Enabled', 'false'), str(mode == 'lb-fine').lower(), 'LB-Fine configuration')
     if mode not in PACS_POLICIES:
         _expect(device.findtext('PACS_Enabled'), 'false', f'{mode} configuration')
     else:

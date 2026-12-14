@@ -294,6 +294,33 @@ LB（Queue-length-aware Dynamic Address Allocation）逐页为主机数据写入
 
 WL178 回放用 `--policies lb` 选择 LB，可用 `--policies baseline lb pacs-avg pacs-fine` 生成四种对照配置。手工配置使用 `PAGE_LEVEL`、`CWDP` 和 `LB_Enabled=true`，同时禁用其他地址分配策略。`metrics.json` 的 `lb` 字段记录经 LB 选址的写入页数，以及与 CWDP 选择不同 die 的页数。
 
+## LB-Fine
+
+LB-Fine 对每个主机写入页或缓存写回页，遍历所属流中所有可写的 Die 和 Plane。候选页是该 Plane 当前数据写指针指向的物理页。用纳秒为单位计算以下代价，选择代价最小的页。
+
+\[
+C(d,p) = \sum_{r\in R_d} t_{\mathrm{read}}(r)
+       + \sum_{w\in W_d} t_{\mathrm{prog}}(w)
+       + \sum_{e\in E_d} t_{\mathrm{erase}}(e)
+       + t_{\mathrm{prog}}(p).
+\]
+
+前三项包括 Die 上等待派发的事务和本批次中已映射、尚未提交的页。部分覆盖写产生的关联读计入旧页所在的 Die。事务派发时，从队列中扣除其耗时。最后一项只计一次候选页的编程延迟。WL178 使用与 PACS-Fine 相同的介质模型，按物理页的 WL 和块 P/E 估计编程时间，读取还考虑页类型、编程温度和读取温度。擦除采用块的配置延迟，WL178 默认 10 ms。
+
+队列较长的 Die 也可以胜出。代价相同时优先 CWDP 对应的 Die，同一 Die 内优先 CWDP 对应的 Plane。GC 限写的 Plane 跳过，所有 Plane 均限写时沿用原有等待流程。该策略不计通道传输时间、在途命令剩余时间，也不设同通道优先或跨通道收益门槛。
+
+在 MQSim 目录中可对同一条 trace 运行 LB 和 LB-Fine。
+
+```bash
+python3 experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 --factors 1 0.01 \
+  --policies lb lb-fine --trace 1707_4 --jobs 2
+```
+
+回放脚本自动生成 `lb-fine.xml`。手工配置时，在 LB 配置上同时设置 `LB_Enabled=true` 和 `LB_Fine_Enabled=true`，关闭其他分配策略。省略后者时保持普通 LB。结果 XML 的 `LB/Policy` 标识策略，`metrics.json` 中的 `lb.Longer_Queue_Selections` 统计所选 Die 的队列长度严格大于当时最短可写队列的写页数。
+
+编译后运行 `python3 experiments/test_lb_fine.py`，用合成读写负载验证较长队列可以胜出，并检查关闭工作负载统计后选址计数和延迟总和是否保持一致。
+
 ## LEPA
 
 LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写、擦除事务估计 die 负载。它先按 CWD 找静态目标，在达到一个编程时延的负载差时选择负载最低的可用 die，再按该 die 的写 plane 指针选 plane。

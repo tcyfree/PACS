@@ -47,6 +47,7 @@ namespace SSD_Components
 		sim_time_type PACS_queued_read_time = 0;
 		sim_time_type PACS_queued_average_read_time = 0;
 		sim_time_type PACS_queued_program_time = 0;
+		sim_time_type LB_queued_erase_time = 0;
 		sim_time_type PACS_queued_average_program_time = 0;
 		using Temperature_Read_Times = std::array<sim_time_type, NVM::FlashMemory::nand_temperature_count>;
 		struct Queued_Read_Page {
@@ -55,6 +56,7 @@ namespace SSD_Components
 		};
 		std::unordered_map<std::size_t, Queued_Read_Page> PACS_queued_read_pages;
 		Temperature_Read_Times PACS_queued_reads_by_temperature{};
+		sim_time_type Queued_read_time(const NVM::FlashMemory::Flash_Chip& chip) const;
 		void Update_temperature_read(const NVM::FlashMemory::Flash_Chip& chip,
 			const NVM::FlashMemory::Physical_Page_Address& address, bool enqueue);
 		void Refresh_temperature_read(const NVM::FlashMemory::Flash_Chip& chip,
@@ -127,17 +129,19 @@ namespace SSD_Components
 			unsigned int ChannelCount, unsigned int chip_no_per_channel, unsigned int DieNoPerChip, unsigned int PlaneNoPerDie,
 			bool pacs_enabled = false, bool pacs_request_level = false, bool pacs_cross_channel = false,
 			PACS_Adaptive_Options pacs_adaptive = {}, bool workload_intensity_stats = false, bool policy_tracks_queue = false,
-			bool lb_enabled = false);
+			bool lb_enabled = false, bool lb_fine_enabled = false);
 		PACS* Get_pacs() const { return pacs.get(); }
 		struct PACS_Read_Timing {
 			sim_time_type command, execution, data_out;
 		};
 		bool Tracks_flash_queue() const { return track_flash_queue || lb_enabled; }
 		bool LB_enabled() const { return lb_enabled; }
+		bool LB_fine_enabled() const { return lb_fine_enabled; }
 		bool Workload_intensity_stats_enabled() const { return workload_intensity_stats; }
 		void Update_flash_queue(const NVM_Transaction_Flash& transaction, bool enqueue);
 		uint64_t Get_die_queue_length(const NVM::FlashMemory::Physical_Page_Address& address) const;
-		void Record_lb_placement(bool redirected);
+		sim_time_type Get_die_queued_media_time(const NVM::FlashMemory::Physical_Page_Address& address) const;
+		void Record_lb_placement(bool redirected, bool longer_queue);
 		void Report_lb(Utils::XmlWriter& xmlwriter) const;
 		struct Die_Load_Snapshot { bool idle; double ready_time; };
 		Die_Load_Snapshot Get_die_load_snapshot(const NVM::FlashMemory::Physical_Page_Address& address) const;
@@ -192,8 +196,8 @@ namespace SSD_Components
 		static NVM_PHY_ONFI_NVDDR2* _my_instance;
 		ONFI_Channel_NVDDR2** channels;
 		std::unique_ptr<PACS> pacs;
-		const bool workload_intensity_stats, track_flash_queue, lb_enabled;
-		uint64_t lb_write_pages = 0, lb_redirected_pages = 0;
+		const bool workload_intensity_stats, track_flash_queue, lb_enabled, lb_fine_enabled;
+		uint64_t lb_write_pages = 0, lb_redirected_pages = 0, lb_longer_queue_pages = 0;
 		struct Write_Load_Statistics {
 			uint64_t observed = 0, all_idle = 0, gap_under_460us = 0;
 			uint64_t placed_requests = 0, placed_pages = 0, crossed_requests = 0, crossed_pages = 0;

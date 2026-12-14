@@ -178,6 +178,11 @@ namespace NVM
 			}
 
 			sim_time_type Get_nominal_erase_latency() const { return _eraseLatency + _RBSignalDelayErase; }
+			sim_time_type Get_erase_latency(const Physical_Page_Address& address) const
+			{
+				return block_latency_profile ? block_latency_profile->Erase_time(address) + _RBSignalDelayErase
+					: Get_nominal_erase_latency();
+			}
 
 			sim_time_type Get_die_execution_time(flash_die_ID_type die_id) const
 			{

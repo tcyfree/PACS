@@ -222,6 +222,7 @@ namespace SSD_Components
 		};
 		struct Write_Allocation_Batch {
 			std::vector<uint64_t> lb_transactions;
+			std::vector<sim_time_type> lb_media_time;
 			std::vector<sim_time_type> pacs_channel_work;
 			std::vector<double> pacs_die_work;
 		};
@@ -234,7 +235,7 @@ namespace SSD_Components
 		void record_pacs_batch_work(const NVM_Transaction_Flash& transaction, const NVM_PHY_ONFI_NVDDR2& phy,
 			Write_Allocation_Batch& batch) const;
 		void select_lb_write_target(NVM_Transaction_Flash_WR* transaction, const AddressMappingDomain& domain,
-			const std::vector<uint64_t>* staged_transactions);
+			const Write_Allocation_Batch* batch);
 		void select_pacs_greedy_write_target(NVM_Transaction_Flash_WR* transaction, AddressMappingDomain& domain,
 			const Write_Allocation_Batch* batch);
 		void select_pacs_write_target(NVM_Transaction_Flash_WR* transaction, const AddressMappingDomain& domain);
