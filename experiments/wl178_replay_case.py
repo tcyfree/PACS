@@ -22,7 +22,7 @@ B47R_DIRECT_MODEL = 'B47R_DIRECT_READ10_WRITE14_CONTINUOUS_PE'
 READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
 PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
 AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
-PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine'}
+PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine', 'pacs-fine-space': 'PACS-Fine-Space'}
 LB_POLICIES = {'lb': 'LB', 'lb-avg': 'LB-Avg', 'lb-fine': 'LB-Fine', 'lb-fine-space': 'LB-Fine-Space'}
 REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', *LB_POLICIES, 'qstr-med', 'dlv', 'hsap')
 
@@ -365,42 +365,56 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
             counters['Longer_Queue_Selections'] = int(lb.findtext('Longer_Queue_Selections'))
             if not 0 <= counters['Longer_Queue_Selections'] <= counters['Write_Pages']:
                 raise ValueError(f'Invalid {mode} longer queue count')
-        if mode == 'lb-fine-space':
+        policy['lb'] = counters
+    if pacs is not None or lb is not None:
+        family = 'PACS' if pacs is not None else 'LB'
+        report = pacs if pacs is not None else lb
+        use_space = mode in ('lb-fine-space', 'pacs-fine-space')
+        if use_space:
+            if pacs is not None:
+                _expect(policy.get('pacs_write_allocation'), 'PAGE_GREEDY', 'PACS-Fine-Space allocation')
+                counters = {tag: int(pacs.findtext(tag)) for tag in
+                            ('Ranked_Write_Allocations', 'Redirected_Write_Allocations', 'Plane_Candidates_Evaluated')}
+                counters['Write_Pages'] = counters['Ranked_Write_Allocations']
+                if not (0 <= counters['Redirected_Write_Allocations'] <= counters['Write_Pages'] <= transactions
+                        and counters['Write_Pages'] <= counters['Plane_Candidates_Evaluated'] <= planes * counters['Write_Pages']):
+                    raise ValueError('Invalid PACS-Fine-Space placement counts')
+                policy['pacs'] = counters
             for tag in ('Space_Safe_Blocks', 'GC_Trigger_Blocks', 'Space_Mean_Program_ns',
                         'Under_Threshold_Candidates', 'Space_Changed_Selections'):
-                counters[tag] = int(lb.findtext(tag))
-            counters['Space_Lambda'] = float(lb.findtext('Space_Lambda'))
-            _expect(counters['Space_Lambda'], float(device.findtext('LB_Space_Lambda', '1')), 'LB space weight')
-            _expect(counters['Space_Safe_Blocks'], int(device.findtext('LB_Space_Safe_Blocks', '100')), 'LB safe blocks')
+                counters[tag] = int(report.findtext(tag))
+            counters['Space_Lambda'] = float(report.findtext('Space_Lambda'))
+            _expect(counters['Space_Lambda'], float(device.findtext(f'{family}_Space_Lambda', '1')), f'{family} space weight')
+            _expect(counters['Space_Safe_Blocks'], int(device.findtext(f'{family}_Space_Safe_Blocks', '100')), f'{family} safe blocks')
             if model == PACS_EXACT_MODEL:
                 mean = exact_average_latencies(coefficient_files(device, config))['average_program_latency_ns']
-                _expect(counters['Space_Mean_Program_ns'], mean, 'LB space mean program time')
+                _expect(counters['Space_Mean_Program_ns'], mean, f'{family} space mean program time')
             under, changed = counters['Under_Threshold_Candidates'], counters['Space_Changed_Selections']
             if not (0 < counters['GC_Trigger_Blocks'] < counters['Space_Safe_Blocks'] <= param('Block_No_Per_Plane')
                     and 0 <= changed <= under <= counters['Plane_Candidates_Evaluated']
                     and changed <= counters['Write_Pages'] and (counters['Space_Lambda'] or not changed)):
-                raise ValueError('Invalid LB-Fine-Space report')
-        policy['lb'] = counters
-        plane_nodes = root.findall('./SSDDevice/LB_Plane_Stats/Plane')
-        if plane_nodes or mode == 'lb-fine-space':
-            _expect(len(plane_nodes), planes, 'LB plane count')
+                raise ValueError(f'Invalid {mode} report')
+        plane_nodes = root.findall(f'./SSDDevice/{family}_Plane_Stats/Plane')
+        if plane_nodes or use_space:
+            _expect(len(plane_nodes), planes, f'{family} plane count')
             stats = [{k: float(v) if k == 'Average_Free_Block_Count' else int(v)
                       for k, v in node.attrib.items()} for node in plane_nodes]
             addresses = {(s['Channel'], s['Chip'], s['Die'], s['Plane']) for s in stats}
-            _expect(len(addresses), planes, 'distinct LB planes')
-            _expect(sum(s['Host_Write_Pages'] for s in stats), transactions, 'LB plane host writes')
-            _expect(sum(s['GC_Count'] for s in stats), int(ftl.get('Total_GC_Executions')), 'LB plane GC count')
+            _expect(len(addresses), planes, f'distinct {family} planes')
+            _expect(sum(s['Host_Write_Pages'] for s in stats), transactions, f'{family} plane host writes')
+            _expect(sum(s['GC_Count'] for s in stats), int(ftl.get('Total_GC_Executions')), f'{family} plane GC count')
             for s in stats:
                 if not 0 <= s['Min_Free_Block_Count'] <= min(s['Free_Block_Count'], s['Average_Free_Block_Count']):
-                    raise ValueError('Invalid LB plane free-block minimum')
+                    raise ValueError(f'Invalid {family} plane free-block minimum')
             moved = sum(s['GC_Moved_Pages'] for s in stats)
-            _expect(moved, int(ftl.get('Total_GC_Moved_Pages')), 'LB plane GC page movements')
+            _expect(moved, int(ftl.get('Total_GC_Moved_Pages')), f'{family} plane GC page movements')
             deferred = sum(s['Deferred_WL_Moved_Pages'] for s in stats)
             if not 0 <= deferred <= int(ftl.get('Total_WL_Moved_Pages')):
                 raise ValueError('Invalid delayed wear-leveling page movements')
             gc_count = int(ftl.get('Total_GC_Executions'))
             squares = sum(s['Host_Write_Pages'] ** 2 for s in stats)
-            policy.update(lb_planes=stats, plane_write_jfi=transactions ** 2 / (planes * squares) if squares else None,
+            policy[family.lower() + '_planes'] = stats
+            policy.update(plane_write_jfi=transactions ** 2 / (planes * squares) if squares else None,
                           gc_moved_pages=moved, deferred_wl_moved_pages=deferred,
                           gc_moved_pages_per_gc=moved / gc_count if gc_count else None,
                           gc_moved_pages_per_host_write=moved / transactions if transactions else None)
@@ -466,6 +480,8 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     _expect(device.findtext('LB_Fine_Enabled', 'false'), str(mode in ('lb-fine', 'lb-fine-space')).lower(), 'LB-Fine configuration')
     _expect(device.findtext('LB_Fine_Space_Enabled', 'false'), str(mode == 'lb-fine-space').lower(),
             'LB-Fine-Space configuration')
+    _expect(device.findtext('PACS_Fine_Space_Enabled', 'false'), str(mode == 'pacs-fine-space').lower(),
+            'PACS-Fine-Space configuration')
     if mode not in PACS_POLICIES:
         _expect(device.findtext('PACS_Enabled'), 'false', f'{mode} configuration')
     else:

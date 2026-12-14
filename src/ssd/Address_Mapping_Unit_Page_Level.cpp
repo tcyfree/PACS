@@ -2272,14 +2272,18 @@ namespace SSD_Components
 		struct Candidate {
 			Physical_Page_Address address;
 			double finish, program;
+			long double penalty;
 		};
+		const bool use_space = pacs->space.Enabled();
 		const auto unavailable = std::numeric_limits<double>::infinity();
-		Candidate local{original, unavailable, 0}, remote = local;
-		const auto evaluate = [&](Physical_Page_Address address, Candidate& best) {
+		Candidate local{original, unavailable, 0, 0}, remote = local;
+		Candidate fine_local = local, fine_remote = local;
+		const auto evaluate = [&](Physical_Page_Address address, Candidate& best, Candidate& fine) {
 			if (ftl->GC_and_WL_Unit->Stop_servicing_writes(address)) {
 				return;
 			}
-			set_current_write_page(address, *block_manager->Get_plane_bookkeeping_entry(address), stream);
+			auto& plane = *block_manager->Get_plane_bookkeeping_entry(address);
+			set_current_write_page(address, plane, stream);
 			if (online_profiling && (phy->Get_chip(address.ChannelID, address.ChipID)->Get_page_type(address.PageID) != original_type
 				|| pacs->Estimate_program_latency(address, original_type) == 0)) {
 				return;
@@ -2287,11 +2291,19 @@ namespace SSD_Components
 			const auto program = phy->Estimate_pacs_page_program(address, use_average);
 			const auto transfer = phy->Estimate_pacs_write_transfer(address.ChannelID, transaction->Data_and_metadata_size_in_byte);
 			const double finish = std::max({channel_ready(address.ChannelID), die_ready(address), data_ready}) + transfer + program;
-			if (finish < best.finish) {
-				best = {address, finish, program};
+			long double penalty = 0;
+			if (use_space) {
+				++pacs->space_candidates;
+				penalty = pacs->space.Penalty(plane.Get_free_block_pool_size());
+				// Counterfactual PACS-Fine on this same snapshot, including its own beta gate.
+				if (finish < fine.finish) fine = {address, finish, program, 0};
+			}
+			// Compare differences to avoid adding a small penalty to a large timestamp.
+			if (finish - best.finish < best.penalty - penalty) {
+				best = {address, finish, program, penalty};
 			}
 		};
-		evaluate(original, local);
+		evaluate(original, local, fine_local);
 		const auto plane_options = online_profiling ? 1U : domain.Plane_no;
 		for (unsigned int c = 0; c < domain.Channel_no; ++c) {
 			const auto channel = domain.Channel_ids[c];
@@ -2307,14 +2319,26 @@ namespace SSD_Components
 						if (same_channel && domain.Chip_ids[w] == original.ChipID && plane == original.PlaneID) {
 							continue;
 						}
-						evaluate(Physical_Page_Address(channel, domain.Chip_ids[w], die, plane), same_channel ? local : remote);
+						evaluate(Physical_Page_Address(channel, domain.Chip_ids[w], die, plane),
+							same_channel ? local : remote, same_channel ? fine_local : fine_remote);
 					}
 				}
 			}
 		}
-		const bool use_remote = remote.finish < local.finish && local.finish - remote.finish >= options.gain_beta * local.program;
-		const auto& best = use_remote ? remote : local;
+		const auto choose = [&](const Candidate& same, const Candidate& other) -> const Candidate& {
+			if (!std::isfinite(same.finish)) return other;
+			if (!std::isfinite(other.finish)) return same;
+			const auto gain = (same.finish - other.finish) + (same.penalty - other.penalty);
+			return gain > 0 && gain >= options.gain_beta * same.program ? other : same;
+		};
+		const auto& best = choose(local, remote);
 		if (std::isfinite(best.finish)) {
+			if (use_space) {
+				const auto& fine = choose(fine_local, fine_remote);
+				if (die_index(best.address) != die_index(fine.address) || best.address.PlaneID != fine.address.PlaneID) {
+					pacs->space.Record_change();
+				}
+			}
 			transaction->Address = best.address;
 			pacs->Record_ranked_allocation(die_index(best.address) != die_index(original) || best.address.PlaneID != original.PlaneID);
 		}
@@ -2434,7 +2458,7 @@ namespace SSD_Components
 								fine_plane = candidate.PlaneID;
 							}
 							// Space pressure affects ranking only. It is never queued as NAND service time.
-							cost += phy.LB_space_penalty(plane.Get_free_block_pool_size());
+							cost += phy.lb_space.Penalty(plane.Get_free_block_pool_size());
 						}
 						++candidates;
 						shortest_queue = std::min(shortest_queue, queue);
@@ -2453,7 +2477,7 @@ namespace SSD_Components
 		if (candidates) {
 			transaction->Address = best;
 			if (use_space && (best_die != fine_die || best.PlaneID != fine_plane)) {
-				phy.Record_lb_space_change();
+				phy.lb_space.Record_change();
 			}
 			phy.Record_lb_placement(best_die != original_die, selected_queue > shortest_queue, candidates);
 		}

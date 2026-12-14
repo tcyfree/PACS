@@ -30,6 +30,9 @@ SSD_Components::Flash_Plane_Allocation_Scheme_Type Device_Parameter_Set::Plane_A
 bool Device_Parameter_Set::LB_Enabled = false;
 bool Device_Parameter_Set::LB_Avg_Enabled = false;
 bool Device_Parameter_Set::LB_Fine_Enabled = false;
+bool Device_Parameter_Set::PACS_Fine_Space_Enabled = false;
+double Device_Parameter_Set::PACS_Space_Lambda = 1.0;
+unsigned int Device_Parameter_Set::PACS_Space_Safe_Blocks = 100;
 bool Device_Parameter_Set::LB_Fine_Space_Enabled = false;
 double Device_Parameter_Set::LB_Space_Lambda = 1.0;
 unsigned int Device_Parameter_Set::LB_Space_Safe_Blocks = 100;
@@ -107,6 +110,9 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	xmlwriter.Write_attribute_string("LB_Enabled", LB_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LB_Avg_Enabled", LB_Avg_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LB_Fine_Enabled", LB_Fine_Enabled ? "true" : "false");
+	xmlwriter.Write_attribute_string("PACS_Fine_Space_Enabled", PACS_Fine_Space_Enabled ? "true" : "false");
+	xmlwriter.Write_attribute_double("PACS_Space_Lambda", PACS_Space_Lambda);
+	xmlwriter.Write_attribute_string("PACS_Space_Safe_Blocks", std::to_string(PACS_Space_Safe_Blocks));
 	xmlwriter.Write_attribute_string("LB_Fine_Space_Enabled", LB_Fine_Space_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_double("LB_Space_Lambda", LB_Space_Lambda);
 	xmlwriter.Write_attribute_string("LB_Space_Safe_Blocks", std::to_string(LB_Space_Safe_Blocks));
@@ -448,6 +454,9 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	LB_Enabled = false;
 	LB_Avg_Enabled = false;
 	LB_Fine_Enabled = false;
+	PACS_Fine_Space_Enabled = false;
+	PACS_Space_Lambda = 1.0;
+	PACS_Space_Safe_Blocks = 100;
 	LB_Fine_Space_Enabled = false;
 	LB_Space_Lambda = 1.0;
 	LB_Space_Safe_Blocks = 100;
@@ -498,6 +507,7 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				|| strcmp(param->name(), "LB_Enabled") == 0
 				|| strcmp(param->name(), "LB_Avg_Enabled") == 0
 				|| strcmp(param->name(), "LB_Fine_Enabled") == 0
+				|| strcmp(param->name(), "PACS_Fine_Space_Enabled") == 0
 				|| strcmp(param->name(), "LB_Fine_Space_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_WL_Aware_Enabled") == 0
@@ -532,6 +542,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					LB_Avg_Enabled = enabled;
 				} else if (name == "LB_Fine_Enabled") {
 					LB_Fine_Enabled = enabled;
+				} else if (name == "PACS_Fine_Space_Enabled") {
+					PACS_Fine_Space_Enabled = enabled;
 				} else if (name == "LB_Fine_Space_Enabled") {
 					LB_Fine_Space_Enabled = enabled;
 				} else if (name == "LEPA_Enabled") {
@@ -547,21 +559,23 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				} else {
 					Independent_Wordline_Multiplane = enabled;
 				}
-			} else if (strcmp(param->name(), "LB_Space_Lambda") == 0) {
+			} else if (strcmp(param->name(), "LB_Space_Lambda") == 0 || strcmp(param->name(), "PACS_Space_Lambda") == 0) {
+				auto& weight = strcmp(param->name(), "LB_Space_Lambda") == 0 ? LB_Space_Lambda : PACS_Space_Lambda;
 				const std::string val = param->value();
 				std::size_t end = 0;
-				LB_Space_Lambda = std::stod(val, &end);
-				if (!std::isfinite(LB_Space_Lambda) || LB_Space_Lambda < 0 || val.find_first_not_of(" \t\r\n", end) != std::string::npos) {
-					PRINT_ERROR("LB_Space_Lambda must be finite and nonnegative")
+				weight = std::stod(val, &end);
+				if (!std::isfinite(weight) || weight < 0 || val.find_first_not_of(" \t\r\n", end) != std::string::npos) {
+					PRINT_ERROR(param->name() << " must be finite and nonnegative")
 				}
-			} else if (strcmp(param->name(), "LB_Space_Safe_Blocks") == 0) {
+			} else if (strcmp(param->name(), "LB_Space_Safe_Blocks") == 0 || strcmp(param->name(), "PACS_Space_Safe_Blocks") == 0) {
+				auto& safe = strcmp(param->name(), "LB_Space_Safe_Blocks") == 0 ? LB_Space_Safe_Blocks : PACS_Space_Safe_Blocks;
 				const std::string val = param->value();
 				std::size_t end = 0;
 				const auto blocks = std::stoll(val, &end);
 				if (blocks <= 0 || blocks > std::numeric_limits<unsigned int>::max() || val.find_first_not_of(" \t\r\n", end) != std::string::npos) {
-					PRINT_ERROR("LB_Space_Safe_Blocks must be a positive integer")
+					PRINT_ERROR(param->name() << " must be a positive integer")
 				}
-				LB_Space_Safe_Blocks = static_cast<unsigned int>(blocks);
+				safe = static_cast<unsigned int>(blocks);
 			} else if (strcmp(param->name(), "HsaP_HIL_Threshold") == 0
 				|| strcmp(param->name(), "HsaP_Rewrite_Min_ns") == 0
 				|| strcmp(param->name(), "HsaP_Rewrite_Max_ns") == 0) {

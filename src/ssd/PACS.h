@@ -2,6 +2,7 @@
 #define PACS_H
 
 #include <array>
+#include "Plane_Space_Pressure.h"
 #include <map>
 #include <unordered_map>
 #include <vector>
@@ -49,6 +50,8 @@ namespace SSD_Components
 	public:
 		PACS(unsigned int channels, unsigned int chips_per_channel, unsigned int dies_per_chip,
 			bool request_level = false, bool cross_channel = false, PACS_Adaptive_Options adaptive = {});
+		Plane_Space_Pressure space;
+		uint64_t space_candidates = 0;
 		bool Request_level_enabled() const { return request_level; }
 		bool Cross_channel_enabled() const { return cross_channel; }
 		const PACS_Adaptive_Options& Adaptive_options() const { return adaptive; }

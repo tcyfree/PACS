@@ -83,6 +83,42 @@ QSTR-MED 和 LEPA 使用当前的 `PAGE_LEVEL`、`CWDP` 和 `PRIORITY_OUT_OF_ORD
 
 结果 XML 中的 `Write_Allocation_Mode` 为 `PAGE_GREEDY`，并记录 `Cross_Channel_Enabled` 和启用时的 `Gain_Beta`。历史上无同通道优先和收益门槛的结果标记为 `GLOBAL_PAGE_GREEDY`。
 
+## PACS-Fine-Space
+
+在逐页贪心 PACS-Fine 的基础上，沿用 LB-Fine-Space 的动态空间惩罚。对每个合法候选 Plane \(p\) 计算
+
+\[
+C_p = \hat T_p^{\mathrm{Fine}} + \lambda \bar t_{\mathrm{PROG}}
+       \max(0,1-F_p/F_{\mathrm{safe}}).
+\]
+
+\(\hat T_p^{\mathrm{Fine}}\) 沿用 PACS-Fine 的预计完成时间，包含通道、Die 和数据就绪时间、传输及候选页编程延迟。\(F_p\) 是该 Plane 的当前空闲块数。仅在低于安全阈值时增加代价。空间惩罚只影响选址，不计入实际介质耗时或后续页的预计排队时间。GC 限写规则保持不变。
+
+分别在同通道和其他通道内最小化 \(C_p\)。有同通道可写候选时，只有 `C_remote < C_local` 且 `C_local − C_remote ≥ β × tPROG_local` 才跨通道。β 沿用 0.5，门槛使用同通道最优候选未加惩罚的预计编程延迟。无同通道可写候选时，可直接选择允许的跨通道候选。
+
+使用 `configs/wl178/pacs-fine.xml` 的逐页自适应配置，保持 `PACS_Enabled=true`、`PACS_Request_Level_Enabled=false`、`PACS_Cross_Channel_Adaptive_Enabled=true`、`PACS_Use_Average_Latency=false`，在 `Device_Parameter_Set` 中增加以下设置。
+
+```xml
+<PACS_Fine_Space_Enabled>true</PACS_Fine_Space_Enabled>
+<PACS_Space_Lambda>1</PACS_Space_Lambda>
+<PACS_Space_Safe_Blocks>100</PACS_Space_Safe_Blocks>
+```
+
+默认关闭该策略。启用后，λ 默认为 1，须为非负有限值，设为 0 时选址等同 PACS-Fine。安全阈值默认为 100 个块，须高于 GC 触发阈值且不超过每个 Plane 的块数。当前 WL178 配置下有效范围为 72 至 1437，惩罚使用的平均编程延迟为 1,453,913 ns。
+
+在 MQSim 目录执行以下命令可复现三条 trace 的对照实验。更换参数时使用新的输出目录。
+
+```bash
+python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 \
+  --trace Ali_24h_11 --trace 1612_1 --trace 14 --factors 1 \
+  --policies pacs-fine pacs-fine-space --jobs 6 \
+  --pacs-space-lambda 1 --pacs-space-safe-blocks 100 \
+  --output ../outputs/wl178-pacs-fine-space-check
+```
+
+`pacs-space-summary.csv` 汇总各用例的 Plane 写入 JFI、GC、延迟和空间参数。`pacs-plane-stats.csv` 记录各 Plane 的主机写入、GC、延迟磨损均衡搬移页数及空闲块统计。`metrics.json` 的 `pacs_planes` 保存 Plane 明细。`pacs` 中的 `Plane_Candidates_Evaluated` 和 `Under_Threshold_Candidates` 分别累计评估的合法候选数和低于安全阈值的候选数。`Space_Changed_Selections` 统计在同一设备状态下，加惩罚后与不加惩罚时最终选址不同的页数，两次判断各自应用跨通道门槛。
+
 ## 请求级 PACS
 
 在 `Device_Parameter_Set` 中开启以下选项可使用跨通道的混合分配。

@@ -348,7 +348,12 @@ namespace SSD_Components
 			xmlwriter.Write_attribute_string("EWMA_Alpha", std::to_string(alpha));
 		} else {
 			const auto latency_source = adaptive.use_average_latency ? "AVERAGE" : "CONFIGURED";
-			xmlwriter.Write_attribute_string("Policy", adaptive.use_average_latency ? "PACS-Avg" : "PACS-Fine");
+			xmlwriter.Write_attribute_string("Policy", space.Enabled() ? "PACS-Fine-Space"
+				: adaptive.use_average_latency ? "PACS-Avg" : "PACS-Fine");
+			if (space.Enabled()) {
+				space.Report(xmlwriter);
+				xmlwriter.Write_attribute_string("Plane_Candidates_Evaluated", std::to_string(space_candidates));
+			}
 			xmlwriter.Write_attribute_string("Read_Latency_Source", latency_source);
 			xmlwriter.Write_attribute_string("Program_Latency_Source", latency_source);
 			if (adaptive.use_average_latency || adaptive.record_wl_decisions) {

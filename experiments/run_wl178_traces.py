@@ -130,7 +130,8 @@ def summary(out, completed, fixed=False, experiment_names=None):
                     "Under_Threshold_Candidates", "Space_Changed_Selections")
     balance_fields = ("host_write_page_transactions", "plane_write_jfi", "gc_executions", "gc_moved_pages",
                       "deferred_wl_moved_pages", "gc_moved_pages_per_gc", "gc_moved_pages_per_host_write")
-    latencies, samples, plane_rows, balance_rows = [], [], [], []
+    latencies, samples = [], []
+    plane_rows, balance_rows = {}, {}
     order = {condition: i for i, condition in enumerate(experiment_names or FIXED_SCENARIOS)}
     for name, factor, condition, mode in sorted(completed, key=lambda k: (k[0], -float(k[1]), order[k[2]] if fixed else k[2], k[3])):
         item = read_json(group_dir(out, name, factor) / condition / mode / "metrics.json")
@@ -145,18 +146,22 @@ def summary(out, completed, fixed=False, experiment_names=None):
             extra = (item["gc_executions"], item["nand_read_pages"], item["nand_reads_without_pt"],
                      item["cross_temperature_read_ratio"], points[-1][sample_fields[-1]])
             samples.extend(prefix + tuple(point[field] for field in sample_fields) for point in points)
-        if "lb_planes" in item:
-            plane_rows.extend(prefix + tuple(plane[key] for key in plane_fields) for plane in item["lb_planes"])
-            balance_rows.append(prefix + tuple(item[key] for key in balance_fields)
-                                + (item["latency"]["average_write_latency_ms"],)
-                                + tuple(item["lb"].get(key) for key in space_fields))
+        family = mode.split("-")[0]
+        plane_key = family + "_planes"
+        if plane_key in item:
+            plane_rows.setdefault(family, []).extend(prefix + tuple(plane[key] for key in plane_fields)
+                                                     for plane in item[plane_key])
+            counters = item.get(family, {})
+            balance_rows.setdefault(family, []).append(
+                prefix + tuple(item[key] for key in balance_fields) + (item["latency"]["average_write_latency_ms"],)
+                + tuple(counters.get(key) for key in space_fields))
         latencies.append(prefix + (item["reads"], item["writes"]) + tuple(item["latency"][key] for key in METRICS) + extra)
     extra_labels = ("gc_executions", "nand_read_pages", "nand_reads_without_pt", "cross_temperature_read_ratio_known_pt",
                     "final_cross_temperature_valid_page_ratio") if fixed else ()
-    if plane_rows:
-        write_csv(out / "lb-plane-stats.csv", (*labels, *fixed_labels, *plane_fields), plane_rows)
-        write_csv(out / "lb-space-summary.csv", (*labels, *fixed_labels, *balance_fields,
-                                                  "average_write_latency_ms", *space_fields), balance_rows)
+    for family, rows in plane_rows.items():
+        write_csv(out / f"{family}-plane-stats.csv", (*labels, *fixed_labels, *plane_fields), rows)
+        write_csv(out / f"{family}-space-summary.csv", (*labels, *fixed_labels, *balance_fields,
+                                                  "average_write_latency_ms", *space_fields), balance_rows[family])
     write_csv(out / "latency-summary.csv", (*labels, *fixed_labels, "reads", "writes", *METRICS, *extra_labels), latencies)
     if fixed:
         write_csv(out / "cross-temperature-valid-pages.csv", (*labels, *fixed_labels, *sample_fields), samples)
@@ -303,6 +308,8 @@ def main():
                         help="Select the policies to replay in a separate experiment")
     parser.add_argument("--lb-space-lambda", type=float, help="LB-Fine-Space penalty weight (default 1)")
     parser.add_argument("--lb-space-safe-blocks", type=int, help="LB-Fine-Space free-block threshold (default 100)")
+    parser.add_argument("--pacs-space-lambda", type=float, help="PACS-Fine-Space penalty weight (default 1)")
+    parser.add_argument("--pacs-space-safe-blocks", type=int, help="PACS-Fine-Space free-block threshold (default 100)")
     traces = parser.add_mutually_exclusive_group()
     traces.add_argument("--trace", action="append", help="Select a trace by name, repeatable (fixed and dynamic default to the WL178 16-trace set at 1x)")
     traces.add_argument("--trace-at", nargs=2, metavar=("TRACE", "FACTOR"), action="append",
@@ -313,6 +320,9 @@ def main():
     if ((args.lb_space_lambda is not None or args.lb_space_safe_blocks is not None)
             and "lb-fine-space" not in (args.policies or ())):
         parser.error("LB space options require --policies lb-fine-space")
+    if ((args.pacs_space_lambda is not None or args.pacs_space_safe_blocks is not None)
+            and "pacs-fine-space" not in (args.policies or ())):
+        parser.error("PACS space options require --policies pacs-fine-space")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.fixed_pairs and not args.fixed_temperature:
@@ -351,7 +361,9 @@ def main():
             sources, empty, profiles = prepare_inputs(out, conditions, trace_names, fixed_temperature=args.fixed_temperature,
                                                       all_traces=args.all_traces, modes=modes,
                                                       lb_space_lambda=1.0 if args.lb_space_lambda is None else args.lb_space_lambda,
-                                                      lb_space_safe_blocks=100 if args.lb_space_safe_blocks is None else args.lb_space_safe_blocks)
+                                                      lb_space_safe_blocks=100 if args.lb_space_safe_blocks is None else args.lb_space_safe_blocks,
+                                                      pacs_space_lambda=1.0 if args.pacs_space_lambda is None else args.pacs_space_lambda,
+                                                      pacs_space_safe_blocks=100 if args.pacs_space_safe_blocks is None else args.pacs_space_safe_blocks)
             expected = {"conditions": list(conditions), "interval_divisors": factors, "policies": list(profiles[conditions[0]]["policy_options"]),
                         "sources": sources, "empty_files": empty, "excluded": ["YCSB"],
                         "initial_pe": {"seed": 321, "inclusive_bands": [[0, 999], [1000, 2999], [3000, 4999], [5000, 9999]],

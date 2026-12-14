@@ -74,6 +74,11 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		if (parameters->LB_Fine_Space_Enabled && !parameters->LB_Fine_Enabled) {
 			throw std::invalid_argument("LB-Fine-Space requires LB_Fine_Enabled");
 		}
+		const bool pacs_space = parameters->PACS_Fine_Space_Enabled;
+		if (pacs_space && (!parameters->PACS_Enabled || !parameters->PACS_Adaptive.enabled
+			|| parameters->PACS_Adaptive.use_average_latency || parameters->PACS_Request_Level_Enabled)) {
+			throw std::invalid_argument("PACS-Fine-Space requires page-greedy adaptive PACS with fine latency");
+		}
 		using SSD_Components::LB_Mode;
 		const auto lb_mode = !parameters->LB_Enabled ? LB_Mode::DISABLED
 			: parameters->LB_Avg_Enabled ? LB_Mode::AVERAGE
@@ -251,7 +256,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		pacs_adaptive.average_read_latency = average_flash_read_latency;
 		pacs_adaptive.average_program_latency = average_flash_write_latency;
 		if (pacs_adaptive.use_average_latency || pacs_adaptive.record_wl_decisions || lb_mode == LB_Mode::AVERAGE
-			|| lb_mode == LB_Mode::FINE_SPACE) {
+			|| lb_mode == LB_Mode::FINE_SPACE || pacs_space) {
 			if (formula_model) {
 				pacs_adaptive.average_read_latency = formula_model->Average_read();
 				pacs_adaptive.average_program_latency = formula_model->Average_program();
@@ -595,16 +600,19 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		Simulator->AddObject(gcwl);
 		fbm->Set_GC_and_WL_Unit(gcwl);
 		ftl->GC_and_WL_Unit = gcwl;
-		if (lb_mode == LB_Mode::FINE_SPACE) {
+		if (lb_mode == LB_Mode::FINE_SPACE || pacs_space) {
 			// MQSim's getter returns the effective block-pool threshold, including the GC concurrency floor.
 			const auto trigger = gcwl->Get_minimum_number_of_free_pages_before_GC();
-			const auto safe = parameters->LB_Space_Safe_Blocks;
+			const auto safe = pacs_space ? parameters->PACS_Space_Safe_Blocks : parameters->LB_Space_Safe_Blocks;
+			const auto weight = pacs_space ? parameters->PACS_Space_Lambda : parameters->LB_Space_Lambda;
 			if (safe <= trigger || safe > parameters->Flash_Parameters.Block_No_Per_Plane) {
-				throw std::invalid_argument("LB_Space_Safe_Blocks must exceed the GC threshold ("
+				throw std::invalid_argument(std::string(pacs_space ? "PACS" : "LB")
+					+ "_Space_Safe_Blocks must exceed the GC threshold ("
 					+ std::to_string(trigger) + ") and not exceed Block_No_Per_Plane");
 			}
-			static_cast<SSD_Components::NVM_PHY_ONFI_NVDDR2*>(device->PHY)->Configure_lb_space(
-				safe, parameters->LB_Space_Lambda, trigger);
+			auto* phy = static_cast<SSD_Components::NVM_PHY_ONFI_NVDDR2*>(device->PHY);
+			auto& space = pacs_space ? phy->Get_pacs()->space : phy->lb_space;
+			space.Configure(safe, weight, trigger, pacs_adaptive.average_program_latency);
 		}
 		if (dlv_media) {
 			auto& blocks = *static_cast<SSD_Components::Flash_Block_Manager*>(fbm);
@@ -713,7 +721,7 @@ void SSD_Device::Perform_preconditioning(std::vector<Utils::Workload_Statistics 
 		PRINT_MESSAGE("SSD Device preconditioning started .........");
 		this->Firmware->Perform_precondition(workload_stats);
 		this->Cache_manager->Do_warmup(workload_stats);
-		if (Device_Parameter_Set::LB_Enabled) fbm->Start_plane_stats();
+		if (Device_Parameter_Set::LB_Enabled || Device_Parameter_Set::PACS_Enabled) fbm->Start_plane_stats();
 		if (temperature_manager && temperature_manager->Is_fixed()) {
 			sim_time_type trace_end = 0;
 			for (const auto* stats : workload_stats) trace_end = std::max(trace_end, stats->Preconditioning_trace_end_ns);
@@ -727,7 +735,9 @@ void SSD_Device::Perform_preconditioning(std::vector<Utils::Workload_Statistics 
 
 void SSD_Device::Start_simulation()
 {
-	if (!Preconditioning_required && Device_Parameter_Set::LB_Enabled) fbm->Start_plane_stats();
+	if (!Preconditioning_required && (Device_Parameter_Set::LB_Enabled || Device_Parameter_Set::PACS_Enabled)) {
+		fbm->Start_plane_stats();
+	}
 }
 
 void SSD_Device::Validate_simulation_config()
@@ -785,7 +795,8 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 		unsigned int Block_no_per_die =SSD_Components::Stats::Block_no_per_Plane;
 		/*************************************/
 		double erase_count[Channel_count]={0};
-		if (nvm_controller->LB_enabled()) xmlwriter.Write_open_tag("LB_Plane_Stats");
+		const bool plane_stats = nvm_controller->LB_enabled() || nvm_controller->Get_pacs();
+		if (plane_stats) xmlwriter.Write_open_tag(nvm_controller->LB_enabled() ? "LB_Plane_Stats" : "PACS_Plane_Stats");
 
 		for (unsigned int channel_cntr = 0; channel_cntr < Channel_count; channel_cntr++)
 		{
@@ -800,7 +811,7 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 						SSD_Components::PlaneBookKeepingType* current_plane_record = fbm->Get_plane_bookkeeping_entry(current_plane_address);
 						unsigned int current_plane_Erase_count = fbm->Get_total_erase_count_in_plane(current_plane_address);
 						sum=sum+current_plane_Erase_count;
-						if (nvm_controller->LB_enabled()) {
+						if (plane_stats) {
 							const auto& record = *current_plane_record;
 							xmlwriter.Write_start_element_tag("Plane");
 							xmlwriter.Write_attribute_string_inline("Channel", std::to_string(channel_cntr));
@@ -823,7 +834,7 @@ void SSD_Device::Report_results_in_XML(std::string name_prefix, Utils::XmlWriter
 			}
 			erase_count[channel_cntr] = sum;
 		}
-		if (nvm_controller->LB_enabled()) xmlwriter.Write_close_tag();
+		if (plane_stats) xmlwriter.Write_close_tag();
 		for(unsigned int i=0;i<Channel_count;i++){
 			xmlwriter.Write_start_element_tag("channel_erase_count");
 			std::string attr = "channel_"+std::to_string(i)+"_erase_count_is_";

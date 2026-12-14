@@ -27,7 +27,7 @@ DYNAMIC_SCENARIOS = {
     "S6": (-25, 0, 55, 85, 55, 0, -25),
 }
 TEMPERATURE_PROFILE = "temperature_profile.csv"
-MODES = tuple(PACS_POLICIES)
+MODES = ("pacs-avg", "pacs-fine")  # Space is opt-in.
 PE_LEVELS = (300, 1000, 3000, 5000)
 FIXED_TEMPERATURE_PAIRS = ((-25, 85), (85, -25), (-25, -25), (55, 55), (0, 0), (85, 85))
 FIXED_SCENARIOS = {f"PT{initial}_RT{operating}": (initial, operating)
@@ -141,7 +141,7 @@ def _geometry(device, workload, averages):
 
 
 def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, modes=None,
-                     lb_space_lambda=1.0, lb_space_safe_blocks=100):
+                     lb_space_lambda=1.0, lb_space_safe_blocks=100, pacs_space_lambda=1.0, pacs_space_safe_blocks=100):
     """Snapshot the executable, workload, normalization tool and policy templates."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
@@ -219,16 +219,20 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                         ET.SubElement(policy_device, "LB_Avg_Enabled").text = "true"
                     elif mode in ("lb-fine", "lb-fine-space"):
                         ET.SubElement(policy_device, "LB_Fine_Enabled").text = "true"
-                        if mode == "lb-fine-space":
-                            blocks = int(flash.findtext("Block_No_Per_Plane"))
-                            trigger = max(10, int(float(device.findtext("GC_Exec_Threshold")) * blocks))
-                            if not math.isfinite(lb_space_lambda) or lb_space_lambda < 0:
-                                raise ValueError("LB space lambda must be finite and nonnegative")
-                            if not isinstance(lb_space_safe_blocks, int) or not trigger < lb_space_safe_blocks <= blocks:
-                                raise ValueError(f"LB safe blocks must be an integer in ({trigger}, {blocks}]")
-                            ET.SubElement(policy_device, "LB_Fine_Space_Enabled").text = "true"
-                            ET.SubElement(policy_device, "LB_Space_Lambda").text = str(lb_space_lambda)
-                            ET.SubElement(policy_device, "LB_Space_Safe_Blocks").text = str(lb_space_safe_blocks)
+                if mode in ("pacs-fine-space", "lb-fine-space"):
+                    if mode == "pacs-fine-space":
+                        family, weight, safe = "PACS", pacs_space_lambda, pacs_space_safe_blocks
+                    else:
+                        family, weight, safe = "LB", lb_space_lambda, lb_space_safe_blocks
+                    blocks = int(flash.findtext("Block_No_Per_Plane"))
+                    trigger = max(10, int(float(device.findtext("GC_Exec_Threshold")) * blocks))
+                    if not math.isfinite(weight) or weight < 0:
+                        raise ValueError(f"{family} space lambda must be finite and nonnegative")
+                    if not isinstance(safe, int) or not trigger < safe <= blocks:
+                        raise ValueError(f"{family} safe blocks must be an integer in ({trigger}, {blocks}]")
+                    ET.SubElement(policy_device, family + "_Fine_Space_Enabled").text = "true"
+                    ET.SubElement(policy_device, family + "_Space_Lambda").text = str(weight)
+                    ET.SubElement(policy_device, family + "_Space_Safe_Blocks").text = str(safe)
                 filename = mode + ".xml"
                 policies[mode] = {node.tag: node.text for node in policy_device if
                                   node.tag.startswith(("PACS_", "HsaP_", "LB_", "Preconditioning_")) or
@@ -254,7 +258,7 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
 
 
 def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False, all_traces=False, modes=None,
-                   lb_space_lambda=1.0, lb_space_safe_blocks=100):
+                   lb_space_lambda=1.0, lb_space_safe_blocks=100, pacs_space_lambda=1.0, pacs_space_safe_blocks=100):
     sources, empty = inventory(include_aliases=all_traces)
     if trace_names is None and not all_traces and (fixed_temperature or any(condition in DYNAMIC_SCENARIOS for condition in conditions)):
         trace_names = legacy.load(WL178_TRACE_SET)["traces"]
@@ -264,7 +268,8 @@ def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temper
             raise ValueError("Unknown traces: " + ", ".join(sorted(unknown)))
         sources = {name: sources[name] for name in trace_names}
     return sources, empty, snapshot_configs(out, conditions, fixed_temperature=fixed_temperature, modes=modes,
-                                            lb_space_lambda=lb_space_lambda, lb_space_safe_blocks=lb_space_safe_blocks)
+                                            lb_space_lambda=lb_space_lambda, lb_space_safe_blocks=lb_space_safe_blocks,
+                                            pacs_space_lambda=pacs_space_lambda, pacs_space_safe_blocks=pacs_space_safe_blocks)
 
 
 def materialize_dynamic_configs(condition, span_ns, profile, folder, scratch):

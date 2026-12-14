@@ -141,13 +141,7 @@ namespace SSD_Components
 		bool LB_uses_latency() const { return lb_mode == LB_Mode::AVERAGE || LB_fine_enabled(); }
 		bool LB_fine_enabled() const { return lb_mode == LB_Mode::FINE || LB_space_enabled(); }
 		bool LB_space_enabled() const { return lb_mode == LB_Mode::FINE_SPACE; }
-		void Configure_lb_space(unsigned int safe, double weight, unsigned int trigger);
-		long double LB_space_penalty(unsigned int free_blocks) {
-			if (free_blocks >= lb_safe_blocks) return 0;
-			++lb_under_threshold;
-			return lb_penalty_per_block * (lb_safe_blocks - free_blocks);
-		}
-		void Record_lb_space_change() { ++lb_space_changes; }
+		Plane_Space_Pressure lb_space;
 		sim_time_type Estimate_lb_media_time(const NVM::FlashMemory::Physical_Page_Address& address, Transaction_Type type) const;
 		bool Workload_intensity_stats_enabled() const { return workload_intensity_stats; }
 		void Update_flash_queue(const NVM_Transaction_Flash& transaction, bool enqueue);
@@ -213,10 +207,6 @@ namespace SSD_Components
 		const sim_time_type average_read_latency, average_program_latency;
 		uint64_t lb_write_pages = 0, lb_redirected_pages = 0, lb_longer_queue_pages = 0;
 		uint64_t lb_plane_candidates = 0;
-		unsigned int lb_safe_blocks = 0, lb_gc_trigger = 0;
-		double lb_space_lambda = 0;
-		long double lb_penalty_per_block = 0;
-		uint64_t lb_under_threshold = 0, lb_space_changes = 0;
 		struct Write_Load_Statistics {
 			uint64_t observed = 0, all_idle = 0, gap_under_460us = 0;
 			uint64_t placed_requests = 0, placed_pages = 0, crossed_requests = 0, crossed_pages = 0;
