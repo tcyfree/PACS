@@ -25,8 +25,12 @@ AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine', 'pacs-fine-space': 'PACS-Fine-Space'}
 LB_POLICIES = {'lb': 'LB', 'lb-avg': 'LB-Avg', 'lb-fine': 'LB-Fine',
                'lb-fine-space': 'LB-Fine-Space', 'lb-fine-space-r': 'LB-Fine-Space-R',
-               'lb-fine-space-req': 'LB-Fine-Space-Req'}
-LB_REMAINING_POLICIES = ('lb-fine-space-r', 'lb-fine-space-req')
+               'lb-fine-space-req': 'LB-Fine-Space-Req', 'lb-fine-space-req-ra': 'LB-Fine-Space-Req-RA'}
+LB_BEAM_POLICIES = ('lb-fine-space-req', 'lb-fine-space-req-ra')
+LB_REMAINING_POLICIES = ('lb-fine-space-r', *LB_BEAM_POLICIES)
+RA_FIELDS = ('Read_Alpha', 'Future_Mean_Read_ns', 'Planned_Read_Peak_Sum')
+READ_CONFLICT_FIELDS = ('Multipage_NAND_Read_Requests', 'Multipage_Requests_With_Die_Collision',
+                        'Multipage_Read_Die_Collision_Percent')
 LB_SPACE_POLICIES = ('lb-fine-space', *LB_REMAINING_POLICIES)
 BEAM_FIELDS = ('Beam_Width', 'Beam_Requests', 'Beam_Planned_Requests', 'Beam_Committed_Requests',
                'Beam_Pages', 'Beam_Expansions', 'Beam_Changed_Selections')
@@ -379,7 +383,7 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
                     <= counters['Plane_Candidates_Evaluated']
                     and counters['Remaining_Changed_Selections'] <= counters['Write_Pages']):
                 raise ValueError('Invalid LB-Fine-Space-R remaining time counts')
-        if mode == 'lb-fine-space-req':
+        if mode in LB_BEAM_POLICIES:
             counters.update({tag: int(lb.findtext(tag)) for tag in BEAM_FIELDS})
             _expect(counters['Beam_Width'], int(device.findtext('LB_Beam_Width', '4')), 'Beam width')
             if not (counters['Beam_Width'] > 0
@@ -387,6 +391,21 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
                     and 0 <= counters['Beam_Changed_Selections'] <= counters['Beam_Pages'] <= counters['Write_Pages']
                     and 2 * counters['Beam_Committed_Requests'] <= counters['Beam_Pages'] <= counters['Beam_Expansions']):
                 raise ValueError('Invalid LB-Fine-Space-Req search counts')
+            report = root.find('./SSDDevice/Workload_Intensity/Read_Performance')
+            if report is not None:
+                total, collisions = (int(report.findtext(tag)) for tag in READ_CONFLICT_FIELDS[:2])
+                if not 0 <= collisions <= total <= reads:
+                    raise ValueError('Invalid multipage NAND read collision counts')
+                percent = 100 * collisions / total if total else None
+                policy['read_conflicts'] = dict(zip(READ_CONFLICT_FIELDS, (total, collisions, percent)))
+        if mode == 'lb-fine-space-req-ra':
+            counters['Read_Alpha'] = float(lb.findtext('Read_Alpha'))
+            _expect(counters['Read_Alpha'], float(device.findtext('LB_Read_Alpha', '1')), 'Read weight')
+            for tag in RA_FIELDS[1:]:
+                counters[tag] = int(lb.findtext(tag))
+            if not (counters['Future_Mean_Read_ns'] > 0 and
+                    counters['Beam_Planned_Requests'] <= counters['Planned_Read_Peak_Sum'] <= transactions):
+                raise ValueError('Invalid future read estimates')
         policy['lb'] = counters
     if pacs is not None or lb is not None:
         family = 'PACS' if pacs is not None else 'LB'
@@ -504,8 +523,10 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
             'LB-Fine-Space configuration')
     _expect(device.findtext('LB_Fine_Space_R_Enabled', 'false'), str(mode in LB_REMAINING_POLICIES).lower(),
             'LB-Fine-Space-R configuration')
-    _expect(device.findtext('LB_Fine_Space_Req_Enabled', 'false'), str(mode == 'lb-fine-space-req').lower(),
+    _expect(device.findtext('LB_Fine_Space_Req_Enabled', 'false'), str(mode in LB_BEAM_POLICIES).lower(),
             'LB-Fine-Space-Req configuration')
+    _expect(device.findtext('LB_Fine_Space_Req_RA_Enabled', 'false'), str(mode == 'lb-fine-space-req-ra').lower(),
+            'LB-Fine-Space-Req-RA configuration')
     _expect(device.findtext('PACS_Fine_Space_Enabled', 'false'), str(mode == 'pacs-fine-space').lower(),
             'PACS-Fine-Space configuration')
     if mode not in PACS_POLICIES:

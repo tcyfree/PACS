@@ -50,6 +50,8 @@ public:
 	static bool LB_Fine_Space_R_Enabled;
 	static bool LB_Fine_Space_Req_Enabled;
 	static unsigned int LB_Beam_Width;
+	static bool LB_Fine_Space_Req_RA_Enabled;
+	static double LB_Read_Alpha;
 	static double LB_Space_Lambda;
 	static unsigned int LB_Space_Safe_Blocks;
 	static bool PACS_Enabled;

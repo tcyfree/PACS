@@ -279,6 +279,20 @@ sim_time_type B47R_Latency_Model::Average_read() const
     return rounded(sum, 2 * 4 * page_count);
 }
 
+sim_time_type B47R_Latency_Model::Average_same_temperature_read() const
+{
+    if (!exact_coefficients) return Average_read();
+    // A newly written page has PT = operating RT under fixed temperature.
+    const auto rt = static_cast<std::size_t>(exact_condition.second);
+    int64_t sum = 0;
+    for (const auto& type : exact_coefficients->read[rt][rt]) {
+        for (const auto& anchors : type) {
+            for (const auto ns : anchors) sum += clip_read(ns);
+        }
+    }
+    return rounded(sum, page_count * Anchors{}.size());
+}
+
 sim_time_type B47R_Latency_Model::Average_program() const
 {
     if (exact_coefficients) return exact_coefficients->average_program;

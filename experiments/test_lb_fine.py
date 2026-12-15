@@ -44,16 +44,24 @@ class LoadBalancingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             mode, condition = 'lb-fine-space-req', 'PT0_RT0'
-            snapshot_configs(root, [condition], fixed_temperature=True, modes=[mode, 'lb-fine-space-r'])
+            ra = 'lb-fine-space-req-ra'
+            snapshot_configs(root, [condition], fixed_temperature=True, modes=[mode, ra, 'lb-fine-space-r'])
             config = root / 'config'
             self.assertEqual(ET.parse(config / condition / (mode + '.xml')).findtext('.//LB_Beam_Width'), '4')
+            self.assertEqual(float(ET.parse(config / condition / (ra + '.xml')).findtext('.//LB_Read_Alpha')), 1)
 
-            def replay(pages, width=4, stats=True, policy=mode, isolated_rate=None):
+            def replay(pages, width=4, stats=True, policy=mode, isolated_rate=None, alpha=None):
                 tree = ET.parse(config / condition / (policy + '.xml'))
                 if isolated_rate is not None:
                     tree.find('.//Channel_Transfer_Rate').text = str(isolated_rate)
                 tree.find('.//Preconditioning_Physical_Page_Occupancy_Percentage').text = '94'
-                if policy == mode:
+                if policy == ra:
+                    node = tree.find('.//LB_Read_Alpha')
+                    if alpha is None:
+                        tree.find('.//Device_Parameter_Set').remove(node)
+                    else:
+                        node.text = str(alpha)
+                if policy in (mode, ra):
                     node = tree.find('.//LB_Beam_Width')
                     if width is None:
                         tree.find('.//Device_Parameter_Set').remove(node)
@@ -61,7 +69,7 @@ class LoadBalancingTest(unittest.TestCase):
                         node.text = str(width)
                 if not stats:
                     tree.find('.//Workload_Intensity_Stats_Enabled').text = 'false'
-                xml = config / condition / f'{policy}-{pages}-{width}-{stats}-{isolated_rate}.xml'
+                xml = config / condition / f'{policy}-{pages}-{width}-{stats}-{isolated_rate}-{alpha}.xml'
                 tree.write(xml)
                 trace = root / f'beam-{pages}.csv'
                 count = 2048
@@ -97,6 +105,23 @@ class LoadBalancingTest(unittest.TestCase):
             # On 16 writable planes each request grows from one root to W prefixes.
             # Speculative visits must never inflate the published per-page counters.
             default = replay(8)
+            zero = replay(8, policy=ra, alpha=0)
+            for key in ('latency_sum_ns', 'lb_planes', 'gc_executions'):
+                self.assertEqual(default[key], zero[key])
+            for key, value in default['lb'].items():
+                self.assertEqual(zero['lb'][key], value)
+            aware = replay(8, policy=ra)
+            self.assertEqual(aware['lb']['Read_Alpha'], 1)
+            self.assertEqual(aware['lb']['Future_Mean_Read_ns'], 85000)
+            self.assertIsNone(aware['read_conflicts']['Multipage_Read_Die_Collision_Percent'])
+            self.assertNotEqual(placements(aware), placements(zero))
+
+            # With width 1, a final-only reranker cannot undo early collisions.
+            # A dominant read weight should place each of eight pages on a different die.
+            spread = replay(8, width=1, policy=ra, alpha=1000000)
+            self.assertEqual(spread['lb']['Planned_Read_Peak_Sum'], 2048)
+            self.assertEqual(spread['lb']['Beam_Committed_Requests'], 2048)
+            self.assertGreater(zero['lb']['Planned_Read_Peak_Sum'], 2048)
             implicit = replay(8, width=None, stats=False)
             for key in ('lb', 'latency_sum_ns', 'lb_planes'):
                 self.assertEqual(default[key], implicit[key])

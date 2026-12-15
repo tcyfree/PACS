@@ -465,6 +465,32 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 
 结果 XML、`metrics.json` 与 `lb-space-summary.csv` 中的 `Beam_Width` 为实际宽度。`Beam_Requests`、`Beam_Planned_Requests` 和 `Beam_Committed_Requests` 分别记录尝试规划、生成完整方案、完整按方案提交的多页写请求数。`Beam_Pages` 包括回退前按计划提交的页，`Beam_Expansions` 统计合法路径扩展次数。`Beam_Changed_Selections` 比较每个已采用的规划位置与同一已提交前缀下 R 版的贪心选择。`Space_Changed_Selections` 和 `Remaining_Changed_Selections` 仍是该逐页 R 版的对照统计，不能据此分离两项对整个搜索结果的影响。
 
+## LB-Fine-Space-Req-RA
+
+Req-RA（Read-Average）假设本次写入的多个页可能在未来一起读取。对每条路径，\(n_d^{(k)}\) 只统计前 \(k\) 个写页中落在 Die \(d\) 的页数。不同 Plane 只要属于同一 Die 就共享计数。每一层扩展候选页后，按下式排序并保留前 \(W\) 条路径。
+
+\[
+J_k=\max_{i\le k}T_i^W+\frac{1}{k}\sum_{i=1}^k P_i+
+\alpha\,\bar t_{\mathrm{READ}}\max_d n_d^{(k)}.
+\]
+
+\(P_i\) 已包含空间权重 λ。每个候选只需比较当前最大页数和目标 Die 页数加一，保留路径后再更新计数。补读只影响当前写请求的时间。未来读代价只影响排序，不修改 Die 可用时间，也不引入通道传输预测。单页写、GC 限写、回退与 Req 一致。α 为 0 时沿用 Req 的分数和同分规则。
+
+固定温度下，采用工作温度对应的 PT = RT 读系数，对所有 WL、页类型和 P/E 锚点取均值。当前 WL178 系数表下均为 85 μs，包括初始温度和工作温度不同的实验。动态温度及无固定温度模型的配置沿用设备的全局平均介质读延迟。
+
+手工 XML 在 Req 的配置上增加 `LB_Fine_Space_Req_RA_Enabled=true`。`LB_Read_Alpha` 默认 1，必须是有限非负数。WL178 示例采用默认 Beam Width 4、λ 1 和安全阈值 100。测试其他权重时修改 `--lb-read-alpha` 并分别指定输出目录。
+
+```bash
+python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 --trace 14 --factors 1 \
+  --policies lb-fine-space-req lb-fine-space-req-ra --lb-read-alpha 1 \
+  --output ../outputs/wl178-req-ra-b4-alpha1-check
+```
+
+`lb-space-summary.csv` 中的 `Read_Alpha` 和 `Future_Mean_Read_ns` 记录权重和平均读延迟。`Planned_Read_Peak_Sum` 为各完整写计划的最大单 Die 页数之和，除以 `Beam_Planned_Requests` 可得平均峰值，包含提交时发生回退的计划。
+
+实际读冲突来自 `Workload_Intensity/Read_Performance`。`Multipage_Read_Die_Collision_Percent` 表示至少有两个 NAND 读页落在同一 Die 的多页读请求数除以多页 NAND 读请求总数，再乘 100。没有多页读请求或关闭负载统计时该比例留空。读写延迟见 `latency-summary.csv`。
+
 ## LEPA
 
 LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写、擦除事务估计 die 负载。它先按 CWD 找静态目标，在达到一个编程时延的负载差时选择负载最低的可用 die，再按该 die 的写 plane 指针选 plane。

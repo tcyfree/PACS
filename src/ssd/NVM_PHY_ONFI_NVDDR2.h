@@ -152,6 +152,10 @@ namespace SSD_Components
 		void Record_lb_remaining(uint64_t busy_candidates, bool changed);
 		Plane_Space_Pressure lb_space;
 		struct LB_Beam_Stats {
+			bool read_aware = false;
+			double read_alpha = 0;
+			sim_time_type mean_read = 0;
+			uint64_t planned_read_peak_sum = 0;
 			unsigned int width = 0; // Zero for policies without request planning.
 			uint64_t requests = 0, planned = 0, committed = 0, pages = 0, expansions = 0, changes = 0;
 		} lb_beam;

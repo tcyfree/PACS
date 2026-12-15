@@ -37,6 +37,8 @@ bool Device_Parameter_Set::LB_Fine_Space_Enabled = false;
 bool Device_Parameter_Set::LB_Fine_Space_R_Enabled = false;
 bool Device_Parameter_Set::LB_Fine_Space_Req_Enabled = false;
 unsigned int Device_Parameter_Set::LB_Beam_Width = 4;
+bool Device_Parameter_Set::LB_Fine_Space_Req_RA_Enabled = false;
+double Device_Parameter_Set::LB_Read_Alpha = 1.0;
 double Device_Parameter_Set::LB_Space_Lambda = 1.0;
 unsigned int Device_Parameter_Set::LB_Space_Safe_Blocks = 100;
 bool Device_Parameter_Set::PACS_Enabled = false;
@@ -118,6 +120,8 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	xmlwriter.Write_attribute_string("PACS_Space_Safe_Blocks", std::to_string(PACS_Space_Safe_Blocks));
 	xmlwriter.Write_attribute_string("LB_Fine_Space_Enabled", LB_Fine_Space_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LB_Fine_Space_Req_Enabled", LB_Fine_Space_Req_Enabled ? "true" : "false");
+	xmlwriter.Write_attribute_string("LB_Fine_Space_Req_RA_Enabled", LB_Fine_Space_Req_RA_Enabled ? "true" : "false");
+	xmlwriter.Write_attribute_double("LB_Read_Alpha", LB_Read_Alpha);
 	xmlwriter.Write_attribute_string("LB_Beam_Width", std::to_string(LB_Beam_Width));
 	xmlwriter.Write_attribute_string("LB_Fine_Space_R_Enabled", LB_Fine_Space_R_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_double("LB_Space_Lambda", LB_Space_Lambda);
@@ -467,6 +471,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	LB_Fine_Space_R_Enabled = false;
 	LB_Fine_Space_Req_Enabled = false;
 	LB_Beam_Width = 4;
+	LB_Fine_Space_Req_RA_Enabled = false;
+	LB_Read_Alpha = 1.0;
 	LB_Space_Lambda = 1.0;
 	LB_Space_Safe_Blocks = 100;
 	LEPA_Enabled = false;
@@ -520,6 +526,7 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				|| strcmp(param->name(), "LB_Fine_Space_Enabled") == 0
 				|| strcmp(param->name(), "LB_Fine_Space_R_Enabled") == 0
 				|| strcmp(param->name(), "LB_Fine_Space_Req_Enabled") == 0
+				|| strcmp(param->name(), "LB_Fine_Space_Req_RA_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_WL_Aware_Enabled") == 0
 				|| strcmp(param->name(), "QSTR_MED_Enabled") == 0
@@ -561,6 +568,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					LB_Fine_Space_R_Enabled = enabled;
 				} else if (name == "LB_Fine_Space_Req_Enabled") {
 					LB_Fine_Space_Req_Enabled = enabled;
+				} else if (name == "LB_Fine_Space_Req_RA_Enabled") {
+					LB_Fine_Space_Req_RA_Enabled = enabled;
 				} else if (name == "LEPA_Enabled") {
 					LEPA_Enabled = enabled;
 				} else if (name == "LEPA_WL_Aware_Enabled") {
@@ -574,8 +583,10 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				} else {
 					Independent_Wordline_Multiplane = enabled;
 				}
-			} else if (strcmp(param->name(), "LB_Space_Lambda") == 0 || strcmp(param->name(), "PACS_Space_Lambda") == 0) {
-				auto& weight = strcmp(param->name(), "LB_Space_Lambda") == 0 ? LB_Space_Lambda : PACS_Space_Lambda;
+			} else if (strcmp(param->name(), "LB_Space_Lambda") == 0 || strcmp(param->name(), "PACS_Space_Lambda") == 0
+				|| strcmp(param->name(), "LB_Read_Alpha") == 0) {
+				auto& weight = strcmp(param->name(), "LB_Read_Alpha") == 0 ? LB_Read_Alpha
+					: strcmp(param->name(), "LB_Space_Lambda") == 0 ? LB_Space_Lambda : PACS_Space_Lambda;
 				const std::string val = param->value();
 				std::size_t end = 0;
 				weight = std::stod(val, &end);

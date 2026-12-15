@@ -19,6 +19,7 @@ public:
     sim_time_type Program_time(const Physical_Page_Address& address) const;
     std::vector<sim_time_type> Wordline_program_times(unsigned int erases) const;
     sim_time_type Average_read() const;
+    sim_time_type Average_same_temperature_read() const;
     sim_time_type Average_program() const;
     sim_time_type Initial_mean_read() const { return initial_read; }
     sim_time_type Initial_mean_program() const { return initial_program; }

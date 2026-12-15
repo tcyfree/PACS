@@ -1658,6 +1658,9 @@ namespace SSD_Components
 		struct State {
 			std::vector<sim_time_type> die;
 			std::vector<std::size_t> visits;
+			// Future reads are a layout estimate, independent of the write clocks.
+			std::vector<std::size_t> read_pages;
+			std::size_t read_peak = 0;
 			sim_time_type peak = 0;
 			long double penalty = 0;
 			std::size_t path = 0;
@@ -1694,6 +1697,8 @@ namespace SSD_Components
 			}
 		}
 		beam[0].visits.resize(lanes.size());
+		if (stats.read_aware) beam[0].read_pages.resize(beam[0].die.size());
+		const long double read_weight = static_cast<long double>(stats.read_alpha) * stats.mean_read;
 		// The nth visit to a plane uses the same physical page on every path.
 		const auto resolve = [&](Lane& lane, std::size_t visit) -> const Slot* {
 			if (visit < lane.slots.size()) return &lane.slots[visit];
@@ -1753,8 +1758,12 @@ namespace SSD_Components
 					const auto finish = std::max(data_ready, state.die[lane.die]) + slot->program;
 					const auto peak = std::max(state.peak, finish);
 					const auto penalty = state.penalty + slot->penalty;
-					// Space pressure affects ranking, never the resource clocks.
-					children.push_back({i, j, finish, peak, penalty, peak + penalty / depth,
+					// Score every extension before pruning. Only retained children need a counter update.
+					auto score = peak + penalty / depth;
+					if (read_weight > 0) {
+						score += read_weight * std::max(state.read_peak, state.read_pages[lane.die] + 1);
+					}
+					children.push_back({i, j, finish, peak, penalty, score,
 						lane.die != die_index(original), lane.base.PlaneID != original.PlaneID});
 				}
 			}
@@ -1772,6 +1781,9 @@ namespace SSD_Components
 				history.push_back({state.path, slot.page});
 				state.path = history.size() - 1;
 				state.die[lane.die] = choice.finish;
+				if (stats.read_aware) {
+					state.read_peak = std::max(state.read_peak, ++state.read_pages[lane.die]);
+				}
 				state.peak = choice.peak;
 				state.penalty = choice.penalty;
 			}
@@ -1784,6 +1796,7 @@ namespace SSD_Components
 			path = history[path].previous;
 		}
 		++stats.planned;
+		stats.planned_read_peak_sum += beam.front().read_peak;
 		return plan;
 	}
 

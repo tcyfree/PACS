@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import logging
+import math
 import os
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack
@@ -17,8 +18,8 @@ import tempfile
 import time
 import traceback
 
-from wl178_replay_case import (BEAM_FIELDS, LB_REMAINING_POLICIES, LB_SPACE_POLICIES, REMAINING_FIELDS,
-                               REPLAY_POLICIES, run_case)
+from wl178_replay_case import (BEAM_FIELDS, LB_BEAM_POLICIES, LB_REMAINING_POLICIES, LB_SPACE_POLICIES,
+                               RA_FIELDS, READ_CONFLICT_FIELDS, REMAINING_FIELDS, REPLAY_POLICIES, run_case)
 from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
 
@@ -133,8 +134,10 @@ def summary(out, completed, fixed=False, experiment_names=None):
     lb_fields = space_fields
     if modes.intersection(LB_REMAINING_POLICIES):
         lb_fields += REMAINING_FIELDS
-    if "lb-fine-space-req" in modes:
-        lb_fields += BEAM_FIELDS
+    if modes.intersection(LB_BEAM_POLICIES):
+        lb_fields += BEAM_FIELDS + READ_CONFLICT_FIELDS
+    if "lb-fine-space-req-ra" in modes:
+        lb_fields += RA_FIELDS
 
     def fields_for(family):
         return lb_fields if family == "lb" else space_fields
@@ -162,7 +165,7 @@ def summary(out, completed, fixed=False, experiment_names=None):
         if plane_key in item:
             plane_rows.setdefault(family, []).extend(prefix + tuple(plane[key] for key in plane_fields)
                                                      for plane in item[plane_key])
-            counters = item.get(family, {})
+            counters = {**item.get(family, {}), **item.get("read_conflicts", {})}
             balance_rows.setdefault(family, []).append(
                 prefix + tuple(item[key] for key in balance_fields) + (item["latency"]["average_write_latency_ms"],)
                 + tuple(counters.get(key) for key in fields_for(family)))
@@ -317,7 +320,8 @@ def main():
     parser.add_argument("--factors", nargs="+", choices=tuple(FACTORS), help="Select interarrival multipliers for every trace")
     parser.add_argument("--policies", nargs="+", choices=REPLAY_POLICIES,
                         help="Select the policies to replay in a separate experiment")
-    parser.add_argument("--lb-beam-width", type=int, help="LB-Fine-Space-Req beam width (default 4)")
+    parser.add_argument("--lb-beam-width", type=int, help="Req and Req-RA beam width (default 4)")
+    parser.add_argument("--lb-read-alpha", type=float, help="Req-RA future read weight (default 1)")
     parser.add_argument("--lb-space-lambda", type=float, help="LB-Fine-Space penalty weight (default 1)")
     parser.add_argument("--lb-space-safe-blocks", type=int, help="LB-Fine-Space free-block threshold (default 100)")
     parser.add_argument("--pacs-space-lambda", type=float, help="PACS-Fine-Space penalty weight (default 1)")
@@ -329,14 +333,19 @@ def main():
     traces.add_argument("--all-traces", action="store_true",
                         help="Replay every nonempty non-YCSB trace file, with --jobs distinct traces in parallel")
     args = parser.parse_args()
+    if args.lb_read_alpha is not None:
+        if "lb-fine-space-req-ra" not in (args.policies or ()):
+            parser.error("--lb-read-alpha requires --policies lb-fine-space-req-ra")
+        if not math.isfinite(args.lb_read_alpha) or args.lb_read_alpha < 0:
+            parser.error("--lb-read-alpha must be finite and nonnegative")
     if args.lb_beam_width is not None:
-        if "lb-fine-space-req" not in (args.policies or ()):
-            parser.error("--lb-beam-width requires --policies lb-fine-space-req")
+        if not set(LB_BEAM_POLICIES).intersection(args.policies or ()):
+            parser.error("--lb-beam-width requires --policies lb-fine-space-req or lb-fine-space-req-ra")
         if not 1 <= args.lb_beam_width <= 2**32 - 1:
             parser.error("--lb-beam-width must be a positive unsigned integer")
     if ((args.lb_space_lambda is not None or args.lb_space_safe_blocks is not None)
             and not set(LB_SPACE_POLICIES).intersection(args.policies or ())):
-        parser.error("LB space options require --policies lb-fine-space, lb-fine-space-r or lb-fine-space-req")
+        parser.error("LB space options require --policies with an LB space policy")
     if ((args.pacs_space_lambda is not None or args.pacs_space_safe_blocks is not None)
             and "pacs-fine-space" not in (args.policies or ())):
         parser.error("PACS space options require --policies pacs-fine-space")
@@ -378,6 +387,7 @@ def main():
             sources, empty, profiles = prepare_inputs(out, conditions, trace_names, fixed_temperature=args.fixed_temperature,
                                                       all_traces=args.all_traces, modes=modes,
                                                       lb_beam_width=args.lb_beam_width or 4,
+                                                      lb_read_alpha=1.0 if args.lb_read_alpha is None else args.lb_read_alpha,
                                                       lb_space_lambda=1.0 if args.lb_space_lambda is None else args.lb_space_lambda,
                                                       lb_space_safe_blocks=100 if args.lb_space_safe_blocks is None else args.lb_space_safe_blocks,
                                                       pacs_space_lambda=1.0 if args.pacs_space_lambda is None else args.pacs_space_lambda,
