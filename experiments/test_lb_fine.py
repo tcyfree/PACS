@@ -48,8 +48,10 @@ class LoadBalancingTest(unittest.TestCase):
             config = root / 'config'
             self.assertEqual(ET.parse(config / condition / (mode + '.xml')).findtext('.//LB_Beam_Width'), '4')
 
-            def replay(pages, width=4, stats=True, policy=mode):
+            def replay(pages, width=4, stats=True, policy=mode, isolated_rate=None):
                 tree = ET.parse(config / condition / (policy + '.xml'))
+                if isolated_rate is not None:
+                    tree.find('.//Channel_Transfer_Rate').text = str(isolated_rate)
                 tree.find('.//Preconditioning_Physical_Page_Occupancy_Percentage').text = '94'
                 if policy == mode:
                     node = tree.find('.//LB_Beam_Width')
@@ -59,12 +61,13 @@ class LoadBalancingTest(unittest.TestCase):
                         node.text = str(width)
                 if not stats:
                     tree.find('.//Workload_Intensity_Stats_Enabled').text = 'false'
-                xml = config / condition / f'{policy}-{pages}-{width}-{stats}.xml'
+                xml = config / condition / f'{policy}-{pages}-{width}-{stats}-{isolated_rate}.xml'
                 tree.write(xml)
                 trace = root / f'beam-{pages}.csv'
                 count = 2048
                 sectors = 32 * pages
-                trace.write_text(''.join(f'{i + 1} 0 {i * sectors} {sectors} 0\n' for i in range(count)))
+                gap = 100_000_000 if isolated_rate is not None else 1
+                trace.write_text(''.join(f'{i * gap + 1} 0 {i * sectors} {sectors} 0\n' for i in range(count)))
                 meta = dict(sha256=hashlib.sha256(trace.read_bytes()).hexdigest(),
                             reads=0, writes=count, write_pages=pages * count)
                 return run_case(trace=trace, name=trace.stem, mode=policy, condition=condition, factor='1',
@@ -77,6 +80,19 @@ class LoadBalancingTest(unittest.TestCase):
             self.assertEqual(single['lb']['Beam_Expansions'], 0)
             for key in ('latency_sum_ns', 'lb_planes'):
                 self.assertEqual(single[key], reference[key])
+
+            # Isolate requests so the PHY rate can change actual latency without
+            # changing the queued or in-flight workload seen by the next search.
+            slow, fast = (replay(8, isolated_rate=rate) for rate in (50, 400))
+            self.assertNotEqual(slow['latency_sum_ns'], fast['latency_sum_ns'])
+            self.assertEqual(slow['lb']['In_Flight_Candidates'], 0)
+            self.assertEqual(slow['lb'], fast['lb'])
+            # Time-weighted free-block averages can change with the actual latency.
+            def placements(result):
+                return {(p['Channel'], p['Chip'], p['Die'], p['Plane']): p['Host_Write_Pages']
+                        for p in result['lb_planes']}
+
+            self.assertEqual(placements(slow), placements(fast))
 
             # On 16 writable planes each request grows from one root to W prefixes.
             # Speculative visits must never inflate the published per-page counters.

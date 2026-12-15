@@ -1656,7 +1656,7 @@ namespace SSD_Components
 		}
 
 		struct State {
-			std::vector<sim_time_type> channel, die;
+			std::vector<sim_time_type> die;
 			std::vector<std::size_t> visits;
 			sim_time_type peak = 0;
 			long double penalty = 0;
@@ -1674,12 +1674,10 @@ namespace SSD_Components
 			std::vector<Slot> slots;
 		};
 		std::vector<State> beam(1), next;
-		beam[0].channel.resize(channel_count);
 		beam[0].die.resize(std::size_t(channel_count) * chip_no_per_channel * die_no_per_chip);
 		std::vector<Lane> lanes;
 		for (unsigned int c = 0; c < domain.Channel_no; ++c) {
 			const auto channel = domain.Channel_ids[c];
-			beam[0].channel[channel] = phy.Estimate_pacs_channel_ready(channel);
 			for (unsigned int w = 0; w < domain.Chip_no; ++w) {
 				for (unsigned int d = 0; d < domain.Die_no; ++d) {
 					Physical_Page_Address address(channel, domain.Chip_ids[w], domain.Die_ids[d]);
@@ -1713,7 +1711,7 @@ namespace SSD_Components
 		struct Step { std::size_t previous; Physical_Page_Address page; };
 		struct Child {
 			std::size_t parent, lane;
-			sim_time_type transfer_end, finish, peak;
+			sim_time_type finish, peak;
 			long double penalty, score;
 			bool other_die, other_plane;
 		};
@@ -1730,35 +1728,33 @@ namespace SSD_Components
 			const auto original = cwdp_target(write->LPA, domain);
 			const auto old = domain.Get_ppa(ideal_mapping_table, stream, write->LPA, false);
 			const auto missing = domain.Get_page_status(ideal_mapping_table, stream, write->LPA) & ~write->write_sectors_bitmap;
-			Physical_Page_Address source;
-			NVM_PHY_ONFI_NVDDR2::PACS_Read_Timing read{};
-			if (old != NO_PPA && missing) {
-				source = Convert_ppa_to_address(old);
-				read = phy.Estimate_pacs_read(source, count_sector_no_from_status_bitmap(missing) * SECTOR_SIZE_IN_BYTE, false);
+			// Reuse R's media-only estimates. The PHY still schedules actual bus transfers.
+			const bool needs_read = old != NO_PPA && missing;
+			std::size_t source_die = 0;
+			sim_time_type read_time = 0;
+			if (needs_read) {
+				const auto source = Convert_ppa_to_address(old);
+				source_die = die_index(source);
+				read_time = phy.Estimate_lb_media_time(source, Transaction_Type::READ);
 			}
 			children.clear();
 			for (std::size_t i = 0; i < beam.size(); ++i) {
 				auto& state = beam[i];
+				// Charge the dependent read once, even when its destination shares this die.
 				sim_time_type data_ready = 0;
-				if (old != NO_PPA && missing) {
-					// Append the dependent read once per parent before branching on the destination.
-					auto& bus = state.channel[source.ChannelID];
-					auto& die = state.die[die_index(source)];
-					data_ready = std::max(bus, die) + read.command + read.execution + read.data_out;
-					bus = die = data_ready;
+				if (needs_read) {
+					state.die[source_die] += read_time;
+					data_ready = state.die[source_die];
 				}
 				for (std::size_t j = 0; j < lanes.size(); ++j) {
 					auto& lane = lanes[j];
 					const auto* slot = resolve(lane, state.visits[j]);
 					if (!slot) continue;
-					const auto channel = lane.base.ChannelID;
-					const auto start = std::max({data_ready, state.channel[channel], state.die[lane.die]});
-					const auto end = start + phy.Estimate_pacs_write_transfer(channel, write->Data_and_metadata_size_in_byte);
-					const auto finish = end + slot->program;
+					const auto finish = std::max(data_ready, state.die[lane.die]) + slot->program;
 					const auto peak = std::max(state.peak, finish);
 					const auto penalty = state.penalty + slot->penalty;
 					// Space pressure affects ranking, never the resource clocks.
-					children.push_back({i, j, end, finish, peak, penalty, peak + penalty / depth,
+					children.push_back({i, j, finish, peak, penalty, peak + penalty / depth,
 						lane.die != die_index(original), lane.base.PlaneID != original.PlaneID});
 				}
 			}
@@ -1775,7 +1771,6 @@ namespace SSD_Components
 				const auto& slot = lane.slots[state.visits[choice.lane]++];
 				history.push_back({state.path, slot.page});
 				state.path = history.size() - 1;
-				state.channel[lane.base.ChannelID] = choice.transfer_end;
 				state.die[lane.die] = choice.finish;
 				state.peak = choice.peak;
 				state.penalty = choice.penalty;
