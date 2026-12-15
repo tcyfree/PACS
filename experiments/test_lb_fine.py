@@ -86,7 +86,9 @@ class LoadBalancingTest(unittest.TestCase):
                 self.assertEqual(default[key], implicit[key])
             self.assertGreater(default['lb']['Beam_Changed_Selections'], 0)
             self.assertGreater(default['lb']['In_Flight_Candidates'], 0)
-            for width, result in ((1, replay(8, 1)), (4, default), (6, replay(8, 6))):
+            greedy = replay(8, 1)
+            self.assertNotEqual(greedy['lb_planes'], default['lb_planes'])
+            for width, result in ((1, greedy), (4, default), (6, replay(8, 6))):
                 counters = result['lb']
                 self.assertEqual(counters['Beam_Width'], width)
                 self.assertEqual(counters['Beam_Requests'], 2048)
