@@ -226,6 +226,7 @@ namespace SSD_Components
 			std::vector<sim_time_type> pacs_channel_work;
 			std::vector<double> pacs_die_work;
 		};
+		std::vector<NVM::FlashMemory::Physical_Page_Address> plan_lb_request(const std::list<NVM_Transaction*>& transactions);
 		PACS_Write_Plan plan_pacs_request(const std::list<NVM_Transaction*>& transactions);
 		void record_write_load(const std::list<NVM_Transaction*>& transactions, NVM_PHY_ONFI_NVDDR2& phy);
 		void allocate_plane_for_user_write(NVM_Transaction_Flash_WR* transaction,
@@ -235,7 +236,7 @@ namespace SSD_Components
 		void record_pacs_batch_work(const NVM_Transaction_Flash& transaction, const NVM_PHY_ONFI_NVDDR2& phy,
 			Write_Allocation_Batch& batch) const;
 		void select_lb_write_target(NVM_Transaction_Flash_WR* transaction, const AddressMappingDomain& domain,
-			const Write_Allocation_Batch* batch);
+			const Write_Allocation_Batch* batch, const NVM::FlashMemory::Physical_Page_Address* planned_address);
 		void select_pacs_greedy_write_target(NVM_Transaction_Flash_WR* transaction, AddressMappingDomain& domain,
 			const Write_Allocation_Batch* batch);
 		void select_pacs_write_target(NVM_Transaction_Flash_WR* transaction, const AddressMappingDomain& domain);

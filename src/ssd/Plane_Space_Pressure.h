@@ -21,11 +21,14 @@ namespace SSD_Components
 		}
 
 		bool Enabled() const { return safe_blocks != 0; }
+		long double Estimate(unsigned int free_blocks) const
+		{
+			return free_blocks >= safe_blocks ? 0 : penalty_per_block * (safe_blocks - free_blocks);
+		}
 		long double Penalty(unsigned int free_blocks)
 		{
-			if (free_blocks >= safe_blocks) return 0;
-			++under_threshold;
-			return penalty_per_block * (safe_blocks - free_blocks);
+			if (free_blocks < safe_blocks) ++under_threshold;
+			return Estimate(free_blocks);
 		}
 		void Record_change() { ++changed; }
 

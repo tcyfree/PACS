@@ -24,8 +24,12 @@ PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
 AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine', 'pacs-fine-space': 'PACS-Fine-Space'}
 LB_POLICIES = {'lb': 'LB', 'lb-avg': 'LB-Avg', 'lb-fine': 'LB-Fine',
-               'lb-fine-space': 'LB-Fine-Space', 'lb-fine-space-r': 'LB-Fine-Space-R'}
-LB_SPACE_POLICIES = ('lb-fine-space', 'lb-fine-space-r')
+               'lb-fine-space': 'LB-Fine-Space', 'lb-fine-space-r': 'LB-Fine-Space-R',
+               'lb-fine-space-req': 'LB-Fine-Space-Req'}
+LB_REMAINING_POLICIES = ('lb-fine-space-r', 'lb-fine-space-req')
+LB_SPACE_POLICIES = ('lb-fine-space', *LB_REMAINING_POLICIES)
+BEAM_FIELDS = ('Beam_Width', 'Beam_Requests', 'Beam_Planned_Requests', 'Beam_Committed_Requests',
+               'Beam_Pages', 'Beam_Expansions', 'Beam_Changed_Selections')
 REMAINING_FIELDS = ('In_Flight_Candidates', 'Remaining_Changed_Selections')
 REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', *LB_POLICIES, 'qstr-med', 'dlv', 'hsap')
 
@@ -368,13 +372,21 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
             counters['Longer_Queue_Selections'] = int(lb.findtext('Longer_Queue_Selections'))
             if not 0 <= counters['Longer_Queue_Selections'] <= counters['Write_Pages']:
                 raise ValueError(f'Invalid {mode} longer queue count')
-        if mode == 'lb-fine-space-r':
+        if mode in LB_REMAINING_POLICIES:
             for tag in REMAINING_FIELDS:
                 counters[tag] = int(lb.findtext(tag))
             if not (0 <= counters['Remaining_Changed_Selections'] <= counters['In_Flight_Candidates']
                     <= counters['Plane_Candidates_Evaluated']
                     and counters['Remaining_Changed_Selections'] <= counters['Write_Pages']):
                 raise ValueError('Invalid LB-Fine-Space-R remaining time counts')
+        if mode == 'lb-fine-space-req':
+            counters.update({tag: int(lb.findtext(tag)) for tag in BEAM_FIELDS})
+            _expect(counters['Beam_Width'], int(device.findtext('LB_Beam_Width', '4')), 'Beam width')
+            if not (counters['Beam_Width'] > 0
+                    and 0 <= counters['Beam_Committed_Requests'] <= counters['Beam_Planned_Requests'] <= counters['Beam_Requests']
+                    and 0 <= counters['Beam_Changed_Selections'] <= counters['Beam_Pages'] <= counters['Write_Pages']
+                    and 2 * counters['Beam_Committed_Requests'] <= counters['Beam_Pages'] <= counters['Beam_Expansions']):
+                raise ValueError('Invalid LB-Fine-Space-Req search counts')
         policy['lb'] = counters
     if pacs is not None or lb is not None:
         family = 'PACS' if pacs is not None else 'LB'
@@ -490,8 +502,10 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     _expect(device.findtext('LB_Fine_Enabled', 'false'), str(mode == 'lb-fine' or mode in LB_SPACE_POLICIES).lower(), 'LB-Fine configuration')
     _expect(device.findtext('LB_Fine_Space_Enabled', 'false'), str(mode in LB_SPACE_POLICIES).lower(),
             'LB-Fine-Space configuration')
-    _expect(device.findtext('LB_Fine_Space_R_Enabled', 'false'), str(mode == 'lb-fine-space-r').lower(),
+    _expect(device.findtext('LB_Fine_Space_R_Enabled', 'false'), str(mode in LB_REMAINING_POLICIES).lower(),
             'LB-Fine-Space-R configuration')
+    _expect(device.findtext('LB_Fine_Space_Req_Enabled', 'false'), str(mode == 'lb-fine-space-req').lower(),
+            'LB-Fine-Space-Req configuration')
     _expect(device.findtext('PACS_Fine_Space_Enabled', 'false'), str(mode == 'pacs-fine-space').lower(),
             'PACS-Fine-Space configuration')
     if mode not in PACS_POLICIES:

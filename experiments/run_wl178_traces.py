@@ -17,7 +17,8 @@ import tempfile
 import time
 import traceback
 
-from wl178_replay_case import LB_SPACE_POLICIES, REMAINING_FIELDS, REPLAY_POLICIES, run_case
+from wl178_replay_case import (BEAM_FIELDS, LB_REMAINING_POLICIES, LB_SPACE_POLICIES, REMAINING_FIELDS,
+                               REPLAY_POLICIES, run_case)
 from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
 
@@ -128,9 +129,15 @@ def summary(out, completed, fixed=False, experiment_names=None):
                     "Deferred_WL_Moved_Pages", "Free_Block_Count", "Min_Free_Block_Count", "Average_Free_Block_Count")
     space_fields = ("Space_Lambda", "Space_Safe_Blocks", "GC_Trigger_Blocks", "Space_Mean_Program_ns",
                     "Under_Threshold_Candidates", "Space_Changed_Selections")
-    has_remaining = any(key[3] == "lb-fine-space-r" for key in completed)
+    modes = {key[3] for key in completed}
+    lb_fields = space_fields
+    if modes.intersection(LB_REMAINING_POLICIES):
+        lb_fields += REMAINING_FIELDS
+    if "lb-fine-space-req" in modes:
+        lb_fields += BEAM_FIELDS
+
     def fields_for(family):
-        return space_fields + REMAINING_FIELDS if family == "lb" and has_remaining else space_fields
+        return lb_fields if family == "lb" else space_fields
 
     balance_fields = ("host_write_page_transactions", "plane_write_jfi", "gc_executions", "gc_moved_pages",
                       "deferred_wl_moved_pages", "gc_moved_pages_per_gc", "gc_moved_pages_per_host_write")
@@ -310,6 +317,7 @@ def main():
     parser.add_argument("--factors", nargs="+", choices=tuple(FACTORS), help="Select interarrival multipliers for every trace")
     parser.add_argument("--policies", nargs="+", choices=REPLAY_POLICIES,
                         help="Select the policies to replay in a separate experiment")
+    parser.add_argument("--lb-beam-width", type=int, help="LB-Fine-Space-Req beam width (default 4)")
     parser.add_argument("--lb-space-lambda", type=float, help="LB-Fine-Space penalty weight (default 1)")
     parser.add_argument("--lb-space-safe-blocks", type=int, help="LB-Fine-Space free-block threshold (default 100)")
     parser.add_argument("--pacs-space-lambda", type=float, help="PACS-Fine-Space penalty weight (default 1)")
@@ -321,9 +329,14 @@ def main():
     traces.add_argument("--all-traces", action="store_true",
                         help="Replay every nonempty non-YCSB trace file, with --jobs distinct traces in parallel")
     args = parser.parse_args()
+    if args.lb_beam_width is not None:
+        if "lb-fine-space-req" not in (args.policies or ()):
+            parser.error("--lb-beam-width requires --policies lb-fine-space-req")
+        if not 1 <= args.lb_beam_width <= 2**32 - 1:
+            parser.error("--lb-beam-width must be a positive unsigned integer")
     if ((args.lb_space_lambda is not None or args.lb_space_safe_blocks is not None)
             and not set(LB_SPACE_POLICIES).intersection(args.policies or ())):
-        parser.error("LB space options require --policies lb-fine-space or lb-fine-space-r")
+        parser.error("LB space options require --policies lb-fine-space, lb-fine-space-r or lb-fine-space-req")
     if ((args.pacs_space_lambda is not None or args.pacs_space_safe_blocks is not None)
             and "pacs-fine-space" not in (args.policies or ())):
         parser.error("PACS space options require --policies pacs-fine-space")
@@ -364,6 +377,7 @@ def main():
         try:
             sources, empty, profiles = prepare_inputs(out, conditions, trace_names, fixed_temperature=args.fixed_temperature,
                                                       all_traces=args.all_traces, modes=modes,
+                                                      lb_beam_width=args.lb_beam_width or 4,
                                                       lb_space_lambda=1.0 if args.lb_space_lambda is None else args.lb_space_lambda,
                                                       lb_space_safe_blocks=100 if args.lb_space_safe_blocks is None else args.lb_space_safe_blocks,
                                                       pacs_space_lambda=1.0 if args.pacs_space_lambda is None else args.pacs_space_lambda,

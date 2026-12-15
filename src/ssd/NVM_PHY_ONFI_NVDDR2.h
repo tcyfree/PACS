@@ -151,6 +151,10 @@ namespace SSD_Components
 		sim_time_type Get_lb_remaining_time(const NVM::FlashMemory::Physical_Page_Address& address) const;
 		void Record_lb_remaining(uint64_t busy_candidates, bool changed);
 		Plane_Space_Pressure lb_space;
+		struct LB_Beam_Stats {
+			unsigned int width = 0; // Zero for policies without request planning.
+			uint64_t requests = 0, planned = 0, committed = 0, pages = 0, expansions = 0, changes = 0;
+		} lb_beam;
 		sim_time_type Estimate_lb_media_time(const NVM::FlashMemory::Physical_Page_Address& address, Transaction_Type type) const;
 		bool Workload_intensity_stats_enabled() const { return workload_intensity_stats; }
 		void Update_flash_queue(const NVM_Transaction_Flash& transaction, bool enqueue);

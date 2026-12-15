@@ -324,7 +324,7 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 
 ## LB
 
-LB、LB-Avg、LB-Fine、LB-Fine-Space 和 LB-Fine-Space-R 逐页为主机数据写入和缓存写回选址。五种策略均遍历所属流的全部可写 Plane，每个 Plane 当前数据写指针指向的物理页是一个候选位置。WL178 默认配置有 4 个通道，每个通道 2 个芯片，每个芯片 1 个 Die，每个 Die 2 个 Plane，每页最多评估 16 个候选位置。
+LB、LB-Avg、LB-Fine、LB-Fine-Space 和 LB-Fine-Space-R 逐页为主机数据写入和缓存写回选址。这五种策略均遍历所属流的全部可写 Plane，每个 Plane 当前数据写指针指向的物理页是一个候选位置。WL178 默认配置有 4 个通道，每个通道 2 个芯片，每个芯片 1 个 Die，每个 Die 2 个 Plane，每页最多评估 16 个候选位置。
 
 LB（Queue-length-aware Dynamic Address Allocation）按候选 Plane 所属 Die 的待派发 NAND 事务数评分，读、写和擦除各计一个事务，同批中已选址的事务也计入。同一 Die 的 Plane 共享队列，LB 和 LB-Avg 给这些 Plane 相同的分数。五种策略都在同分时优先选择 CWDP 对应的 Die，在同一 Die 内优先选择 CWDP 对应的 Plane 编号。所有候选 Plane 都受 GC 限写时，写入进入 FTL 的等待流程。
 
@@ -434,6 +434,34 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
   --policies lb-avg lb-fine-space lb-fine-space-r --jobs 6 \
   --output ../outputs/wl178-lb-fine-space-r-check
 ```
+
+## LB-Fine-Space-Req
+
+在 LB-Fine-Space-R 的基础上，使用 Beam Search 为同一主机写请求中的多个页联合选址。按事务原始顺序搜索，每层为每条保留路径尝试流内所有合法 Plane，从所有扩展结果中统一选出得分最低的 \(W\) 条路径。默认 \(W=4\)，最后一层取第一名，按原顺序提交。不使用同通道优先或跨通道收益门槛。
+
+对前 \(k\) 个页，令 \(T_i\) 为第 \(i\) 页相对选址时刻的预计完成时间，\(P_i\) 为 LB-Fine-Space 的空间惩罚（已含权重）。当前实现采用
+
+\[
+J_k=\max_{1\le i\le k} T_i+\frac{1}{k}\sum_{i=1}^{k}P_i.
+\]
+
+使用平均惩罚使其量级不随页数线性增加。惩罚只用于排序。得分相同时依次比较最大完成时间、当前页完成时间、是否保留 CWDP 的 Die 和 Plane 编号，最后按父路径和候选枚举顺序确定结果。宽度 1 对这一评分逐层贪心，仍包含通道与请求完成时间模型，不能用来替代原始 R 版对照。
+
+每条路径维护独立的通道和 Die 可用时间、各 Plane 虚拟写指针及已消耗的空闲块数。Die 初值为 R 版待派发介质耗时与在途剩余时间之和，通道初值为当前已安排的总线传输剩余时间。部分覆盖写先估算旧页补读，写传输等待数据、目标通道、目标 Die 均就绪。写传输结束后释放通道，编程完成后释放 Die。该估计按请求页序追加操作，未模拟调度器重排、补读阵列执行期间的总线空隙复用或未来 GC，不能保证实际延迟最优。
+
+单页写和缓存写回沿用 R 版。遇到重复 LPA、映射不可用、GC 锁或没有完整路径时，沿用原逐页选址和等待流程。逐页提交前再次检查可写性以及物理块、页号。计划失效时保留已提交的页，对剩余页使用 R 版。搜索本身不会分配真实页或累加逐页候选统计。
+
+手工 XML 在 R 版上增加 `LB_Fine_Space_Req_Enabled=true`，可设置正整数 `LB_Beam_Width`，省略时为 4。WL178 命令行通过 `--policies lb-fine-space-req` 启用，沿用空间参数。以下命令在 MQSim 目录运行。
+
+```bash
+python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 \
+  --trace Ali_24h_11 --trace 1612_1 --trace 14 --factors 1 \
+  --policies lb-fine-space-r lb-fine-space-req --lb-beam-width 4 --jobs 6 \
+  --output ../outputs/wl178-lb-fine-space-req-check
+```
+
+结果 XML、`metrics.json` 与 `lb-space-summary.csv` 中的 `Beam_Width` 为实际宽度。`Beam_Requests`、`Beam_Planned_Requests` 和 `Beam_Committed_Requests` 分别记录尝试规划、生成完整方案、完整按方案提交的多页写请求数。`Beam_Pages` 包括回退前按计划提交的页，`Beam_Expansions` 统计合法路径扩展次数。`Beam_Changed_Selections` 比较每个已采用的规划位置与同一已提交前缀下 R 版的贪心选择。`Space_Changed_Selections` 和 `Remaining_Changed_Selections` 仍是该逐页 R 版的对照统计，不能据此分离两项对整个搜索结果的影响。
 
 ## LEPA
 

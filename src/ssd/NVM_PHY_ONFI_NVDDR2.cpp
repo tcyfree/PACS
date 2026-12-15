@@ -421,7 +421,7 @@ namespace SSD_Components {
 		if (LB_enabled()) {
 			xmlwriter.Write_open_tag("LB");
 			const bool average = lb_mode == LB_Mode::AVERAGE;
-			xmlwriter.Write_attribute_string("Policy", LB_remaining_enabled() ? "LB-Fine-Space-R"
+			xmlwriter.Write_attribute_string("Policy", lb_beam.width ? "LB-Fine-Space-Req" : LB_remaining_enabled() ? "LB-Fine-Space-R"
 				: LB_space_enabled() ? "LB-Fine-Space" : average ? "LB-Avg" : LB_fine_enabled() ? "LB-Fine" : "LB");
 			xmlwriter.Write_attribute_string("Write_Pages", std::to_string(lb_write_pages));
 			xmlwriter.Write_attribute_string("Plane_Candidates_Evaluated", std::to_string(lb_plane_candidates));
@@ -433,6 +433,15 @@ namespace SSD_Components {
 			}
 			if (LB_space_enabled()) {
 				lb_space.Report(xmlwriter);
+			}
+			if (lb_beam.width) {
+				xmlwriter.Write_attribute_string("Beam_Width", std::to_string(lb_beam.width));
+				xmlwriter.Write_attribute_string("Beam_Requests", std::to_string(lb_beam.requests));
+				xmlwriter.Write_attribute_string("Beam_Planned_Requests", std::to_string(lb_beam.planned));
+				xmlwriter.Write_attribute_string("Beam_Committed_Requests", std::to_string(lb_beam.committed));
+				xmlwriter.Write_attribute_string("Beam_Pages", std::to_string(lb_beam.pages));
+				xmlwriter.Write_attribute_string("Beam_Expansions", std::to_string(lb_beam.expansions));
+				xmlwriter.Write_attribute_string("Beam_Changed_Selections", std::to_string(lb_beam.changes));
 			}
 			if (LB_remaining_enabled()) {
 				xmlwriter.Write_attribute_string("In_Flight_Candidates", std::to_string(lb_busy_candidates));

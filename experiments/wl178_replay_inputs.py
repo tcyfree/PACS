@@ -10,8 +10,8 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from wl178_replay_case import (AVERAGE_LATENCY_FLAG, LB_POLICIES, LB_SPACE_POLICIES, PACS_EXACT_MODEL, PACS_POLICIES,
-                               coefficient_files, exact_average_latencies)
+from wl178_replay_case import (AVERAGE_LATENCY_FLAG, LB_POLICIES, LB_REMAINING_POLICIES, LB_SPACE_POLICIES,
+                               PACS_EXACT_MODEL, PACS_POLICIES, coefficient_files, exact_average_latencies)
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -141,7 +141,8 @@ def _geometry(device, workload, averages):
 
 
 def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, modes=None,
-                     lb_space_lambda=1.0, lb_space_safe_blocks=100, pacs_space_lambda=1.0, pacs_space_safe_blocks=100):
+                     lb_space_lambda=1.0, lb_space_safe_blocks=100, lb_beam_width=4,
+                     pacs_space_lambda=1.0, pacs_space_safe_blocks=100):
     """Snapshot the executable, workload, normalization tool and policy templates."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
@@ -231,8 +232,13 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     if not isinstance(safe, int) or not trigger < safe <= blocks:
                         raise ValueError(f"{family} safe blocks must be an integer in ({trigger}, {blocks}]")
                     ET.SubElement(policy_device, family + "_Fine_Space_Enabled").text = "true"
-                    if mode == "lb-fine-space-r":
+                    if mode in LB_REMAINING_POLICIES:
                         ET.SubElement(policy_device, "LB_Fine_Space_R_Enabled").text = "true"
+                    if mode == "lb-fine-space-req":
+                        if type(lb_beam_width) is not int or not 1 <= lb_beam_width <= 2**32 - 1:
+                            raise ValueError("LB beam width must be a positive unsigned integer")
+                        ET.SubElement(policy_device, "LB_Fine_Space_Req_Enabled").text = "true"
+                        ET.SubElement(policy_device, "LB_Beam_Width").text = str(lb_beam_width)
                     ET.SubElement(policy_device, family + "_Space_Lambda").text = str(weight)
                     ET.SubElement(policy_device, family + "_Space_Safe_Blocks").text = str(safe)
                 filename = mode + ".xml"
@@ -260,7 +266,8 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
 
 
 def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False, all_traces=False, modes=None,
-                   lb_space_lambda=1.0, lb_space_safe_blocks=100, pacs_space_lambda=1.0, pacs_space_safe_blocks=100):
+                   lb_space_lambda=1.0, lb_space_safe_blocks=100, lb_beam_width=4,
+                   pacs_space_lambda=1.0, pacs_space_safe_blocks=100):
     sources, empty = inventory(include_aliases=all_traces)
     if trace_names is None and not all_traces and (fixed_temperature or any(condition in DYNAMIC_SCENARIOS for condition in conditions)):
         trace_names = legacy.load(WL178_TRACE_SET)["traces"]
@@ -271,6 +278,7 @@ def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temper
         sources = {name: sources[name] for name in trace_names}
     return sources, empty, snapshot_configs(out, conditions, fixed_temperature=fixed_temperature, modes=modes,
                                             lb_space_lambda=lb_space_lambda, lb_space_safe_blocks=lb_space_safe_blocks,
+                                            lb_beam_width=lb_beam_width,
                                             pacs_space_lambda=pacs_space_lambda, pacs_space_safe_blocks=pacs_space_safe_blocks)
 
 

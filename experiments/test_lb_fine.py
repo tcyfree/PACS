@@ -40,6 +40,62 @@ class LoadBalancingTest(unittest.TestCase):
             self.assertEqual(data['gc_moved_pages_per_gc'], data['gc_moved_pages'] / data['gc_executions'])
             self.assertEqual(data['gc_moved_pages_per_host_write'], data['gc_moved_pages'] / (writes * 8))
 
+    def test_request_beam(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mode, condition = 'lb-fine-space-req', 'PT0_RT0'
+            snapshot_configs(root, [condition], fixed_temperature=True, modes=[mode, 'lb-fine-space-r'])
+            config = root / 'config'
+            self.assertEqual(ET.parse(config / condition / (mode + '.xml')).findtext('.//LB_Beam_Width'), '4')
+
+            def replay(pages, width=4, stats=True, policy=mode):
+                tree = ET.parse(config / condition / (policy + '.xml'))
+                tree.find('.//Preconditioning_Physical_Page_Occupancy_Percentage').text = '94'
+                if policy == mode:
+                    node = tree.find('.//LB_Beam_Width')
+                    if width is None:
+                        tree.find('.//Device_Parameter_Set').remove(node)
+                    else:
+                        node.text = str(width)
+                if not stats:
+                    tree.find('.//Workload_Intensity_Stats_Enabled').text = 'false'
+                xml = config / condition / f'{policy}-{pages}-{width}-{stats}.xml'
+                tree.write(xml)
+                trace = root / f'beam-{pages}.csv'
+                count = 2048
+                sectors = 32 * pages
+                trace.write_text(''.join(f'{i + 1} 0 {i * sectors} {sectors} 0\n' for i in range(count)))
+                meta = dict(sha256=hashlib.sha256(trace.read_bytes()).hexdigest(),
+                            reads=0, writes=count, write_pages=pages * count)
+                return run_case(trace=trace, name=trace.stem, mode=policy, condition=condition, factor='1',
+                                config=xml, workload=config / 'workload.xml', simulator=config / 'MQSim',
+                                trace_tool=config / 'trace_tools', meta=meta, output=root / xml.stem, scratch=root)
+
+            single = replay(1)
+            reference = replay(1, policy='lb-fine-space-r')
+            self.assertEqual(single['lb']['Beam_Requests'], 0)
+            self.assertEqual(single['lb']['Beam_Expansions'], 0)
+            for key in ('latency_sum_ns', 'lb_planes'):
+                self.assertEqual(single[key], reference[key])
+
+            # On 16 writable planes each request grows from one root to W prefixes.
+            # Speculative visits must never inflate the published per-page counters.
+            default = replay(8)
+            implicit = replay(8, width=None, stats=False)
+            for key in ('lb', 'latency_sum_ns', 'lb_planes'):
+                self.assertEqual(default[key], implicit[key])
+            self.assertGreater(default['lb']['Beam_Changed_Selections'], 0)
+            self.assertGreater(default['lb']['In_Flight_Candidates'], 0)
+            for width, result in ((1, replay(8, 1)), (4, default), (6, replay(8, 6))):
+                counters = result['lb']
+                self.assertEqual(counters['Beam_Width'], width)
+                self.assertEqual(counters['Beam_Requests'], 2048)
+                self.assertEqual(counters['Beam_Committed_Requests'], 2048)
+                self.assertEqual(counters['Beam_Pages'], 2048 * 8)
+                self.assertEqual(counters['Beam_Expansions'], 2048 * 16 * (1 + 7 * width))
+                self.assertEqual(counters['Under_Threshold_Candidates'], 2048 * 8 * 16)
+                self.assertEqual(counters['Plane_Candidates_Evaluated'], 2048 * 8 * 16)
+
     def test_media_time_can_outweigh_queue_length(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
