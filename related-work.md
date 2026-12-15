@@ -516,6 +516,33 @@ done
 
 两版 RA 都在结果 XML、`metrics.json` 和 `lb-space-summary.csv` 中输出 `Planned_Read_Conflict_Pairs`。它累计每个完整写计划中最终入选路径的冲突对数，包含提交时回退的计划，不统计被剪枝路径。除以 `Beam_Planned_Requests` 可得每个计划的平均冲突对数。实际多页读请求的冲突率仍看 `Multipage_Read_Die_Collision_Percent`。
 
+## LB-Fine-Space-Req-RA-V3
+
+V3 按每个流内的 LPA 划分对齐的 8 页逻辑组，WL178 每组为 128 KiB。LPA 0–7 属于第一组，8–15 属于第二组。即使来自同一请求，跨组页之间也不计冲突。同一组内不同请求写入的页可以形成冲突。
+
+对组 \(g=\lfloor\mathrm{LPA}/8\rfloor\) 和物理 Die \(d\)，令 \(r_{g,d}\) 为已有映射的邻页数，\(v_{g,d}^{(k)}\) 为当前路径前 \(k\) 页的虚拟分配数。先排除本次请求覆盖的全部旧映射，包括尚未搜索的页。未映射、GC 锁定或当前映射缓存不可见的邻页跳过。邻页查询不更新 LRU，不触发额外闪存读。
+
+\[
+C_k=\sum_{g,d}\left[r_{g,d}v_{g,d}^{(k)}
++\frac{v_{g,d}^{(k)}(v_{g,d}^{(k)}-1)}{2}\right],\qquad
+J_k=\max_{i\le k}T_i^W+\frac{1}{k}\sum_{i=1}^k P_i
++\alpha\bar t_{\mathrm{READ}}C_k.
+\]
+
+每次扩展新增 \(r_{g,d}+v_{g,d}^{(k-1)}\) 对，两个未被改写的邻页之间的冲突对所有候选相同，评分时省略。多页写在每层剪枝前评分，单页主机写在原逐页代价上加入 \(\alpha\bar t_{\mathrm{READ}}r_{g,d}\)。多页规划失败仍沿用原回退逻辑。α 默认为 1，置零时恢复 Req 选址。写入时间、补读、空间压力和同分规则保持原样。
+
+手工 XML 在 Req-RA 基础上设置 `LB_Fine_Space_Req_RA_V3_Enabled=true`，关闭 V2。以下命令对比 V2 与 V3。
+
+```bash
+python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 --trace 1707_6 --factors 0.01 \
+  --policies lb-fine-space-req-ra-v2 lb-fine-space-req-ra-v3 \
+  --lb-beam-width 4 --lb-read-alpha 1 --jobs 1 \
+  --output ../outputs/wl178-req-ra-v3-check
+```
+
+`lb-space-summary.csv` 新增 `Read_Group_Pages`（组大小）、`Planned_Group_Conflict_Pairs`（完整多页计划的新增组内冲突对数，含提交时回退的计划）、`Single_Page_Selections`（单页选址数）和 `Single_Page_Group_Conflict_Pairs`（单页选址的新增组内冲突对数）。`Planned_Read_Conflict_Pairs` 仍按整个多页写请求计算，便于对照 V2。实际回读冲突率看 `Multipage_Read_Die_Collision_Percent`。
+
 ## LEPA
 
 LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写、擦除事务估计 die 负载。它先按 CWD 找静态目标，在达到一个编程时延的负载差时选择负载最低的可用 die，再按该 die 的写 plane 指针选 plane。

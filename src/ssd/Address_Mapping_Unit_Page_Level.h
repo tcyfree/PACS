@@ -2,6 +2,7 @@
 #define ADDRESS_MAPPING_UNIT_PAGE_LEVEL
 
 #include <unordered_map>
+#include <unordered_set>
 #include <algorithm>
 #include <iostream>
 #include <map>
@@ -227,6 +228,8 @@ namespace SSD_Components
 			std::vector<double> pacs_die_work;
 		};
 		std::vector<NVM::FlashMemory::Physical_Page_Address> plan_lb_request(const std::list<NVM_Transaction*>& transactions);
+		std::vector<uint8_t> lb_group_neighbors(stream_id_type stream, LPA_type lpa, LPA_type group_size,
+			const std::unordered_set<LPA_type>* replaced = nullptr);
 		PACS_Write_Plan plan_pacs_request(const std::list<NVM_Transaction*>& transactions);
 		void record_write_load(const std::list<NVM_Transaction*>& transactions, NVM_PHY_ONFI_NVDDR2& phy);
 		void allocate_plane_for_user_write(NVM_Transaction_Flash_WR* transaction,

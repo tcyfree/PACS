@@ -1630,6 +1630,24 @@ namespace SSD_Components
 		}
 	}
 
+	// Snapshot the resident part of one aligned logical group. Do not use stale
+	// mappings for pages this request replaces or issue extra CMT reads.
+	std::vector<uint8_t> Address_Mapping_Unit_Page_Level::lb_group_neighbors(
+		stream_id_type stream, LPA_type lpa, LPA_type group_size, const std::unordered_set<LPA_type>* replaced)
+	{
+		auto& domain = *domains[stream];
+		std::vector<uint8_t> counts(std::size_t(channel_count) * chip_no_per_channel * die_no_per_chip);
+		const auto start = lpa - lpa % group_size;
+		const auto end = start + std::min(group_size, domain.Total_logical_pages_no - start);
+		for (auto neighbor = start; neighbor < end; ++neighbor) {
+			if (neighbor == lpa || (replaced && replaced->count(neighbor)) || is_lpa_locked_for_gc(stream, neighbor)
+				|| !domain.Mapping_entry_accessible(ideal_mapping_table, stream, neighbor)) continue;
+			const auto ppa = domain.Get_ppa(ideal_mapping_table, stream, neighbor, false);
+			if (ppa != NO_PPA) ++counts[die_index(Convert_ppa_to_address(ppa))];
+		}
+		return counts;
+	}
+
 	// Search in transaction order. Only retained prefixes own resource clocks and
 	// frontier offsets. No speculative allocation mutates the FTL or LB counters.
 	std::vector<Physical_Page_Address> Address_Mapping_Unit_Page_Level::plan_lb_request(
@@ -1647,12 +1665,16 @@ namespace SSD_Components
 		auto& stats = phy.lb_beam;
 		++stats.requests;
 		std::unordered_set<LPA_type> seen;
+		struct Group { std::size_t remaining = 0, offset = std::numeric_limits<std::size_t>::max(); };
+		std::unordered_map<LPA_type, Group> groups;
+		const auto group_size = stats.read_group_size;
 		for (const auto* entry : transactions) {
 			if (entry->Type != Transaction_Type::WRITE || entry->Source != Transaction_Source_Type::USERIO
 				|| entry->Stream_id != stream || entry->UserIORequest != request) return {};
 			const auto* write = static_cast<const NVM_Transaction_Flash_WR*>(entry);
 			if (write->Physical_address_determined || !seen.insert(write->LPA).second || is_lpa_locked_for_gc(stream, write->LPA)
 				|| !domain.Mapping_entry_accessible(ideal_mapping_table, stream, write->LPA)) return {};
+			if (group_size) ++groups[write->LPA / group_size].remaining;
 		}
 
 		struct State {
@@ -1662,6 +1684,8 @@ namespace SSD_Components
 			std::vector<std::size_t> read_pages;
 			std::size_t read_peak = 0;
 			uint64_t read_pairs = 0;
+			std::vector<uint8_t> group_pages;
+			uint64_t group_pairs = 0;
 			sim_time_type peak = 0;
 			long double penalty = 0;
 			std::size_t path = 0;
@@ -1727,10 +1751,28 @@ namespace SSD_Components
 		};
 		std::vector<Step> history;
 		std::vector<Child> children;
+		std::vector<std::size_t> free_offsets;
 		std::size_t depth = 0;
 		for (const auto* entry : transactions) {
 			++depth;
 			const auto* write = static_cast<const NVM_Transaction_Flash_WR*>(entry);
+			// Each live group needs one bin per physical die on each path.
+			// Reuse bins after the last visit, including for interleaved groups.
+			std::size_t group_offset = 0;
+			if (group_size) {
+				auto& group = groups.at(write->LPA / group_size);
+				if (group.offset == std::numeric_limits<std::size_t>::max()) {
+					const auto resident = lb_group_neighbors(stream, write->LPA, group_size, &seen);
+					group.offset = free_offsets.empty() ? beam.front().group_pages.size() : free_offsets.back();
+					if (!free_offsets.empty()) free_offsets.pop_back();
+					for (auto& state : beam) {
+						if (group.offset == state.group_pages.size()) state.group_pages.resize(group.offset + resident.size());
+						std::copy(resident.begin(), resident.end(), state.group_pages.begin() + group.offset);
+					}
+				}
+				group_offset = group.offset;
+				if (--group.remaining == 0) free_offsets.push_back(group_offset);
+			}
 			const auto original = cwdp_target(write->LPA, domain);
 			const auto old = domain.Get_ppa(ideal_mapping_table, stream, write->LPA, false);
 			const auto missing = domain.Get_page_status(ideal_mapping_table, stream, write->LPA) & ~write->write_sectors_bitmap;
@@ -1764,7 +1806,8 @@ namespace SSD_Components
 					if (read_weight > 0) {
 						// A new page forms one pair with every earlier page on this die.
 						const auto prior = state.read_pages[lane.die];
-						const auto read_units = stats.use_read_pairs ? state.read_pairs + prior
+						const auto read_units = group_size ? state.group_pairs + state.group_pages[group_offset + lane.die]
+							: stats.use_read_pairs ? state.read_pairs + prior
 							: std::max(state.read_peak, prior + 1);
 						score += read_weight * read_units;
 					}
@@ -1786,6 +1829,11 @@ namespace SSD_Components
 				history.push_back({state.path, slot.page});
 				state.path = history.size() - 1;
 				state.die[lane.die] = choice.finish;
+				if (group_size) {
+					// Only count pairs involving a new page. Resident-resident
+					// pairs are constant across all paths at this depth.
+					state.group_pairs += state.group_pages[group_offset + lane.die]++;
+				}
 				if (stats.read_aware) {
 					state.read_pairs += state.read_pages[lane.die];
 					state.read_peak = std::max(state.read_peak, ++state.read_pages[lane.die]);
@@ -1804,6 +1852,7 @@ namespace SSD_Components
 		++stats.planned;
 		stats.planned_read_peak_sum += beam.front().read_peak;
 		stats.planned_read_conflict_pairs += beam.front().read_pairs;
+		stats.planned_group_pairs += beam.front().group_pairs;
 		return plan;
 	}
 
@@ -2619,6 +2668,14 @@ namespace SSD_Components
 		const auto original = transaction->Address;
 		const auto original_die = die_index(original);
 		const bool use_remaining = phy.LB_remaining_enabled();
+		auto& beam = phy.lb_beam;
+		// Single-page writes bypass the beam. Score their new pairs without
+		// changing the existing R selection or fallback rules for multi-page I/O.
+		std::vector<uint8_t> neighbors;
+		if (beam.read_group_size && !batch && transaction->Source == Transaction_Source_Type::USERIO
+			&& transaction->UserIORequest && transaction->UserIORequest->Transaction_list.size() == 1) {
+			neighbors = lb_group_neighbors(transaction->Stream_id, transaction->LPA, beam.read_group_size);
+		}
 		auto shortest_queue = std::numeric_limits<uint64_t>::max();
 		uint64_t selected_queue = 0, candidates = 0, busy_candidates = 0;
 		bool plan_valid = false;
@@ -2646,6 +2703,8 @@ namespace SSD_Components
 					const auto load = use_latency ? phy.Get_die_queued_media_time(target_die)
 						+ (batch ? batch->lb_media_time[index] : 0) : queue;
 					const auto remaining = use_remaining ? phy.Get_lb_remaining_time(target_die) : 0;
+					const long double read_penalty = neighbors.empty() ? 0
+						: static_cast<long double>(beam.read_alpha) * beam.mean_read * neighbors[index];
 					for (unsigned int p = 0; p < domain.Plane_no; ++p) {
 						auto candidate = target_die;
 						candidate.PlaneID = domain.Plane_ids[p];
@@ -2660,12 +2719,12 @@ namespace SSD_Components
 						}
 						const auto media_cost = load + (use_latency ? phy.Estimate_lb_media_time(candidate, Transaction_Type::WRITE) : 0);
 						const auto penalty = use_space ? phy.lb_space.Penalty(plane.Get_free_block_pool_size()) : 0;
-						if (use_space) consider(without_space, candidate, index, media_cost + remaining);
+						if (use_space) consider(without_space, candidate, index, media_cost + remaining + read_penalty);
 						if (use_remaining) {
 							busy_candidates += remaining > 0;
-							consider(without_remaining, candidate, index, media_cost + penalty);
+							consider(without_remaining, candidate, index, media_cost + penalty + read_penalty);
 						}
-						if (consider(best, candidate, index, media_cost + remaining + penalty)) selected_queue = queue;
+						if (consider(best, candidate, index, media_cost + remaining + penalty + read_penalty)) selected_queue = queue;
 						shortest_queue = std::min(shortest_queue, queue);
 						++candidates;
 					}
@@ -2674,6 +2733,10 @@ namespace SSD_Components
 		}
 		if (candidates) {
 			transaction->Address = best.address;
+			if (!neighbors.empty()) {
+				++beam.single_pages;
+				beam.single_group_pairs += neighbors[best.die];
+			}
 			const auto differs = [&](const Choice& other) {
 				return best.die != other.die || best.address.PlaneID != other.address.PlaneID;
 			};

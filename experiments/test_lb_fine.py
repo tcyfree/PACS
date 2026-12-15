@@ -160,6 +160,55 @@ class LoadBalancingTest(unittest.TestCase):
                 self.assertEqual(counters['Under_Threshold_Candidates'], 2048 * 8 * 16)
                 self.assertEqual(counters['Plane_Candidates_Evaluated'], 2048 * 8 * 16)
 
+    def test_logical_read_groups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            v2, v3 = 'lb-fine-space-req-ra-v2', 'lb-fine-space-req-ra-v3'
+            condition = 'PT0_RT0'
+            snapshot_configs(root, [condition], fixed_temperature=True, modes=[v2, v3])
+            config = root / 'config'
+            # Build one group via single writes and another via two requests.
+            # Read both back, overwrite both in a single request, then read again.
+            count = 128
+            events = []
+            for i in range(count):
+                base = i * 16
+                events.extend((base + k, 1, 0) for k in range(8))
+                events.extend([(base + 8, 3, 0), (base + 11, 5, 0),
+                               (base, 8, 1), (base + 8, 8, 1), (base, 16, 0),
+                               (base, 8, 1), (base + 8, 8, 1)])
+            trace = root / 'groups.csv'
+            trace.write_text(''.join(f'{i * 100_000_000 + 1} 0 {lpa * 32} {pages * 32} {read}\n'
+                                     for i, (lpa, pages, read) in enumerate(events)))
+            meta = dict(sha256=hashlib.sha256(trace.read_bytes()).hexdigest(),
+                        reads=4 * count, writes=11 * count, write_pages=32 * count)
+
+            def replay(mode, alpha):
+                tree = ET.parse(config / condition / (mode + '.xml'))
+                tree.find('.//LB_Read_Alpha').text = str(alpha)
+                xml = config / condition / f'{mode}-{alpha}.xml'
+                tree.write(xml)
+                return run_case(trace=trace, name=trace.stem, mode=mode, condition=condition, factor='1',
+                                config=xml, workload=config / 'workload.xml', simulator=config / 'MQSim',
+                                trace_tool=config / 'trace_tools', meta=meta, output=root / xml.stem, scratch=root)
+
+            baseline, disabled = replay(v2, 0), replay(v3, 0)
+            for key in ('latency_sum_ns', 'lb_planes', 'read_conflicts', 'gc_executions'):
+                self.assertEqual(disabled[key], baseline[key])
+            self.assertGreater(disabled['lb']['Single_Page_Group_Conflict_Pairs'], 0)
+            self.assertGreater(disabled['lb']['Planned_Group_Conflict_Pairs'], 0)
+            result = replay(v3, 1000000)
+            stats = result['lb']
+            self.assertEqual(stats['Read_Group_Pages'], 8)
+            self.assertEqual(stats['Single_Page_Selections'], 8 * count)
+            self.assertEqual(stats['Single_Page_Group_Conflict_Pairs'], 0)
+            self.assertEqual(stats['Beam_Committed_Requests'], 3 * count)
+            self.assertEqual(stats['Planned_Group_Conflict_Pairs'], 0)
+            # The 16-page requests still have eight *request-level* pairs each.
+            self.assertEqual(stats['Planned_Read_Conflict_Pairs'], 8 * count)
+            self.assertEqual(result['read_conflicts']['Multipage_NAND_Read_Requests'], 4 * count)
+            self.assertEqual(result['read_conflicts']['Multipage_Requests_With_Die_Collision'], 0)
+
     def test_media_time_can_outweigh_queue_length(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

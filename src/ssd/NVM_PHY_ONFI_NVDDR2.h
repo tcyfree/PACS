@@ -154,6 +154,8 @@ namespace SSD_Components
 		struct LB_Beam_Stats {
 			bool read_aware = false;
 			bool use_read_pairs = false;
+			unsigned int read_group_size = 0; // V3 only, in logical pages.
+			uint64_t planned_group_pairs = 0, single_pages = 0, single_group_pairs = 0;
 			double read_alpha = 0;
 			sim_time_type mean_read = 0;
 			uint64_t planned_read_peak_sum = 0;

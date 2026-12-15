@@ -19,7 +19,7 @@ import time
 import traceback
 
 from wl178_replay_case import (BEAM_FIELDS, LB_BEAM_POLICIES, LB_RA_POLICIES, LB_REMAINING_POLICIES, LB_SPACE_POLICIES,
-                               RA_FIELDS, READ_CONFLICT_FIELDS, REMAINING_FIELDS, REPLAY_POLICIES, run_case)
+                               RA_FIELDS, RA_GROUP_FIELDS, READ_CONFLICT_FIELDS, REMAINING_FIELDS, REPLAY_POLICIES, run_case)
 from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
 
@@ -138,6 +138,8 @@ def summary(out, completed, fixed=False, experiment_names=None):
         lb_fields += BEAM_FIELDS + READ_CONFLICT_FIELDS
     if modes.intersection(LB_RA_POLICIES):
         lb_fields += RA_FIELDS
+    if "lb-fine-space-req-ra-v3" in modes:
+        lb_fields += RA_GROUP_FIELDS
 
     def fields_for(family):
         return lb_fields if family == "lb" else space_fields
@@ -320,8 +322,8 @@ def main():
     parser.add_argument("--factors", nargs="+", choices=tuple(FACTORS), help="Select interarrival multipliers for every trace")
     parser.add_argument("--policies", nargs="+", choices=REPLAY_POLICIES,
                         help="Select the policies to replay in a separate experiment")
-    parser.add_argument("--lb-beam-width", type=int, help="Req, Req-RA and Req-RA-V2 beam width (default 4)")
-    parser.add_argument("--lb-read-alpha", type=float, help="Req-RA and Req-RA-V2 future read weight (default 1)")
+    parser.add_argument("--lb-beam-width", type=int, help="Beam width for all Req policies (default 4)")
+    parser.add_argument("--lb-read-alpha", type=float, help="Future read weight for all Req-RA versions (default 1)")
     parser.add_argument("--lb-space-lambda", type=float, help="LB-Fine-Space penalty weight (default 1)")
     parser.add_argument("--lb-space-safe-blocks", type=int, help="LB-Fine-Space free-block threshold (default 100)")
     parser.add_argument("--pacs-space-lambda", type=float, help="PACS-Fine-Space penalty weight (default 1)")

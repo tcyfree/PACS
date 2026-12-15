@@ -246,6 +246,8 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                         ET.SubElement(policy_device, "LB_Fine_Space_Req_RA_Enabled").text = "true"
                         if mode == "lb-fine-space-req-ra-v2":
                             ET.SubElement(policy_device, "LB_Fine_Space_Req_RA_V2_Enabled").text = "true"
+                        elif mode == "lb-fine-space-req-ra-v3":
+                            ET.SubElement(policy_device, "LB_Fine_Space_Req_RA_V3_Enabled").text = "true"
                         ET.SubElement(policy_device, "LB_Read_Alpha").text = str(lb_read_alpha)
                     ET.SubElement(policy_device, family + "_Space_Lambda").text = str(weight)
                     ET.SubElement(policy_device, family + "_Space_Safe_Blocks").text = str(safe)

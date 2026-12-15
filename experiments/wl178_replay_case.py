@@ -26,11 +26,14 @@ PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine', 'pacs-fine-sp
 LB_POLICIES = {'lb': 'LB', 'lb-avg': 'LB-Avg', 'lb-fine': 'LB-Fine',
                'lb-fine-space': 'LB-Fine-Space', 'lb-fine-space-r': 'LB-Fine-Space-R',
                'lb-fine-space-req': 'LB-Fine-Space-Req', 'lb-fine-space-req-ra': 'LB-Fine-Space-Req-RA',
-               'lb-fine-space-req-ra-v2': 'LB-Fine-Space-Req-RA-V2'}
-LB_RA_POLICIES = ('lb-fine-space-req-ra', 'lb-fine-space-req-ra-v2')
+               'lb-fine-space-req-ra-v2': 'LB-Fine-Space-Req-RA-V2',
+               'lb-fine-space-req-ra-v3': 'LB-Fine-Space-Req-RA-V3'}
+LB_RA_POLICIES = ('lb-fine-space-req-ra', 'lb-fine-space-req-ra-v2', 'lb-fine-space-req-ra-v3')
 LB_BEAM_POLICIES = ('lb-fine-space-req', *LB_RA_POLICIES)
 LB_REMAINING_POLICIES = ('lb-fine-space-r', *LB_BEAM_POLICIES)
 RA_FIELDS = ('Read_Alpha', 'Future_Mean_Read_ns', 'Planned_Read_Peak_Sum', 'Planned_Read_Conflict_Pairs')
+RA_GROUP_FIELDS = ('Read_Group_Pages', 'Planned_Group_Conflict_Pairs', 'Single_Page_Selections',
+                   'Single_Page_Group_Conflict_Pairs')
 READ_CONFLICT_FIELDS = ('Multipage_NAND_Read_Requests', 'Multipage_Requests_With_Die_Collision',
                         'Multipage_Read_Die_Collision_Percent')
 LB_SPACE_POLICIES = ('lb-fine-space', *LB_REMAINING_POLICIES)
@@ -416,6 +419,14 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
                 minimum = counters['Planned_Read_Peak_Sum'] - counters['Beam_Planned_Requests']
                 if not minimum <= counters['Planned_Read_Conflict_Pairs'] <= transactions * (transactions - 1) // 2:
                     raise ValueError('Invalid planned read conflict pairs')
+        if mode == 'lb-fine-space-req-ra-v3':
+            counters.update({tag: int(lb.findtext(tag)) for tag in RA_GROUP_FIELDS})
+            _expect(counters['Read_Group_Pages'], 8, 'Logical read group size')
+            singles = counters['Single_Page_Selections']
+            if not (0 <= singles <= counters['Write_Pages'] - counters['Beam_Pages']
+                    and 0 <= counters['Single_Page_Group_Conflict_Pairs'] <= 7 * singles
+                    and 0 <= counters['Planned_Group_Conflict_Pairs'] <= 7 * (transactions - singles)):
+                raise ValueError('Invalid V3 logical group conflict counts')
         policy['lb'] = counters
     if pacs is not None or lb is not None:
         family = 'PACS' if pacs is not None else 'LB'
@@ -539,6 +550,8 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
             'LB-Fine-Space-Req-RA configuration')
     _expect(device.findtext('LB_Fine_Space_Req_RA_V2_Enabled', 'false'), str(mode == 'lb-fine-space-req-ra-v2').lower(),
             'LB-Fine-Space-Req-RA-V2 configuration')
+    _expect(device.findtext('LB_Fine_Space_Req_RA_V3_Enabled', 'false'), str(mode == 'lb-fine-space-req-ra-v3').lower(),
+            'LB-Fine-Space-Req-RA-V3 configuration')
     _expect(device.findtext('PACS_Fine_Space_Enabled', 'false'), str(mode == 'pacs-fine-space').lower(),
             'PACS-Fine-Space configuration')
     if mode not in PACS_POLICIES:
