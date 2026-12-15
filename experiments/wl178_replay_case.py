@@ -25,10 +25,12 @@ AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine', 'pacs-fine-space': 'PACS-Fine-Space'}
 LB_POLICIES = {'lb': 'LB', 'lb-avg': 'LB-Avg', 'lb-fine': 'LB-Fine',
                'lb-fine-space': 'LB-Fine-Space', 'lb-fine-space-r': 'LB-Fine-Space-R',
-               'lb-fine-space-req': 'LB-Fine-Space-Req', 'lb-fine-space-req-ra': 'LB-Fine-Space-Req-RA'}
-LB_BEAM_POLICIES = ('lb-fine-space-req', 'lb-fine-space-req-ra')
+               'lb-fine-space-req': 'LB-Fine-Space-Req', 'lb-fine-space-req-ra': 'LB-Fine-Space-Req-RA',
+               'lb-fine-space-req-ra-v2': 'LB-Fine-Space-Req-RA-V2'}
+LB_RA_POLICIES = ('lb-fine-space-req-ra', 'lb-fine-space-req-ra-v2')
+LB_BEAM_POLICIES = ('lb-fine-space-req', *LB_RA_POLICIES)
 LB_REMAINING_POLICIES = ('lb-fine-space-r', *LB_BEAM_POLICIES)
-RA_FIELDS = ('Read_Alpha', 'Future_Mean_Read_ns', 'Planned_Read_Peak_Sum')
+RA_FIELDS = ('Read_Alpha', 'Future_Mean_Read_ns', 'Planned_Read_Peak_Sum', 'Planned_Read_Conflict_Pairs')
 READ_CONFLICT_FIELDS = ('Multipage_NAND_Read_Requests', 'Multipage_Requests_With_Die_Collision',
                         'Multipage_Read_Die_Collision_Percent')
 LB_SPACE_POLICIES = ('lb-fine-space', *LB_REMAINING_POLICIES)
@@ -398,14 +400,22 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
                     raise ValueError('Invalid multipage NAND read collision counts')
                 percent = 100 * collisions / total if total else None
                 policy['read_conflicts'] = dict(zip(READ_CONFLICT_FIELDS, (total, collisions, percent)))
-        if mode == 'lb-fine-space-req-ra':
+        if mode in LB_RA_POLICIES:
             counters['Read_Alpha'] = float(lb.findtext('Read_Alpha'))
             _expect(counters['Read_Alpha'], float(device.findtext('LB_Read_Alpha', '1')), 'Read weight')
             for tag in RA_FIELDS[1:]:
+                # Original RA archives predate pair counters.
+                if tag == 'Planned_Read_Conflict_Pairs' and mode == 'lb-fine-space-req-ra' and lb.find(tag) is None:
+                    continue
                 counters[tag] = int(lb.findtext(tag))
             if not (counters['Future_Mean_Read_ns'] > 0 and
                     counters['Beam_Planned_Requests'] <= counters['Planned_Read_Peak_Sum'] <= transactions):
                 raise ValueError('Invalid future read estimates')
+            if 'Planned_Read_Conflict_Pairs' in counters:
+                # Each plan's busiest die alone contributes at least peak - 1 pairs.
+                minimum = counters['Planned_Read_Peak_Sum'] - counters['Beam_Planned_Requests']
+                if not minimum <= counters['Planned_Read_Conflict_Pairs'] <= transactions * (transactions - 1) // 2:
+                    raise ValueError('Invalid planned read conflict pairs')
         policy['lb'] = counters
     if pacs is not None or lb is not None:
         family = 'PACS' if pacs is not None else 'LB'
@@ -525,8 +535,10 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
             'LB-Fine-Space-R configuration')
     _expect(device.findtext('LB_Fine_Space_Req_Enabled', 'false'), str(mode in LB_BEAM_POLICIES).lower(),
             'LB-Fine-Space-Req configuration')
-    _expect(device.findtext('LB_Fine_Space_Req_RA_Enabled', 'false'), str(mode == 'lb-fine-space-req-ra').lower(),
+    _expect(device.findtext('LB_Fine_Space_Req_RA_Enabled', 'false'), str(mode in LB_RA_POLICIES).lower(),
             'LB-Fine-Space-Req-RA configuration')
+    _expect(device.findtext('LB_Fine_Space_Req_RA_V2_Enabled', 'false'), str(mode == 'lb-fine-space-req-ra-v2').lower(),
+            'LB-Fine-Space-Req-RA-V2 configuration')
     _expect(device.findtext('PACS_Fine_Space_Enabled', 'false'), str(mode == 'pacs-fine-space').lower(),
             'PACS-Fine-Space configuration')
     if mode not in PACS_POLICIES:

@@ -18,7 +18,7 @@ import tempfile
 import time
 import traceback
 
-from wl178_replay_case import (BEAM_FIELDS, LB_BEAM_POLICIES, LB_REMAINING_POLICIES, LB_SPACE_POLICIES,
+from wl178_replay_case import (BEAM_FIELDS, LB_BEAM_POLICIES, LB_RA_POLICIES, LB_REMAINING_POLICIES, LB_SPACE_POLICIES,
                                RA_FIELDS, READ_CONFLICT_FIELDS, REMAINING_FIELDS, REPLAY_POLICIES, run_case)
 from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
@@ -136,7 +136,7 @@ def summary(out, completed, fixed=False, experiment_names=None):
         lb_fields += REMAINING_FIELDS
     if modes.intersection(LB_BEAM_POLICIES):
         lb_fields += BEAM_FIELDS + READ_CONFLICT_FIELDS
-    if "lb-fine-space-req-ra" in modes:
+    if modes.intersection(LB_RA_POLICIES):
         lb_fields += RA_FIELDS
 
     def fields_for(family):
@@ -320,8 +320,8 @@ def main():
     parser.add_argument("--factors", nargs="+", choices=tuple(FACTORS), help="Select interarrival multipliers for every trace")
     parser.add_argument("--policies", nargs="+", choices=REPLAY_POLICIES,
                         help="Select the policies to replay in a separate experiment")
-    parser.add_argument("--lb-beam-width", type=int, help="Req and Req-RA beam width (default 4)")
-    parser.add_argument("--lb-read-alpha", type=float, help="Req-RA future read weight (default 1)")
+    parser.add_argument("--lb-beam-width", type=int, help="Req, Req-RA and Req-RA-V2 beam width (default 4)")
+    parser.add_argument("--lb-read-alpha", type=float, help="Req-RA and Req-RA-V2 future read weight (default 1)")
     parser.add_argument("--lb-space-lambda", type=float, help="LB-Fine-Space penalty weight (default 1)")
     parser.add_argument("--lb-space-safe-blocks", type=int, help="LB-Fine-Space free-block threshold (default 100)")
     parser.add_argument("--pacs-space-lambda", type=float, help="PACS-Fine-Space penalty weight (default 1)")
@@ -334,13 +334,13 @@ def main():
                         help="Replay every nonempty non-YCSB trace file, with --jobs distinct traces in parallel")
     args = parser.parse_args()
     if args.lb_read_alpha is not None:
-        if "lb-fine-space-req-ra" not in (args.policies or ()):
-            parser.error("--lb-read-alpha requires --policies lb-fine-space-req-ra")
+        if not set(LB_RA_POLICIES).intersection(args.policies or ()):
+            parser.error("--lb-read-alpha requires --policies " + " or ".join(LB_RA_POLICIES))
         if not math.isfinite(args.lb_read_alpha) or args.lb_read_alpha < 0:
             parser.error("--lb-read-alpha must be finite and nonnegative")
     if args.lb_beam_width is not None:
         if not set(LB_BEAM_POLICIES).intersection(args.policies or ()):
-            parser.error("--lb-beam-width requires --policies lb-fine-space-req or lb-fine-space-req-ra")
+            parser.error("--lb-beam-width requires --policies " + " or ".join(LB_BEAM_POLICIES))
         if not 1 <= args.lb_beam_width <= 2**32 - 1:
             parser.error("--lb-beam-width must be a positive unsigned integer")
     if ((args.lb_space_lambda is not None or args.lb_space_safe_blocks is not None)

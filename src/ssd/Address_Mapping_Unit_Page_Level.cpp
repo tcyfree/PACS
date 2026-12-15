@@ -1661,6 +1661,7 @@ namespace SSD_Components
 			// Future reads are a layout estimate, independent of the write clocks.
 			std::vector<std::size_t> read_pages;
 			std::size_t read_peak = 0;
+			uint64_t read_pairs = 0;
 			sim_time_type peak = 0;
 			long double penalty = 0;
 			std::size_t path = 0;
@@ -1761,7 +1762,11 @@ namespace SSD_Components
 					// Score every extension before pruning. Only retained children need a counter update.
 					auto score = peak + penalty / depth;
 					if (read_weight > 0) {
-						score += read_weight * std::max(state.read_peak, state.read_pages[lane.die] + 1);
+						// A new page forms one pair with every earlier page on this die.
+						const auto prior = state.read_pages[lane.die];
+						const auto read_units = stats.use_read_pairs ? state.read_pairs + prior
+							: std::max(state.read_peak, prior + 1);
+						score += read_weight * read_units;
 					}
 					children.push_back({i, j, finish, peak, penalty, score,
 						lane.die != die_index(original), lane.base.PlaneID != original.PlaneID});
@@ -1782,6 +1787,7 @@ namespace SSD_Components
 				state.path = history.size() - 1;
 				state.die[lane.die] = choice.finish;
 				if (stats.read_aware) {
+					state.read_pairs += state.read_pages[lane.die];
 					state.read_peak = std::max(state.read_peak, ++state.read_pages[lane.die]);
 				}
 				state.peak = choice.peak;
@@ -1797,6 +1803,7 @@ namespace SSD_Components
 		}
 		++stats.planned;
 		stats.planned_read_peak_sum += beam.front().read_peak;
+		stats.planned_read_conflict_pairs += beam.front().read_pairs;
 		return plan;
 	}
 

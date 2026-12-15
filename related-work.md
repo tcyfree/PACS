@@ -491,6 +491,31 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 
 实际读冲突来自 `Workload_Intensity/Read_Performance`。`Multipage_Read_Die_Collision_Percent` 表示至少有两个 NAND 读页落在同一 Die 的多页读请求数除以多页 NAND 读请求总数，再乘 100。没有多页读请求或关闭负载统计时该比例留空。读写延迟见 `latency-summary.csv`。
 
+## LB-Fine-Space-Req-RA-V2
+
+V2 只改变 Req-RA 的未来读评分。对同一写请求的每个候选前缀，按物理 Die 统计已分配页数，计算同 Die 的无序页对数。令 \(P_i\) 为包含 λ 的空间惩罚，评分为
+
+\[
+J_k=\max_{i\le k} T_i^W+\frac{1}{k}\sum_{i=1}^k P_i
++\alpha\,\bar t_{\mathrm{READ}}\sum_d \frac{n_d^{(k)}(n_d^{(k)}-1)}{2}.
+\]
+
+当前路径已有 \(C\) 对冲突时，向 Die \(d\) 增加一页会得到 \(C+n_d\) 对。每层剪枝前按此值评分，保留路径后才更新计数。每次扩展的读项计算为 \(O(1)\)。例如，布局 [3,3,2] 和 [3,2,1,1,1] 的峰值均为 3，但分别产生 7 和 4 对冲突。该项只影响排序，不计入写入时钟或实际读取耗时。计数在每个写请求开始时清零，不考虑跨请求邻页，也不按页数归一化。大请求的惩罚可能随页数呈二次增长。
+
+手工 XML 在 Req-RA 配置上增加 `LB_Fine_Space_Req_RA_V2_Enabled=true`。默认 Beam Width 为 4，α 为 1。α 为 0 时与 Req 同分、同序。原有补读介质延迟、在途剩余时间、空间惩罚、GC 限写和回退逻辑不变。以下命令用同一条 trace 对照两版 RA。
+
+```bash
+for alpha in 1 2 4; do
+  python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+    --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 --trace 1707_6 --factors 0.01 \
+    --policies lb-fine-space-req-ra lb-fine-space-req-ra-v2 \
+    --lb-beam-width 4 --lb-read-alpha "$alpha" --jobs 1 \
+    --output "../outputs/wl178-req-ra-v2-check/alpha$alpha"
+done
+```
+
+两版 RA 都在结果 XML、`metrics.json` 和 `lb-space-summary.csv` 中输出 `Planned_Read_Conflict_Pairs`。它累计每个完整写计划中最终入选路径的冲突对数，包含提交时回退的计划，不统计被剪枝路径。除以 `Beam_Planned_Requests` 可得每个计划的平均冲突对数。实际多页读请求的冲突率仍看 `Multipage_Read_Die_Collision_Percent`。
+
 ## LEPA
 
 LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写、擦除事务估计 die 负载。它先按 CWD 找静态目标，在达到一个编程时延的负载差时选择负载最低的可用 die，再按该 die 的写 plane 指针选 plane。

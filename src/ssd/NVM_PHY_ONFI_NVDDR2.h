@@ -153,9 +153,11 @@ namespace SSD_Components
 		Plane_Space_Pressure lb_space;
 		struct LB_Beam_Stats {
 			bool read_aware = false;
+			bool use_read_pairs = false;
 			double read_alpha = 0;
 			sim_time_type mean_read = 0;
 			uint64_t planned_read_peak_sum = 0;
+			uint64_t planned_read_conflict_pairs = 0;
 			unsigned int width = 0; // Zero for policies without request planning.
 			uint64_t requests = 0, planned = 0, committed = 0, pages = 0, expansions = 0, changes = 0;
 		} lb_beam;

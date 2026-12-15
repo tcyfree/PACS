@@ -45,7 +45,8 @@ class LoadBalancingTest(unittest.TestCase):
             root = Path(directory)
             mode, condition = 'lb-fine-space-req', 'PT0_RT0'
             ra = 'lb-fine-space-req-ra'
-            snapshot_configs(root, [condition], fixed_temperature=True, modes=[mode, ra, 'lb-fine-space-r'])
+            v2 = 'lb-fine-space-req-ra-v2'
+            snapshot_configs(root, [condition], fixed_temperature=True, modes=[mode, ra, v2, 'lb-fine-space-r'])
             config = root / 'config'
             self.assertEqual(ET.parse(config / condition / (mode + '.xml')).findtext('.//LB_Beam_Width'), '4')
             self.assertEqual(float(ET.parse(config / condition / (ra + '.xml')).findtext('.//LB_Read_Alpha')), 1)
@@ -55,13 +56,13 @@ class LoadBalancingTest(unittest.TestCase):
                 if isolated_rate is not None:
                     tree.find('.//Channel_Transfer_Rate').text = str(isolated_rate)
                 tree.find('.//Preconditioning_Physical_Page_Occupancy_Percentage').text = '94'
-                if policy == ra:
+                if policy in (ra, v2):
                     node = tree.find('.//LB_Read_Alpha')
                     if alpha is None:
                         tree.find('.//Device_Parameter_Set').remove(node)
                     else:
                         node.text = str(alpha)
-                if policy in (mode, ra):
+                if policy in (mode, ra, v2):
                     node = tree.find('.//LB_Beam_Width')
                     if width is None:
                         tree.find('.//Device_Parameter_Set').remove(node)
@@ -122,6 +123,26 @@ class LoadBalancingTest(unittest.TestCase):
             self.assertEqual(spread['lb']['Planned_Read_Peak_Sum'], 2048)
             self.assertEqual(spread['lb']['Beam_Committed_Requests'], 2048)
             self.assertGreater(zero['lb']['Planned_Read_Peak_Sum'], 2048)
+            # Pair scoring changes pruning, but alpha=0 must preserve the Req path
+            # and still measure the same layout as RA with its weight disabled.
+            inactive = replay(8, policy=v2, alpha=0)
+            for key in ('lb', 'latency_sum_ns', 'lb_planes', 'gc_executions'):
+                self.assertEqual(inactive[key], zero[key])
+            # Ten pages on eight dies can have peak 2 with either 2 or more
+            # pairs. The two policies distinguish these layouts differently.
+            peak_only = replay(10, policy=ra)['lb']
+            pairs = replay(10, policy=v2)['lb']
+            self.assertEqual(pairs['Read_Alpha'], 1)
+            self.assertEqual(pairs['Beam_Expansions'], peak_only['Beam_Expansions'])
+            self.assertEqual(pairs['Planned_Read_Peak_Sum'], peak_only['Planned_Read_Peak_Sum'])
+            self.assertLess(pairs['Planned_Read_Conflict_Pairs'], peak_only['Planned_Read_Conflict_Pairs'])
+            # At width 1 a large weight forces a balanced prefix at each depth.
+            # With 24 pages, each of 8 dies contributes C(3,2)=3 pairs.
+            for pages, peak, conflicts in ((8, 1, 0), (24, 3, 24)):
+                balanced = replay(pages, width=1, policy=v2, alpha=1000000)['lb']
+                self.assertEqual(balanced['Beam_Committed_Requests'], 2048)
+                self.assertEqual(balanced['Planned_Read_Peak_Sum'], 2048 * peak)
+                self.assertEqual(balanced['Planned_Read_Conflict_Pairs'], 2048 * conflicts)
             implicit = replay(8, width=None, stats=False)
             for key in ('lb', 'latency_sum_ns', 'lb_planes'):
                 self.assertEqual(default[key], implicit[key])

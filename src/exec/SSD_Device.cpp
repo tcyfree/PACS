@@ -84,6 +84,9 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		if (parameters->LB_Fine_Space_Req_RA_Enabled && !parameters->LB_Fine_Space_Req_Enabled) {
 			throw std::invalid_argument("LB-Fine-Space-Req-RA requires LB_Fine_Space_Req_Enabled");
 		}
+		if (parameters->LB_Fine_Space_Req_RA_V2_Enabled && !parameters->LB_Fine_Space_Req_RA_Enabled) {
+			throw std::invalid_argument("LB-Fine-Space-Req-RA-V2 requires LB_Fine_Space_Req_RA_Enabled");
+		}
 		const bool pacs_space = parameters->PACS_Fine_Space_Enabled;
 		if (pacs_space && (!parameters->PACS_Enabled || !parameters->PACS_Adaptive.enabled
 			|| parameters->PACS_Adaptive.use_average_latency || parameters->PACS_Request_Level_Enabled)) {
@@ -628,6 +631,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			if (parameters->LB_Fine_Space_Req_RA_Enabled) {
 				auto& beam = phy->lb_beam;
 				beam.read_aware = true;
+				beam.use_read_pairs = parameters->LB_Fine_Space_Req_RA_V2_Enabled;
 				beam.read_alpha = parameters->LB_Read_Alpha;
 				beam.mean_read = formula_model && temperature_manager && temperature_manager->Is_fixed()
 					? formula_model->Average_same_temperature_read() : pacs_adaptive.average_read_latency;

@@ -421,7 +421,8 @@ namespace SSD_Components {
 		if (LB_enabled()) {
 			xmlwriter.Write_open_tag("LB");
 			const bool average = lb_mode == LB_Mode::AVERAGE;
-			xmlwriter.Write_attribute_string("Policy", lb_beam.read_aware ? "LB-Fine-Space-Req-RA"
+			xmlwriter.Write_attribute_string("Policy", lb_beam.use_read_pairs ? "LB-Fine-Space-Req-RA-V2"
+				: lb_beam.read_aware ? "LB-Fine-Space-Req-RA"
 				: lb_beam.width ? "LB-Fine-Space-Req" : LB_remaining_enabled() ? "LB-Fine-Space-R"
 				: LB_space_enabled() ? "LB-Fine-Space" : average ? "LB-Avg" : LB_fine_enabled() ? "LB-Fine" : "LB");
 			xmlwriter.Write_attribute_string("Write_Pages", std::to_string(lb_write_pages));
@@ -439,6 +440,7 @@ namespace SSD_Components {
 				xmlwriter.Write_attribute_double("Read_Alpha", lb_beam.read_alpha);
 				xmlwriter.Write_attribute_string("Future_Mean_Read_ns", std::to_string(lb_beam.mean_read));
 				xmlwriter.Write_attribute_string("Planned_Read_Peak_Sum", std::to_string(lb_beam.planned_read_peak_sum));
+				xmlwriter.Write_attribute_string("Planned_Read_Conflict_Pairs", std::to_string(lb_beam.planned_read_conflict_pairs));
 			}
 			if (lb_beam.width) {
 				xmlwriter.Write_attribute_string("Beam_Width", std::to_string(lb_beam.width));

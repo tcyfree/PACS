@@ -10,8 +10,9 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from wl178_replay_case import (AVERAGE_LATENCY_FLAG, LB_BEAM_POLICIES, LB_POLICIES, LB_REMAINING_POLICIES, LB_SPACE_POLICIES,
-                               PACS_EXACT_MODEL, PACS_POLICIES, coefficient_files, exact_average_latencies)
+from wl178_replay_case import (AVERAGE_LATENCY_FLAG, LB_BEAM_POLICIES, LB_POLICIES, LB_RA_POLICIES,
+                               LB_REMAINING_POLICIES, LB_SPACE_POLICIES, PACS_EXACT_MODEL, PACS_POLICIES,
+                               coefficient_files, exact_average_latencies)
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -239,10 +240,12 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                             raise ValueError("LB beam width must be a positive unsigned integer")
                         ET.SubElement(policy_device, "LB_Fine_Space_Req_Enabled").text = "true"
                         ET.SubElement(policy_device, "LB_Beam_Width").text = str(lb_beam_width)
-                    if mode == "lb-fine-space-req-ra":
+                    if mode in LB_RA_POLICIES:
                         if not math.isfinite(lb_read_alpha) or lb_read_alpha < 0:
                             raise ValueError("LB read alpha must be finite and nonnegative")
                         ET.SubElement(policy_device, "LB_Fine_Space_Req_RA_Enabled").text = "true"
+                        if mode == "lb-fine-space-req-ra-v2":
+                            ET.SubElement(policy_device, "LB_Fine_Space_Req_RA_V2_Enabled").text = "true"
                         ET.SubElement(policy_device, "LB_Read_Alpha").text = str(lb_read_alpha)
                     ET.SubElement(policy_device, family + "_Space_Lambda").text = str(weight)
                     ET.SubElement(policy_device, family + "_Space_Safe_Blocks").text = str(safe)
