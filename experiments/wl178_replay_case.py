@@ -23,7 +23,10 @@ READ_COEFFICIENTS = 'PACS_Read_Coefficients_File'
 PROGRAM_COEFFICIENTS = 'PACS_Program_Coefficients_File'
 AVERAGE_LATENCY_FLAG = 'PACS_Use_Average_Latency'
 PACS_POLICIES = {'pacs-avg': 'PACS-Avg', 'pacs-fine': 'PACS-Fine', 'pacs-fine-space': 'PACS-Fine-Space'}
-LB_POLICIES = {'lb': 'LB', 'lb-avg': 'LB-Avg', 'lb-fine': 'LB-Fine', 'lb-fine-space': 'LB-Fine-Space'}
+LB_POLICIES = {'lb': 'LB', 'lb-avg': 'LB-Avg', 'lb-fine': 'LB-Fine',
+               'lb-fine-space': 'LB-Fine-Space', 'lb-fine-space-r': 'LB-Fine-Space-R'}
+LB_SPACE_POLICIES = ('lb-fine-space', 'lb-fine-space-r')
+REMAINING_FIELDS = ('In_Flight_Candidates', 'Remaining_Changed_Selections')
 REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', *LB_POLICIES, 'qstr-med', 'dlv', 'hsap')
 
 
@@ -189,7 +192,7 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
                        ('Total_Serviced_Write_Requests', writes)]:
         _expect(int(flow.findtext(tag)), count, tag)
     use_average = mode in ('pacs-avg', 'lb-avg')
-    lb_uses_latency = mode in ('lb-avg', 'lb-fine', 'lb-fine-space')
+    lb_uses_latency = mode in LB_POLICIES and mode != 'lb'
     latency_source = 'AVERAGE' if use_average else 'CONFIGURED'
     read_mean = program_mean = None
     if pacs is not None:
@@ -365,11 +368,18 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
             counters['Longer_Queue_Selections'] = int(lb.findtext('Longer_Queue_Selections'))
             if not 0 <= counters['Longer_Queue_Selections'] <= counters['Write_Pages']:
                 raise ValueError(f'Invalid {mode} longer queue count')
+        if mode == 'lb-fine-space-r':
+            for tag in REMAINING_FIELDS:
+                counters[tag] = int(lb.findtext(tag))
+            if not (0 <= counters['Remaining_Changed_Selections'] <= counters['In_Flight_Candidates']
+                    <= counters['Plane_Candidates_Evaluated']
+                    and counters['Remaining_Changed_Selections'] <= counters['Write_Pages']):
+                raise ValueError('Invalid LB-Fine-Space-R remaining time counts')
         policy['lb'] = counters
     if pacs is not None or lb is not None:
         family = 'PACS' if pacs is not None else 'LB'
         report = pacs if pacs is not None else lb
-        use_space = mode in ('lb-fine-space', 'pacs-fine-space')
+        use_space = mode in LB_SPACE_POLICIES or mode == 'pacs-fine-space'
         if use_space:
             if pacs is not None:
                 _expect(policy.get('pacs_write_allocation'), 'PAGE_GREEDY', 'PACS-Fine-Space allocation')
@@ -477,9 +487,11 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
     _expect(device.findtext('HsaP_Enabled', 'false'), str(mode == 'hsap').lower(), 'HsaP configuration')
     _expect(device.findtext('LB_Enabled', 'false'), str(mode in LB_POLICIES).lower(), 'LB configuration')
     _expect(device.findtext('LB_Avg_Enabled', 'false'), str(mode == 'lb-avg').lower(), 'LB-Avg configuration')
-    _expect(device.findtext('LB_Fine_Enabled', 'false'), str(mode in ('lb-fine', 'lb-fine-space')).lower(), 'LB-Fine configuration')
-    _expect(device.findtext('LB_Fine_Space_Enabled', 'false'), str(mode == 'lb-fine-space').lower(),
+    _expect(device.findtext('LB_Fine_Enabled', 'false'), str(mode == 'lb-fine' or mode in LB_SPACE_POLICIES).lower(), 'LB-Fine configuration')
+    _expect(device.findtext('LB_Fine_Space_Enabled', 'false'), str(mode in LB_SPACE_POLICIES).lower(),
             'LB-Fine-Space configuration')
+    _expect(device.findtext('LB_Fine_Space_R_Enabled', 'false'), str(mode == 'lb-fine-space-r').lower(),
+            'LB-Fine-Space-R configuration')
     _expect(device.findtext('PACS_Fine_Space_Enabled', 'false'), str(mode == 'pacs-fine-space').lower(),
             'PACS-Fine-Space configuration')
     if mode not in PACS_POLICIES:

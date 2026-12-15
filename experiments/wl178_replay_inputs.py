@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from wl178_replay_case import (AVERAGE_LATENCY_FLAG, LB_POLICIES, PACS_EXACT_MODEL, PACS_POLICIES,
+from wl178_replay_case import (AVERAGE_LATENCY_FLAG, LB_POLICIES, LB_SPACE_POLICIES, PACS_EXACT_MODEL, PACS_POLICIES,
                                coefficient_files, exact_average_latencies)
 
 
@@ -217,9 +217,9 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     ET.SubElement(policy_device, "LB_Enabled").text = "true"
                     if mode == "lb-avg":
                         ET.SubElement(policy_device, "LB_Avg_Enabled").text = "true"
-                    elif mode in ("lb-fine", "lb-fine-space"):
+                    elif mode == "lb-fine" or mode in LB_SPACE_POLICIES:
                         ET.SubElement(policy_device, "LB_Fine_Enabled").text = "true"
-                if mode in ("pacs-fine-space", "lb-fine-space"):
+                if mode == "pacs-fine-space" or mode in LB_SPACE_POLICIES:
                     if mode == "pacs-fine-space":
                         family, weight, safe = "PACS", pacs_space_lambda, pacs_space_safe_blocks
                     else:
@@ -231,6 +231,8 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     if not isinstance(safe, int) or not trigger < safe <= blocks:
                         raise ValueError(f"{family} safe blocks must be an integer in ({trigger}, {blocks}]")
                     ET.SubElement(policy_device, family + "_Fine_Space_Enabled").text = "true"
+                    if mode == "lb-fine-space-r":
+                        ET.SubElement(policy_device, "LB_Fine_Space_R_Enabled").text = "true"
                     ET.SubElement(policy_device, family + "_Space_Lambda").text = str(weight)
                     ET.SubElement(policy_device, family + "_Space_Safe_Blocks").text = str(safe)
                 filename = mode + ".xml"

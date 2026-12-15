@@ -368,6 +368,46 @@ namespace SSD_Components {
 		return die.Queued_read_time(chip) + die.PACS_queued_program_time + die.LB_queued_erase_time;
 	}
 
+	// Snapshot only the configured model and the already scheduled transfer.
+	// Never read the simulator's actual execution time or event deadline.
+	void NVM_PHY_ONFI_NVDDR2::predict_lb_finish(DieBookKeepingEntry& die, sim_time_type array_start) const
+	{
+		const auto code = die.ActiveCommand->CommandCode;
+		const auto type = is_array_read(code) ? Transaction_Type::READ
+			: (code == CMD_ERASE_BLOCK || code == CMD_ERASE_BLOCK_MULTIPLANE) ? Transaction_Type::ERASE
+			: Transaction_Type::WRITE;
+		sim_time_type duration = 0;
+		for (const auto& page : die.ActiveCommand->Address) {
+			duration = std::max(duration, Estimate_lb_media_time(page, type));
+		}
+		die.LB_predicted_finish = array_start + duration;
+	}
+
+	sim_time_type NVM_PHY_ONFI_NVDDR2::Get_lb_remaining_time(const NVM::FlashMemory::Physical_Page_Address& address) const
+	{
+		const auto& die = bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID];
+		const auto now = Simulator->Time();
+		auto remaining = die.LB_suspended_work;
+		if (die.Free || !die.ActiveCommand) return remaining;
+		if (die.LB_predicted_finish > now) remaining += die.LB_predicted_finish - now;
+		const auto code = die.ActiveCommand->CommandCode;
+		if (code == CMD_READ_PAGE_COPYBACK || code == CMD_READ_PAGE_COPYBACK_MULTIPLANE) {
+			// Copyback still owes a program until the program command replaces this read.
+			sim_time_type program = 0;
+			for (const auto& page : die.ActiveCommand->Address) {
+				program = std::max(program, Estimate_lb_media_time(page, Transaction_Type::WRITE));
+			}
+			remaining += program;
+		}
+		return remaining;
+	}
+
+	void NVM_PHY_ONFI_NVDDR2::Record_lb_remaining(uint64_t busy_candidates, bool changed)
+	{
+		lb_busy_candidates += busy_candidates;
+		lb_remaining_changes += changed;
+	}
+
 	void NVM_PHY_ONFI_NVDDR2::Record_lb_placement(bool redirected, bool longer_queue, uint64_t plane_candidates)
 	{
 		++lb_write_pages;
@@ -381,7 +421,8 @@ namespace SSD_Components {
 		if (LB_enabled()) {
 			xmlwriter.Write_open_tag("LB");
 			const bool average = lb_mode == LB_Mode::AVERAGE;
-			xmlwriter.Write_attribute_string("Policy", LB_space_enabled() ? "LB-Fine-Space" : average ? "LB-Avg" : LB_fine_enabled() ? "LB-Fine" : "LB");
+			xmlwriter.Write_attribute_string("Policy", LB_remaining_enabled() ? "LB-Fine-Space-R"
+				: LB_space_enabled() ? "LB-Fine-Space" : average ? "LB-Avg" : LB_fine_enabled() ? "LB-Fine" : "LB");
 			xmlwriter.Write_attribute_string("Write_Pages", std::to_string(lb_write_pages));
 			xmlwriter.Write_attribute_string("Plane_Candidates_Evaluated", std::to_string(lb_plane_candidates));
 			xmlwriter.Write_attribute_string("Die_Redirections", std::to_string(lb_redirected_pages));
@@ -392,6 +433,10 @@ namespace SSD_Components {
 			}
 			if (LB_space_enabled()) {
 				lb_space.Report(xmlwriter);
+			}
+			if (LB_remaining_enabled()) {
+				xmlwriter.Write_attribute_string("In_Flight_Candidates", std::to_string(lb_busy_candidates));
+				xmlwriter.Write_attribute_string("Remaining_Changed_Selections", std::to_string(lb_remaining_changes));
 			}
 			if (average) {
 				xmlwriter.Write_attribute_string("Average_Read_Latency_ns", std::to_string(average_read_latency));
@@ -863,6 +908,7 @@ namespace SSD_Components {
 				throw std::invalid_argument("NVM_PHY_ONFI_NVDDR2: Unhandled event specified!");
 		}
 
+		if (LB_remaining_enabled()) predict_lb_finish(*dieBKE, chipBKE->Last_transfer_finish_time);
 		if (is_array_read(dieBKE->ActiveCommand->CommandCode)) {
 			dieBKE->PACS_read_start = chipBKE->Last_transfer_finish_time;
 			if (pacs) {
@@ -899,6 +945,7 @@ namespace SSD_Components {
 		const auto capture_array_execution = [&]() {
 			const auto now = Simulator->Time();
 			if (targetChip->Has_dynamic_temperature()) {
+				if (LB_remaining_enabled()) predict_lb_finish(*dieBKE, now);
 				const auto finish = now + dieBKE->ActiveCommand->Execution_time;
 				if (dieBKE->Expected_finish_time != finish) {
 					dieBKE->Expected_finish_time = finish;
@@ -1038,6 +1085,7 @@ namespace SSD_Components {
 			waitingChipBKE->Status = ChipStatus::CMD_IN;
 			waitingChipBKE->Last_transfer_finish_time = Simulator->Time() + this->channels[channel_id]->ProgramCommandTime[waitingBKE->ActiveTransactions.size()];
 			waitingBKE->PACS_program_start = waitingChipBKE->Last_transfer_finish_time;
+			if (LB_remaining_enabled()) predict_lb_finish(*waitingBKE, waitingChipBKE->Last_transfer_finish_time);
 			Simulator->Register_sim_event(Simulator->Time() + this->channels[channel_id]->ProgramCommandTime[waitingBKE->ActiveTransactions.size()],
 				this, waitingBKE, (int)NVDDR2_SimEventType::PROGRAM_COPYBACK_CMD_ADDR_TRANSFERRED);
 			waitingChipBKE->OngoingDieCMDTransfers.push(waitingBKE);
@@ -1082,6 +1130,7 @@ namespace SSD_Components {
 	{
 		ChipBookKeepingEntry *chipBKE = &_my_instance->bookKeepingTable[chip->ChannelID][chip->ChipID];
 		DieBookKeepingEntry *dieBKE = &(chipBKE->Die_book_keeping_records[command->Address[0].DieID]);
+		dieBKE->LB_predicted_finish = T0;
 		if (is_array_read(command->CommandCode)) {
 			// The ready signal ends the array phase even if its estimated latency was longer.
 			dieBKE->PACS_average_read_finish = T0;
@@ -1148,6 +1197,7 @@ namespace SSD_Components {
 				chipBKE->Status = ChipStatus::CMD_IN;
 				chipBKE->Last_transfer_finish_time = Simulator->Time() + _my_instance->channels[chip->ChannelID]->ProgramCommandTime[dieBKE->ActiveTransactions.size()];
 				dieBKE->PACS_program_start = chipBKE->Last_transfer_finish_time;
+				if (_my_instance->LB_remaining_enabled()) _my_instance->predict_lb_finish(*dieBKE, chipBKE->Last_transfer_finish_time);
 				Simulator->Register_sim_event(Simulator->Time() + _my_instance->channels[chip->ChannelID]->ProgramCommandTime[dieBKE->ActiveTransactions.size()],
 					_my_instance, dieBKE, (int)NVDDR2_SimEventType::PROGRAM_COPYBACK_CMD_ADDR_TRANSFERRED);
 				chipBKE->OngoingDieCMDTransfers.push(dieBKE);

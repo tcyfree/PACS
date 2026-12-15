@@ -17,7 +17,7 @@ import tempfile
 import time
 import traceback
 
-from wl178_replay_case import REPLAY_POLICIES, run_case
+from wl178_replay_case import LB_SPACE_POLICIES, REMAINING_FIELDS, REPLAY_POLICIES, run_case
 from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
 
@@ -128,6 +128,10 @@ def summary(out, completed, fixed=False, experiment_names=None):
                     "Deferred_WL_Moved_Pages", "Free_Block_Count", "Min_Free_Block_Count", "Average_Free_Block_Count")
     space_fields = ("Space_Lambda", "Space_Safe_Blocks", "GC_Trigger_Blocks", "Space_Mean_Program_ns",
                     "Under_Threshold_Candidates", "Space_Changed_Selections")
+    has_remaining = any(key[3] == "lb-fine-space-r" for key in completed)
+    def fields_for(family):
+        return space_fields + REMAINING_FIELDS if family == "lb" and has_remaining else space_fields
+
     balance_fields = ("host_write_page_transactions", "plane_write_jfi", "gc_executions", "gc_moved_pages",
                       "deferred_wl_moved_pages", "gc_moved_pages_per_gc", "gc_moved_pages_per_host_write")
     latencies, samples = [], []
@@ -154,14 +158,14 @@ def summary(out, completed, fixed=False, experiment_names=None):
             counters = item.get(family, {})
             balance_rows.setdefault(family, []).append(
                 prefix + tuple(item[key] for key in balance_fields) + (item["latency"]["average_write_latency_ms"],)
-                + tuple(counters.get(key) for key in space_fields))
+                + tuple(counters.get(key) for key in fields_for(family)))
         latencies.append(prefix + (item["reads"], item["writes"]) + tuple(item["latency"][key] for key in METRICS) + extra)
     extra_labels = ("gc_executions", "nand_read_pages", "nand_reads_without_pt", "cross_temperature_read_ratio_known_pt",
                     "final_cross_temperature_valid_page_ratio") if fixed else ()
     for family, rows in plane_rows.items():
         write_csv(out / f"{family}-plane-stats.csv", (*labels, *fixed_labels, *plane_fields), rows)
         write_csv(out / f"{family}-space-summary.csv", (*labels, *fixed_labels, *balance_fields,
-                                                  "average_write_latency_ms", *space_fields), balance_rows[family])
+                                                  "average_write_latency_ms", *fields_for(family)), balance_rows[family])
     write_csv(out / "latency-summary.csv", (*labels, *fixed_labels, "reads", "writes", *METRICS, *extra_labels), latencies)
     if fixed:
         write_csv(out / "cross-temperature-valid-pages.csv", (*labels, *fixed_labels, *sample_fields), samples)
@@ -318,8 +322,8 @@ def main():
                         help="Replay every nonempty non-YCSB trace file, with --jobs distinct traces in parallel")
     args = parser.parse_args()
     if ((args.lb_space_lambda is not None or args.lb_space_safe_blocks is not None)
-            and "lb-fine-space" not in (args.policies or ())):
-        parser.error("LB space options require --policies lb-fine-space")
+            and not set(LB_SPACE_POLICIES).intersection(args.policies or ())):
+        parser.error("LB space options require --policies lb-fine-space or lb-fine-space-r")
     if ((args.pacs_space_lambda is not None or args.pacs_space_safe_blocks is not None)
             and "pacs-fine-space" not in (args.policies or ())):
         parser.error("PACS space options require --policies pacs-fine-space")

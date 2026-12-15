@@ -2422,15 +2422,22 @@ namespace SSD_Components
 		const bool use_space = phy.LB_space_enabled();
 		const auto original = transaction->Address;
 		const auto original_die = die_index(original);
-		auto best = original;
-		auto best_die = original_die;
+		const bool use_remaining = phy.LB_remaining_enabled();
 		auto shortest_queue = std::numeric_limits<uint64_t>::max();
-		long double best_cost = 0;
-		// Compare against LB-Fine on the same queue and frontier snapshot for diagnostics only.
-		auto fine_die = original_die;
-		auto fine_plane = original.PlaneID;
-		uint64_t fine_cost = 0;
-		uint64_t selected_queue = 0, candidates = 0;
+		uint64_t selected_queue = 0, candidates = 0, busy_candidates = 0;
+		struct Choice {
+			Physical_Page_Address address;
+			std::size_t die;
+			long double cost;
+		};
+		Choice best{original, original_die, 0}, without_space = best, without_remaining = best;
+		// Apply identical CWDP tie-breaking to the decision and its diagnostics.
+		const auto consider = [&](Choice& choice, const Physical_Page_Address& page, std::size_t index, long double cost) {
+			const bool prefer = index == choice.die ? page.PlaneID == original.PlaneID : index == original_die;
+			if (candidates && !(cost < choice.cost || (cost == choice.cost && prefer))) return false;
+			choice = {page, index, cost};
+			return true;
+		};
 		for (unsigned int channel = 0; channel < domain.Channel_no; ++channel) {
 			for (unsigned int chip = 0; chip < domain.Chip_no; ++chip) {
 				for (unsigned int die = 0; die < domain.Die_no; ++die) {
@@ -2440,6 +2447,7 @@ namespace SSD_Components
 					const auto queue = phy.Get_die_queue_length(target_die) + (batch ? batch->lb_transactions[index] : 0);
 					const auto load = use_latency ? phy.Get_die_queued_media_time(target_die)
 						+ (batch ? batch->lb_media_time[index] : 0) : queue;
+					const auto remaining = use_remaining ? phy.Get_lb_remaining_time(target_die) : 0;
 					for (unsigned int p = 0; p < domain.Plane_no; ++p) {
 						auto candidate = target_die;
 						candidate.PlaneID = domain.Plane_ids[p];
@@ -2449,37 +2457,27 @@ namespace SSD_Components
 						auto& plane = *block_manager->Get_plane_bookkeeping_entry(candidate);
 						set_current_write_page(candidate, plane, transaction->Stream_id);
 						const auto media_cost = load + (use_latency ? phy.Estimate_lb_media_time(candidate, Transaction_Type::WRITE) : 0);
-						long double cost = media_cost;
-						if (use_space) {
-							const bool prefer = index == fine_die ? candidate.PlaneID == original.PlaneID : index == original_die;
-							if (!candidates || media_cost < fine_cost || (media_cost == fine_cost && prefer)) {
-								fine_cost = media_cost;
-								fine_die = index;
-								fine_plane = candidate.PlaneID;
-							}
-							// Space pressure affects ranking only. It is never queued as NAND service time.
-							cost += phy.lb_space.Penalty(plane.Get_free_block_pool_size());
+						const auto penalty = use_space ? phy.lb_space.Penalty(plane.Get_free_block_pool_size()) : 0;
+						if (use_space) consider(without_space, candidate, index, media_cost + remaining);
+						if (use_remaining) {
+							busy_candidates += remaining > 0;
+							consider(without_remaining, candidate, index, media_cost + penalty);
 						}
-						++candidates;
+						if (consider(best, candidate, index, media_cost + remaining + penalty)) selected_queue = queue;
 						shortest_queue = std::min(shortest_queue, queue);
-						// On ties prefer the CWDP die, then its plane number within the winning die.
-						const bool prefer_cwdp = index == best_die ? candidate.PlaneID == original.PlaneID : index == original_die;
-						if (candidates == 1 || cost < best_cost || (cost == best_cost && prefer_cwdp)) {
-							best = candidate;
-							best_die = index;
-							best_cost = cost;
-							selected_queue = queue;
-						}
+						++candidates;
 					}
 				}
 			}
 		}
 		if (candidates) {
-			transaction->Address = best;
-			if (use_space && (best_die != fine_die || best.PlaneID != fine_plane)) {
-				phy.lb_space.Record_change();
-			}
-			phy.Record_lb_placement(best_die != original_die, selected_queue > shortest_queue, candidates);
+			transaction->Address = best.address;
+			const auto differs = [&](const Choice& other) {
+				return best.die != other.die || best.address.PlaneID != other.address.PlaneID;
+			};
+			if (use_space && differs(without_space)) phy.lb_space.Record_change();
+			if (use_remaining) phy.Record_lb_remaining(busy_candidates, differs(without_remaining));
+			phy.Record_lb_placement(best.die != original_die, selected_queue > shortest_queue, candidates);
 		}
 	}
 

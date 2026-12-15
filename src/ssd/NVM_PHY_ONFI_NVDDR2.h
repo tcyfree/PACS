@@ -48,6 +48,7 @@ namespace SSD_Components
 		sim_time_type PACS_queued_average_read_time = 0;
 		sim_time_type PACS_queued_program_time = 0;
 		sim_time_type LB_queued_erase_time = 0;
+		sim_time_type LB_predicted_finish = T0, LB_suspended_work = 0;
 		sim_time_type PACS_queued_average_program_time = 0;
 		using Temperature_Read_Times = std::array<sim_time_type, NVM::FlashMemory::nand_temperature_count>;
 		struct Queued_Read_Page {
@@ -74,6 +75,8 @@ namespace SSD_Components
 		void PrepareSuspend()
 		{
 			SuspendedCommand = ActiveCommand;
+			LB_suspended_work = LB_predicted_finish > Simulator->Time() ? LB_predicted_finish - Simulator->Time() : 0;
+			LB_predicted_finish = T0;
 			RemainingExecTime = Expected_finish_time - Simulator->Time();
 			SuspendedTransactions.insert(SuspendedTransactions.begin(), ActiveTransactions.begin(), ActiveTransactions.end());
 			Suspended = true;
@@ -85,6 +88,8 @@ namespace SSD_Components
 		void PrepareResume()
 		{
 			ActiveCommand = SuspendedCommand;
+			LB_predicted_finish = Simulator->Time() + LB_suspended_work;
+			LB_suspended_work = 0;
 			Expected_finish_time = Simulator->Time() + RemainingExecTime;
 			ActiveTransactions.insert(ActiveTransactions.begin(), SuspendedTransactions.begin(), SuspendedTransactions.end());
 			Suspended = false;
@@ -95,6 +100,7 @@ namespace SSD_Components
 
 		void ClearCommand()
 		{
+			LB_predicted_finish = T0;
 			delete ActiveCommand;
 			ActiveCommand = NULL;
 			ActiveTransactions.clear();
@@ -122,7 +128,7 @@ namespace SSD_Components
 		/**/	//void PrepareResume() { HasSuspend = false; No_of_active_dies++; }
 	};
 
-	enum class LB_Mode { DISABLED, QUEUE_LENGTH, AVERAGE, FINE, FINE_SPACE };
+	enum class LB_Mode { DISABLED, QUEUE_LENGTH, AVERAGE, FINE, FINE_SPACE, FINE_SPACE_R };
 
 	class NVM_PHY_ONFI_NVDDR2 : public NVM_PHY_ONFI
 	{
@@ -140,7 +146,10 @@ namespace SSD_Components
 		bool LB_enabled() const { return lb_mode != LB_Mode::DISABLED; }
 		bool LB_uses_latency() const { return lb_mode == LB_Mode::AVERAGE || LB_fine_enabled(); }
 		bool LB_fine_enabled() const { return lb_mode == LB_Mode::FINE || LB_space_enabled(); }
-		bool LB_space_enabled() const { return lb_mode == LB_Mode::FINE_SPACE; }
+		bool LB_remaining_enabled() const { return lb_mode == LB_Mode::FINE_SPACE_R; }
+		bool LB_space_enabled() const { return lb_mode == LB_Mode::FINE_SPACE || LB_remaining_enabled(); }
+		sim_time_type Get_lb_remaining_time(const NVM::FlashMemory::Physical_Page_Address& address) const;
+		void Record_lb_remaining(uint64_t busy_candidates, bool changed);
 		Plane_Space_Pressure lb_space;
 		sim_time_type Estimate_lb_media_time(const NVM::FlashMemory::Physical_Page_Address& address, Transaction_Type type) const;
 		bool Workload_intensity_stats_enabled() const { return workload_intensity_stats; }
@@ -207,6 +216,8 @@ namespace SSD_Components
 		const sim_time_type average_read_latency, average_program_latency;
 		uint64_t lb_write_pages = 0, lb_redirected_pages = 0, lb_longer_queue_pages = 0;
 		uint64_t lb_plane_candidates = 0;
+		uint64_t lb_busy_candidates = 0, lb_remaining_changes = 0;
+		void predict_lb_finish(DieBookKeepingEntry& die, sim_time_type array_start) const;
 		struct Write_Load_Statistics {
 			uint64_t observed = 0, all_idle = 0, gap_under_460us = 0;
 			uint64_t placed_requests = 0, placed_pages = 0, crossed_requests = 0, crossed_pages = 0;

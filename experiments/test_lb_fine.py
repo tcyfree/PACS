@@ -44,15 +44,15 @@ class LoadBalancingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             condition = 'PT0_RT0'
-            snapshot_configs(root, [condition], fixed_temperature=True, modes=['lb', 'lb-avg', 'lb-fine', 'lb-fine-space', 'pacs-avg'])
+            snapshot_configs(root, [condition], fixed_temperature=True, modes=['lb', 'lb-avg', 'lb-fine', 'lb-fine-space', 'lb-fine-space-r', 'pacs-avg'])
             config = root / 'config'
 
-            def replay(mode, stats=True, read_sectors=256, pressure=False, weight=None):
+            def replay(mode, stats=True, read_sectors=256, pressure=False, weight=None, gap_ns=1):
                 # Eight-page writes span all dies. One-page reads concentrate work on one die.
                 count = 3072 if pressure else 192
-                trace = root / f'burst{read_sectors}-{count}.csv'
+                trace = root / f'burst{read_sectors}-{count}-{gap_ns}.csv'
                 trace.write_text(''.join(
-                    f'{i + 1} 0 {i * 256} {read_sectors if i % 3 == 0 else 256} {int(i % 3 == 0)}\n'
+                    f'{i * gap_ns + 1} 0 {i * 256} {read_sectors if i % 3 == 0 else 256} {int(i % 3 == 0)}\n'
                     for i in range(count)))
                 meta = dict(sha256=hashlib.sha256(trace.read_bytes()).hexdigest(),
                             reads=count // 3, writes=2 * count // 3, write_pages=16 * count // 3)
@@ -115,6 +115,29 @@ class LoadBalancingTest(unittest.TestCase):
             self.assertIsNone(stressed['gc_moved_pages_per_gc'])
             self.assertGreater(stressed['plane_write_jfi'], 0)
             self.assertLessEqual(stressed['plane_write_jfi'], 1)
+
+            # Isolated requests still carry batch work, but have no dispatched work to charge.
+            idle = replay('lb-fine-space', gap_ns=100_000_000)
+            idle_r = replay('lb-fine-space-r', gap_ns=100_000_000)
+            for field in ('In_Flight_Candidates', 'Remaining_Changed_Selections'):
+                self.assertNotIn(field, idle['lb'])
+                self.assertEqual(idle_r['lb'][field], 0)
+            for field in ('lb_planes', 'latency_sum_ns'):
+                self.assertEqual(idle_r[field], idle[field])
+
+            # With overlapping requests, R affects rankings independently of the space term.
+            busy = replay('lb-fine-space-r', pressure=True)
+            self.assertEqual(busy['lb']['Plane_Candidates_Evaluated'], 16 * busy['lb']['Write_Pages'])
+            self.assertGreater(busy['lb']['In_Flight_Candidates'], 0)
+            self.assertGreater(busy['lb']['Remaining_Changed_Selections'], 0)
+            self.assertGreater(busy['lb']['Space_Changed_Selections'], 0)
+            self.assertNotEqual(busy['lb_planes'], stressed['lb_planes'])
+            no_stats = replay('lb-fine-space-r', pressure=True, stats=False)
+            for field in ('lb', 'lb_planes', 'latency_sum_ns'):
+                self.assertEqual(busy[field], no_stats[field])
+            no_penalty = replay('lb-fine-space-r', pressure=True, weight=0)
+            self.assertEqual(no_penalty['lb']['Space_Changed_Selections'], 0)
+            self.assertGreater(no_penalty['lb']['Remaining_Changed_Selections'], 0)
 
             # A longer queue of reads can cost less than a shorter queue of writes.
             mixed = replay('lb-avg', read_sectors=32)

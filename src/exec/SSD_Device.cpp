@@ -74,6 +74,10 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		if (parameters->LB_Fine_Space_Enabled && !parameters->LB_Fine_Enabled) {
 			throw std::invalid_argument("LB-Fine-Space requires LB_Fine_Enabled");
 		}
+		const bool lb_space = parameters->LB_Fine_Space_Enabled;
+		if (parameters->LB_Fine_Space_R_Enabled && !lb_space) {
+			throw std::invalid_argument("LB-Fine-Space-R requires LB_Fine_Space_Enabled");
+		}
 		const bool pacs_space = parameters->PACS_Fine_Space_Enabled;
 		if (pacs_space && (!parameters->PACS_Enabled || !parameters->PACS_Adaptive.enabled
 			|| parameters->PACS_Adaptive.use_average_latency || parameters->PACS_Request_Level_Enabled)) {
@@ -82,7 +86,8 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		using SSD_Components::LB_Mode;
 		const auto lb_mode = !parameters->LB_Enabled ? LB_Mode::DISABLED
 			: parameters->LB_Avg_Enabled ? LB_Mode::AVERAGE
-			: parameters->LB_Fine_Space_Enabled ? LB_Mode::FINE_SPACE
+			: parameters->LB_Fine_Space_R_Enabled ? LB_Mode::FINE_SPACE_R
+			: lb_space ? LB_Mode::FINE_SPACE
 			: parameters->LB_Fine_Enabled ? LB_Mode::FINE : LB_Mode::QUEUE_LENGTH;
 		if (parameters->PACS_Request_Level_Enabled
 			&& (!parameters->PACS_Enabled || parameters->Independent_Wordline_Multiplane
@@ -256,7 +261,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		pacs_adaptive.average_read_latency = average_flash_read_latency;
 		pacs_adaptive.average_program_latency = average_flash_write_latency;
 		if (pacs_adaptive.use_average_latency || pacs_adaptive.record_wl_decisions || lb_mode == LB_Mode::AVERAGE
-			|| lb_mode == LB_Mode::FINE_SPACE || pacs_space) {
+			|| lb_space || pacs_space) {
 			if (formula_model) {
 				pacs_adaptive.average_read_latency = formula_model->Average_read();
 				pacs_adaptive.average_program_latency = formula_model->Average_program();
@@ -600,7 +605,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		Simulator->AddObject(gcwl);
 		fbm->Set_GC_and_WL_Unit(gcwl);
 		ftl->GC_and_WL_Unit = gcwl;
-		if (lb_mode == LB_Mode::FINE_SPACE || pacs_space) {
+		if (lb_space || pacs_space) {
 			// MQSim's getter returns the effective block-pool threshold, including the GC concurrency floor.
 			const auto trigger = gcwl->Get_minimum_number_of_free_pages_before_GC();
 			const auto safe = pacs_space ? parameters->PACS_Space_Safe_Blocks : parameters->LB_Space_Safe_Blocks;

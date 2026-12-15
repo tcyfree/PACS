@@ -324,9 +324,9 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 
 ## LB
 
-LB、LB-Avg、LB-Fine 和 LB-Fine-Space 逐页为主机数据写入和缓存写回选址。四者都遍历所属流的全部可写 Plane，每个 Plane 当前数据写指针指向的物理页是一个候选位置。WL178 默认配置有 4 个通道，每个通道 2 个芯片，每个芯片 1 个 Die，每个 Die 2 个 Plane，每页最多评估 16 个候选位置。
+LB、LB-Avg、LB-Fine、LB-Fine-Space 和 LB-Fine-Space-R 逐页为主机数据写入和缓存写回选址。五种策略均遍历所属流的全部可写 Plane，每个 Plane 当前数据写指针指向的物理页是一个候选位置。WL178 默认配置有 4 个通道，每个通道 2 个芯片，每个芯片 1 个 Die，每个 Die 2 个 Plane，每页最多评估 16 个候选位置。
 
-LB（Queue-length-aware Dynamic Address Allocation）按候选 Plane 所属 Die 的待派发 NAND 事务数评分，读、写和擦除各计一个事务，同批中已选址的事务也计入。同一 Die 的 Plane 共享队列，LB 和 LB-Avg 给这些 Plane 相同的分数。四种策略都在同分时优先选择 CWDP 对应的 Die，在同一 Die 内优先选择 CWDP 对应的 Plane 编号。所有候选 Plane 都受 GC 限写时，写入进入 FTL 的等待流程。
+LB（Queue-length-aware Dynamic Address Allocation）按候选 Plane 所属 Die 的待派发 NAND 事务数评分，读、写和擦除各计一个事务，同批中已选址的事务也计入。同一 Die 的 Plane 共享队列，LB 和 LB-Avg 给这些 Plane 相同的分数。五种策略都在同分时优先选择 CWDP 对应的 Die，在同一 Die 内优先选择 CWDP 对应的 Plane 编号。所有候选 Plane 都受 GC 限写时，写入进入 FTL 的等待流程。
 
 结果 XML 和 `metrics.json` 的 `lb.Plane_Candidates_Evaluated` 记录累计评估的可写 Plane 数。用它除以 `lb.Write_Pages` 可得到每个写入页平均评估的候选数。旧批次没有这一字段。
 
@@ -403,6 +403,37 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 - 延后执行的静态磨损均衡搬移单列为 `Deferred_WL_Moved_Pages`，计入磨损均衡总量。历史版本将这部分计入 GC。对照旧版 GC 搬移页数时，把新版的 `gc_moved_pages` 与 `deferred_wl_moved_pages` 相加。该统计修正适用于所有策略，不改变调度。
 
 编译后运行 `python3 -B experiments/test_lb_fine.py`，检查候选数、空间充足和紧张场景、零权重与统计开关。
+
+## LB-Fine-Space-R
+
+在 LB-Fine-Space 的基础上增加候选 Die 的在途剩余时间。对每个写页，仍在全部可写 Plane 中逐页贪心选址，沿用 CWDP 同分规则与 GC 限写检查。
+
+\[
+C_R(d,p)=C_{\mathrm{space}}(d,p)+R_d,\qquad
+R_d=\max(0,\hat T^{\mathrm{finish}}_d-T_{\mathrm{now}}).
+\]
+
+事务下发后从队列统计中移除。预测结束时间取该命令已安排的传输结束时刻加上配置模型预测的阵列执行时间。多 Plane 命令取最慢页的耗时，动态温度场景在阵列启动时按当前温度更新预测。收到就绪信号后清零。普通读的数据回传、后续排队命令的总线竞争不加入此项。预估值只影响选址，不更改仿真事件时间，也不重复加入批内负载。
+
+若启用挂起，挂起期间冻结原命令的剩余工作，和当前在途命令的剩余时间相加，恢复时重新计时。Copyback 读阶段还计入随后编程的预计耗时。当前 WL178 配置关闭挂起与 Copyback。
+
+手工配置在 LB-Fine-Space 的三个开关基础上增加 `LB_Fine_Space_R_Enabled=true`，默认关闭。空间参数沿用 `--lb-space-lambda` 和 `--lb-space-safe-blocks`。λ 设为 0 时保留在途剩余时间。R 版不启用 PACS、跨通道收益门槛或请求级联合选址。
+
+结果 XML 的 `LB` 节点、`metrics.json` 的 `lb` 字段和 `lb-space-summary.csv` 提供以下统计。比较均在同一队列和写指针快照上完成。
+
+- `In_Flight_Candidates` 统计剩余时间大于零的可写 Plane 候选次数。同一 Die 上两个合法 Plane 分别计数。
+- `Remaining_Changed_Selections` 统计保留空间压力项、仅去掉剩余时间项时，目标地址会改变的写页数。
+- `Space_Changed_Selections` 统计保留剩余时间项、仅去掉空间压力项时，目标地址会改变的写页数。
+
+在 MQSim 目录运行三种策略的固定温度对照实验。
+
+```bash
+python3 -B experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 \
+  --trace Ali_24h_11 --trace 1612_1 --trace 14 --factors 1 \
+  --policies lb-avg lb-fine-space lb-fine-space-r --jobs 6 \
+  --output ../outputs/wl178-lb-fine-space-r-check
+```
 
 ## LEPA
 
