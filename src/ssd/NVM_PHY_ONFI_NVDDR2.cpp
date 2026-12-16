@@ -287,7 +287,7 @@ namespace SSD_Components {
 		};
 		// Workload statistics use actual media timings even when LB places pages using means.
 		const bool track_configured = lb_mode != LB_Mode::AVERAGE || workload_intensity_stats;
-		const bool track_average = pacs || lb_mode == LB_Mode::AVERAGE;
+		const bool track_average = pacs || lb_mode == LB_Mode::AVERAGE || lb_decisions.model;
 		sim_time_type work = 0;
 		const auto update_read_array = [&]() {
 			if (track_average) {
@@ -357,15 +357,47 @@ namespace SSD_Components {
 		}
 	}
 
-	sim_time_type NVM_PHY_ONFI_NVDDR2::Get_die_queued_media_time(const NVM::FlashMemory::Physical_Page_Address& address) const
+	void NVM_PHY_ONFI_NVDDR2::Stage_lb_work(LB_Load& load, const NVM_Transaction_Flash& entry) const
+	{
+		const auto time = Estimate_lb_media_time(entry.Address, entry.Type);
+		const auto* chip = channels[entry.Address.ChannelID]->Chips[entry.Address.ChipID];
+		switch (entry.Type) {
+			case Transaction_Type::READ:
+				load.read += time;
+				if (lb_decisions.model) load.average += chip->Get_average_read_latency(average_read_latency);
+				break;
+			case Transaction_Type::WRITE:
+				load.program += time;
+				if (lb_decisions.model) load.average += chip->Get_average_program_latency(average_program_latency);
+				break;
+			case Transaction_Type::ERASE:
+				load.erase += time;
+				if (lb_decisions.model) load.average += chip->Get_nominal_erase_latency();
+				break;
+			default:
+				throw std::logic_error("Unexpected transaction type in LB batch");
+		}
+	}
+
+	LB_Load NVM_PHY_ONFI_NVDDR2::Get_lb_load(const NVM::FlashMemory::Physical_Page_Address& address, const LB_Load* staged) const
 	{
 		const auto& die = bookKeepingTable[address.ChannelID][address.ChipID].Die_book_keeping_records[address.DieID];
-		// PACS_queued_fixed_work includes bus transfers. Both LB variants count only queued NAND operations.
-		if (lb_mode == LB_Mode::AVERAGE) {
-			return die.PACS_queued_average_read_time + die.PACS_queued_average_program_time + die.LB_queued_erase_time;
-		}
 		const auto& chip = *channels[address.ChannelID]->Chips[address.ChipID];
-		return die.Queued_read_time(chip) + die.PACS_queued_program_time + die.LB_queued_erase_time;
+		LB_Load load = staged ? *staged : LB_Load{};
+		// Include queued NAND work only. The B47R formula uses nominal erase time in both modes.
+		const bool average = lb_mode == LB_Mode::AVERAGE;
+		load.read += average ? die.PACS_queued_average_read_time : die.Queued_read_time(chip);
+		load.program += average ? die.PACS_queued_average_program_time : die.PACS_queued_program_time;
+		load.erase += die.LB_queued_erase_time;
+		if (lb_decisions.model) {
+			load.average += die.PACS_queued_average_read_time + die.PACS_queued_average_program_time + die.LB_queued_erase_time;
+		}
+		return load;
+	}
+
+	sim_time_type NVM_PHY_ONFI_NVDDR2::Get_die_queued_media_time(const NVM::FlashMemory::Physical_Page_Address& address) const
+	{
+		return Get_lb_load(address, nullptr).Total();
 	}
 
 	// Snapshot only the configured model and the already scheduled transfer.
@@ -416,6 +448,32 @@ namespace SSD_Components {
 		lb_longer_queue_pages += longer_queue;
 	}
 
+	void LB_Decision_Stats::Report(Utils::XmlWriter& xmlwriter) const
+	{
+		xmlwriter.Write_open_tag("Decision_Stats");
+		const auto count = [&xmlwriter](const char* label, uint64_t value) {
+			xmlwriter.Write_attribute_string(label, std::to_string(value));
+		};
+		count("Single_Candidate", single);
+		count("All_Loads_Equal", equal_load);
+		count("Min_Load_Tied_Dies", min_load_tied_dies);
+		count("Target_Plane_Only", target_plane_only);
+		count("Target_Tied_Die", target_tied_die);
+		count("Target_Higher_Load", target_higher_load);
+		count("Drop_Load_Changed", drop_load);
+		count("Drop_Read_Changed", drop_read);
+		count("Drop_Program_Changed", drop_program);
+		count("Drop_Erase_Changed", drop_erase);
+		count("Drop_Target_WL_Changed", drop_wl);
+		count("WL_Higher_Load", wl_higher);
+		count("WL_Lower_Load", wl_lower);
+		count("WL_Strict_Override", wl_strict_override);
+		count("Drop_Target_WL_Die_Changed", drop_wl_die);
+		count("Average_Changed", average_changed);
+		count("Average_Load_Changed", average_load_changed);
+		xmlwriter.Write_close_tag();
+	}
+
 	void NVM_PHY_ONFI_NVDDR2::Report_lb(Utils::XmlWriter& xmlwriter) const
 	{
 		if (LB_enabled()) {
@@ -434,6 +492,7 @@ namespace SSD_Components {
 				xmlwriter.Write_attribute_string("Program_Latency_Source", average ? "AVERAGE" : "CONFIGURED");
 				xmlwriter.Write_attribute_string("Longer_Queue_Selections", std::to_string(lb_longer_queue_pages));
 			}
+			if (lb_decisions.model) lb_decisions.Report(xmlwriter);
 			if (LB_space_enabled()) {
 				lb_space.Report(xmlwriter);
 			}

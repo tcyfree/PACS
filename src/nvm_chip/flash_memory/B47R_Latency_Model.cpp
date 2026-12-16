@@ -318,6 +318,22 @@ sim_time_type B47R_Latency_Model::Program_time(const Physical_Page_Address& a) c
     return Program_ns_at(a.PageID, erase_count(a));
 }
 
+// Remove only the candidate WL effect, retaining the block's current P/E.
+// Cache on demand, with the same endpoint clamping as Program_ns_at.
+sim_time_type B47R_Latency_Model::Mean_program_at_wear(const Physical_Page_Address& a) const
+{
+    const auto pe = std::max(pe_nodes[0], std::min(pe_nodes[3], erase_count(a)));
+    if (program_mean_by_wear.empty()) program_mean_by_wear.resize(pe_nodes[3] + 1);
+    auto& mean = program_mean_by_wear[pe];
+    if (!mean) {
+        int64_t sum = 0;
+        for (unsigned int page = 0; page < page_count; page += pages_per_wordline)
+            sum += Program_ns_at(page, pe);
+        mean = rounded(sum, wordline_count);
+    }
+    return mean;
+}
+
 std::vector<sim_time_type> B47R_Latency_Model::Wordline_program_times(unsigned int erases) const
 {
     std::vector<sim_time_type> times(wordline_count);

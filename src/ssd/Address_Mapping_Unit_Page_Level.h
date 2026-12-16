@@ -223,7 +223,7 @@ namespace SSD_Components
 		};
 		struct Write_Allocation_Batch {
 			std::vector<uint64_t> lb_transactions;
-			std::vector<sim_time_type> lb_media_time;
+			std::vector<LB_Load> lb_load;
 			std::vector<sim_time_type> pacs_channel_work;
 			std::vector<double> pacs_die_work;
 		};

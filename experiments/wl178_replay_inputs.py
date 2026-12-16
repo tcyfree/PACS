@@ -143,7 +143,7 @@ def _geometry(device, workload, averages):
 
 def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, modes=None,
                      lb_space_lambda=1.0, lb_space_safe_blocks=100, lb_beam_width=4, lb_read_alpha=1.0,
-                     pacs_space_lambda=1.0, pacs_space_safe_blocks=100):
+                     pacs_space_lambda=1.0, pacs_space_safe_blocks=100, lb_decision_stats=False):
     """Snapshot the executable, workload, normalization tool and policy templates."""
     folder = Path(out).resolve() / "config"
     folder.mkdir(parents=True, exist_ok=True)
@@ -217,6 +217,8 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     ET.SubElement(policy_device, "HsaP_Enabled").text = "true"
                 elif mode in LB_POLICIES:
                     ET.SubElement(policy_device, "LB_Enabled").text = "true"
+                    if lb_decision_stats and mode in ("lb-avg", "lb-fine"):
+                        ET.SubElement(policy_device, "LB_Decision_Stats").text = "true"
                     if mode == "lb-avg":
                         ET.SubElement(policy_device, "LB_Avg_Enabled").text = "true"
                     elif mode == "lb-fine" or mode in LB_SPACE_POLICIES:
@@ -277,7 +279,7 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
 
 def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temperature=False, all_traces=False, modes=None,
                    lb_space_lambda=1.0, lb_space_safe_blocks=100, lb_beam_width=4, lb_read_alpha=1.0,
-                   pacs_space_lambda=1.0, pacs_space_safe_blocks=100):
+                   pacs_space_lambda=1.0, pacs_space_safe_blocks=100, lb_decision_stats=False):
     sources, empty = inventory(include_aliases=all_traces)
     if trace_names is None and not all_traces and (fixed_temperature or any(condition in DYNAMIC_SCENARIOS for condition in conditions)):
         trace_names = legacy.load(WL178_TRACE_SET)["traces"]
@@ -287,6 +289,7 @@ def prepare_inputs(out, conditions=CONDITIONS, trace_names=None, *, fixed_temper
             raise ValueError("Unknown traces: " + ", ".join(sorted(unknown)))
         sources = {name: sources[name] for name in trace_names}
     return sources, empty, snapshot_configs(out, conditions, fixed_temperature=fixed_temperature, modes=modes,
+                                            lb_decision_stats=lb_decision_stats,
                                             lb_space_lambda=lb_space_lambda, lb_space_safe_blocks=lb_space_safe_blocks,
                                             lb_beam_width=lb_beam_width, lb_read_alpha=lb_read_alpha,
                                             pacs_space_lambda=pacs_space_lambda, pacs_space_safe_blocks=pacs_space_safe_blocks)

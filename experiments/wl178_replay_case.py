@@ -40,6 +40,11 @@ LB_SPACE_POLICIES = ('lb-fine-space', *LB_REMAINING_POLICIES)
 BEAM_FIELDS = ('Beam_Width', 'Beam_Requests', 'Beam_Planned_Requests', 'Beam_Committed_Requests',
                'Beam_Pages', 'Beam_Expansions', 'Beam_Changed_Selections')
 REMAINING_FIELDS = ('In_Flight_Candidates', 'Remaining_Changed_Selections')
+WL_OVERRIDE_FIELDS = ('WL_Higher_Load', 'WL_Lower_Load', 'WL_Strict_Override')
+LB_DECISION_FIELDS = ('Single_Candidate', 'All_Loads_Equal', 'Min_Load_Tied_Dies',
+                      'Target_Plane_Only', 'Target_Tied_Die', 'Target_Higher_Load',
+                      'Drop_Load_Changed', 'Drop_Read_Changed', 'Drop_Program_Changed', 'Drop_Erase_Changed',
+                      'Drop_Target_WL_Changed', 'Drop_Target_WL_Die_Changed', 'Average_Changed', 'Average_Load_Changed') + WL_OVERRIDE_FIELDS
 REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', *LB_POLICIES, 'qstr-med', 'dlv', 'hsap')
 
 
@@ -381,6 +386,28 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
             counters['Longer_Queue_Selections'] = int(lb.findtext('Longer_Queue_Selections'))
             if not 0 <= counters['Longer_Queue_Selections'] <= counters['Write_Pages']:
                 raise ValueError(f'Invalid {mode} longer queue count')
+        decisions = lb.find('Decision_Stats')
+        _expect(decisions is not None, device.findtext('LB_Decision_Stats', 'false').lower() == 'true',
+                'LB decision statistics')
+        if decisions is not None:
+            # Earlier archives lack the load direction of WL-only changes.
+            fields = LB_DECISION_FIELDS if decisions.find('WL_Strict_Override') is not None else LB_DECISION_FIELDS[:-len(WL_OVERRIDE_FIELDS)]
+            counts = {key: int(decisions.findtext(key)) for key in fields}
+            if 'WL_Strict_Override' in counts:
+                if not (0 <= counts['WL_Strict_Override'] <= counts['WL_Higher_Load'] <= counts['Target_Higher_Load']
+                        and counts['WL_Higher_Load'] + counts['WL_Lower_Load'] <= counts['Drop_Target_WL_Die_Changed']):
+                    raise ValueError('Invalid WL load comparison')
+            pages = counters['Write_Pages']
+            changes = counts['Target_Plane_Only'] + counts['Target_Tied_Die'] + counts['Target_Higher_Load']
+            if (not all(0 <= v <= pages for v in counts.values()) or changes > pages - counts['Single_Candidate']
+                    or counts['Target_Tied_Die'] > counts['Min_Load_Tied_Dies']
+                    or counts['Target_Higher_Load'] > pages - counts['All_Loads_Equal']
+                    or counts['Drop_Target_WL_Die_Changed'] > counts['Drop_Target_WL_Changed']):
+                raise ValueError('Inconsistent LB decision statistics')
+            if mode == 'lb-avg':
+                _expect(changes + counts['Drop_Target_WL_Changed'] + counts['Average_Changed']
+                        + counts['Average_Load_Changed'], 0, 'LB-Avg constant target')
+            policy['lb_decisions'] = counts
         if mode in LB_REMAINING_POLICIES:
             for tag in REMAINING_FIELDS:
                 counters[tag] = int(lb.findtext(tag))

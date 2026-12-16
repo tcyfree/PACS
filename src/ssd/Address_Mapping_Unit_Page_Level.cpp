@@ -813,7 +813,7 @@ namespace SSD_Components
 		if (track_lb) {
 			batch.lb_transactions.resize(die_count);
 			if (phy->LB_uses_latency()) {
-				batch.lb_media_time.resize(die_count);
+				batch.lb_load.resize(die_count);
 			}
 		}
 		if (track_pacs) {
@@ -849,7 +849,7 @@ namespace SSD_Components
 						const auto index = die_index(entry.Address);
 						++batch.lb_transactions[index];
 						if (phy->LB_uses_latency()) {
-							batch.lb_media_time[index] += phy->Estimate_lb_media_time(entry.Address, entry.Type);
+							phy->Stage_lb_work(batch.lb_load[index], entry);
 						}
 					} else {
 						record_pacs_batch_work(entry, *phy, batch);
@@ -2686,6 +2686,13 @@ namespace SSD_Components
 			long double cost;
 		};
 		Choice best{original, original_die, 0}, without_space = best, without_remaining = best;
+		auto& stats = phy.lb_decisions;
+		Choice load_only = best, target_only = best, no_read = best, no_program = best, no_erase = best;
+		Choice no_wl = best, avg = best, avg_load = best;
+		sim_time_type selected_load = 0, max_load = 0, no_wl_load = 0;
+		sim_time_type min_load_full_cost = 0;
+		long double higher_load_mean_cost = std::numeric_limits<long double>::infinity();
+		bool tied_dies = false;
 		// Apply identical CWDP tie-breaking to the decision and its diagnostics.
 		const auto consider = [&](Choice& choice, const Physical_Page_Address& page, std::size_t index, long double cost) {
 			const bool prefer = index == choice.die ? page.PlaneID == original.PlaneID : index == original_die;
@@ -2700,8 +2707,8 @@ namespace SSD_Components
 					const Physical_Page_Address target_die(domain.Channel_ids[channel], domain.Chip_ids[chip], domain.Die_ids[die]);
 					const auto index = die_index(target_die);
 					const auto queue = phy.Get_die_queue_length(target_die) + (batch ? batch->lb_transactions[index] : 0);
-					const auto load = use_latency ? phy.Get_die_queued_media_time(target_die)
-						+ (batch ? batch->lb_media_time[index] : 0) : queue;
+					const auto work = use_latency ? phy.Get_lb_load(target_die, batch ? &batch->lb_load[index] : nullptr) : LB_Load{};
+					const auto load = use_latency ? work.Total() : queue;
 					const auto remaining = use_remaining ? phy.Get_lb_remaining_time(target_die) : 0;
 					const long double read_penalty = neighbors.empty() ? 0
 						: static_cast<long double>(beam.read_alpha) * beam.mean_read * neighbors[index];
@@ -2717,14 +2724,44 @@ namespace SSD_Components
 							plan_valid = true;
 							planned_queue = queue;
 						}
-						const auto media_cost = load + (use_latency ? phy.Estimate_lb_media_time(candidate, Transaction_Type::WRITE) : 0);
+						const auto target = use_latency ? phy.Estimate_lb_media_time(candidate, Transaction_Type::WRITE) : 0;
+						const auto media_cost = load + target;
+						if (stats.model) {
+							// Re-score the same eligible frontiers before committing any placement.
+							if (!candidates || load < load_only.cost) tied_dies = false;
+							else if (load == load_only.cost && index != load_only.die) tied_dies = true;
+							max_load = std::max(max_load, load);
+							// Track the cheapest full score at minimum load. When the minimum
+							// falls, every prior candidate belongs to the higher-load set.
+							if (!candidates || load < load_only.cost) {
+								min_load_full_cost = media_cost;
+								if (candidates) higher_load_mean_cost = no_wl.cost;
+							} else if (load == load_only.cost) {
+								min_load_full_cost = std::min(min_load_full_cost, media_cost);
+							}
+							consider(load_only, candidate, index, load);
+							consider(target_only, candidate, index, target);
+							consider(no_read, candidate, index, media_cost - work.read);
+							consider(no_program, candidate, index, media_cost - work.program);
+							consider(no_erase, candidate, index, media_cost - work.erase);
+							// Constant program and R/B delays cancel between candidates.
+							const auto wl_mean = phy.LB_fine_enabled() ? stats.model->Mean_program_at_wear(candidate) : target;
+							const long double mean_cost = load + wl_mean;
+							if (load > load_only.cost) higher_load_mean_cost = std::min(higher_load_mean_cost, mean_cost);
+							if (consider(no_wl, candidate, index, mean_cost)) no_wl_load = load;
+							consider(avg, candidate, index, work.average);
+							consider(avg_load, candidate, index, work.average + target);
+						}
 						const auto penalty = use_space ? phy.lb_space.Penalty(plane.Get_free_block_pool_size()) : 0;
 						if (use_space) consider(without_space, candidate, index, media_cost + remaining + read_penalty);
 						if (use_remaining) {
 							busy_candidates += remaining > 0;
 							consider(without_remaining, candidate, index, media_cost + penalty + read_penalty);
 						}
-						if (consider(best, candidate, index, media_cost + remaining + penalty + read_penalty)) selected_queue = queue;
+						if (consider(best, candidate, index, media_cost + remaining + penalty + read_penalty)) {
+							selected_queue = queue;
+							selected_load = load;
+						}
 						shortest_queue = std::min(shortest_queue, queue);
 						++candidates;
 					}
@@ -2740,6 +2777,28 @@ namespace SSD_Components
 			const auto differs = [&](const Choice& other) {
 				return best.die != other.die || best.address.PlaneID != other.address.PlaneID;
 			};
+			if (stats.model) {
+				stats.single += candidates == 1;
+				stats.equal_load += max_load == load_only.cost;
+				stats.min_load_tied_dies += tied_dies;
+				if (differs(load_only)) {
+					if (best.die == load_only.die) ++stats.target_plane_only;
+					else if (selected_load == load_only.cost) ++stats.target_tied_die;
+					else ++stats.target_higher_load;
+				}
+				stats.drop_load += differs(target_only);
+				stats.drop_read += differs(no_read);
+				stats.drop_program += differs(no_program);
+				stats.drop_erase += differs(no_erase);
+				stats.drop_wl += differs(no_wl);
+				stats.wl_higher += selected_load > no_wl_load;
+				stats.wl_lower += selected_load < no_wl_load;
+				// Exclude ties on both sides of the minimum-load boundary.
+				stats.wl_strict_override += no_wl.cost < higher_load_mean_cost && best.cost < min_load_full_cost;
+				stats.drop_wl_die += best.die != no_wl.die;
+				stats.average_changed += differs(avg);
+				stats.average_load_changed += differs(avg_load);
+			}
 			if (use_space && differs(without_space)) phy.lb_space.Record_change();
 			if (use_remaining) phy.Record_lb_remaining(busy_candidates, differs(without_remaining));
 			// Keep R's per-page counterfactuals separate from the request decision.

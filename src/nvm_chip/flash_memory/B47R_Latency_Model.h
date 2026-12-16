@@ -18,6 +18,7 @@ public:
     sim_time_type Read_time(const Physical_Page_Address& address, Nand_Temperature pt, Nand_Temperature rt) const;
     sim_time_type Program_time(const Physical_Page_Address& address) const;
     std::vector<sim_time_type> Wordline_program_times(unsigned int erases) const;
+    sim_time_type Mean_program_at_wear(const Physical_Page_Address& address) const;
     sim_time_type Average_read() const;
     sim_time_type Average_same_temperature_read() const;
     sim_time_type Average_program() const;
@@ -36,6 +37,7 @@ private:
     sim_time_type Read_ns_at(unsigned int page, unsigned int erases, Nand_Temperature pt, Nand_Temperature rt) const;
     sim_time_type Program_ns_at(unsigned int page, unsigned int erases) const;
     sim_time_type initial_read = 0, initial_program = 0;
+    mutable std::vector<sim_time_type> program_mean_by_wear;
     struct Exact_Coefficients;
     std::shared_ptr<const Exact_Coefficients> exact_coefficients;
 };

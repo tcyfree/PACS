@@ -18,7 +18,7 @@ import tempfile
 import time
 import traceback
 
-from wl178_replay_case import (BEAM_FIELDS, LB_BEAM_POLICIES, LB_RA_POLICIES, LB_REMAINING_POLICIES, LB_SPACE_POLICIES,
+from wl178_replay_case import (BEAM_FIELDS, LB_BEAM_POLICIES, LB_DECISION_FIELDS, LB_RA_POLICIES, LB_REMAINING_POLICIES, LB_SPACE_POLICIES,
                                RA_FIELDS, RA_GROUP_FIELDS, READ_CONFLICT_FIELDS, REMAINING_FIELDS, REPLAY_POLICIES, run_case)
 from wl178_replay_inputs import (CONDITIONS, DYNAMIC_SCENARIOS, FIXED_SCENARIOS, TEMPERATURE_PROFILE,
                                  materialize_dynamic_configs, normalize, prepare_inputs)
@@ -146,7 +146,7 @@ def summary(out, completed, fixed=False, experiment_names=None):
 
     balance_fields = ("host_write_page_transactions", "plane_write_jfi", "gc_executions", "gc_moved_pages",
                       "deferred_wl_moved_pages", "gc_moved_pages_per_gc", "gc_moved_pages_per_host_write")
-    latencies, samples = [], []
+    latencies, samples, decisions = [], [], []
     plane_rows, balance_rows = {}, {}
     order = {condition: i for i, condition in enumerate(experiment_names or FIXED_SCENARIOS)}
     for name, factor, condition, mode in sorted(completed, key=lambda k: (k[0], -float(k[1]), order[k[2]] if fixed else k[2], k[3])):
@@ -162,6 +162,9 @@ def summary(out, completed, fixed=False, experiment_names=None):
             extra = (item["gc_executions"], item["nand_read_pages"], item["nand_reads_without_pt"],
                      item["cross_temperature_read_ratio"], points[-1][sample_fields[-1]])
             samples.extend(prefix + tuple(point[field] for field in sample_fields) for point in points)
+        if "lb_decisions" in item:
+            decisions.append(prefix + (item["lb"]["Write_Pages"],)
+                             + tuple(item["lb_decisions"].get(field) for field in LB_DECISION_FIELDS))
         family = mode.split("-")[0]
         plane_key = family + "_planes"
         if plane_key in item:
@@ -178,6 +181,8 @@ def summary(out, completed, fixed=False, experiment_names=None):
         write_csv(out / f"{family}-plane-stats.csv", (*labels, *fixed_labels, *plane_fields), rows)
         write_csv(out / f"{family}-space-summary.csv", (*labels, *fixed_labels, *balance_fields,
                                                   "average_write_latency_ms", *fields_for(family)), balance_rows[family])
+    if decisions:
+        write_csv(out / "lb-decision-stats.csv", (*labels, *fixed_labels, "Write_Pages", *LB_DECISION_FIELDS), decisions)
     write_csv(out / "latency-summary.csv", (*labels, *fixed_labels, "reads", "writes", *METRICS, *extra_labels), latencies)
     if fixed:
         write_csv(out / "cross-temperature-valid-pages.csv", (*labels, *fixed_labels, *sample_fields), samples)
@@ -322,6 +327,7 @@ def main():
     parser.add_argument("--factors", nargs="+", choices=tuple(FACTORS), help="Select interarrival multipliers for every trace")
     parser.add_argument("--policies", nargs="+", choices=REPLAY_POLICIES,
                         help="Select the policies to replay in a separate experiment")
+    parser.add_argument("--lb-decision-stats", action="store_true", help="Measure LB-Avg and LB-Fine page choices on the same candidate set")
     parser.add_argument("--lb-beam-width", type=int, help="Beam width for all Req policies (default 4)")
     parser.add_argument("--lb-read-alpha", type=float, help="Future read weight for all Req-RA versions (default 1)")
     parser.add_argument("--lb-space-lambda", type=float, help="LB-Fine-Space penalty weight (default 1)")
@@ -335,6 +341,8 @@ def main():
     traces.add_argument("--all-traces", action="store_true",
                         help="Replay every nonempty non-YCSB trace file, with --jobs distinct traces in parallel")
     args = parser.parse_args()
+    if args.lb_decision_stats and not {"lb-avg", "lb-fine"}.intersection(args.policies or ()):
+        parser.error("--lb-decision-stats requires --policies with lb-avg or lb-fine")
     if args.lb_read_alpha is not None:
         if not set(LB_RA_POLICIES).intersection(args.policies or ()):
             parser.error("--lb-read-alpha requires --policies " + " or ".join(LB_RA_POLICIES))
@@ -388,6 +396,7 @@ def main():
         try:
             sources, empty, profiles = prepare_inputs(out, conditions, trace_names, fixed_temperature=args.fixed_temperature,
                                                       all_traces=args.all_traces, modes=modes,
+                                                      lb_decision_stats=args.lb_decision_stats,
                                                       lb_beam_width=args.lb_beam_width or 4,
                                                       lb_read_alpha=1.0 if args.lb_read_alpha is None else args.lb_read_alpha,
                                                       lb_space_lambda=1.0 if args.lb_space_lambda is None else args.lb_space_lambda,

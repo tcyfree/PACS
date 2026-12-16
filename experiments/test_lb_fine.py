@@ -216,7 +216,7 @@ class LoadBalancingTest(unittest.TestCase):
             snapshot_configs(root, [condition], fixed_temperature=True, modes=['lb', 'lb-avg', 'lb-fine', 'lb-fine-space', 'lb-fine-space-r', 'pacs-avg'])
             config = root / 'config'
 
-            def replay(mode, stats=True, read_sectors=256, pressure=False, weight=None, gap_ns=1):
+            def replay(mode, stats=True, read_sectors=256, pressure=False, weight=None, gap_ns=1, decisions=False):
                 # Eight-page writes span all dies. One-page reads concentrate work on one die.
                 count = 3072 if pressure else 192
                 trace = root / f'burst{read_sectors}-{count}-{gap_ns}.csv'
@@ -226,15 +226,17 @@ class LoadBalancingTest(unittest.TestCase):
                 meta = dict(sha256=hashlib.sha256(trace.read_bytes()).hexdigest(),
                             reads=count // 3, writes=2 * count // 3, write_pages=16 * count // 3)
                 xml = config / condition / (mode + '.xml')
-                if not stats or pressure or weight is not None:
+                if not stats or pressure or weight is not None or decisions:
                     tree = ET.parse(xml)
                     if not stats:
                         tree.find('.//Workload_Intensity_Stats_Enabled').text = 'false'
+                    if decisions:
+                        ET.SubElement(tree.find('.//Device_Parameter_Set'), 'LB_Decision_Stats').text = 'true'
                     if pressure:
                         tree.find('.//Preconditioning_Physical_Page_Occupancy_Percentage').text = '94'
                     if weight is not None:
                         tree.find('.//LB_Space_Lambda').text = str(weight)
-                    xml = xml.with_name(f'{mode}-{stats}-{pressure}-{weight}.xml')
+                    xml = xml.with_name(f'{mode}-{stats}-{pressure}-{weight}-{decisions}.xml')
                     tree.write(xml)
                 return run_case(trace=trace, name=trace.stem, mode=mode, condition=condition, factor='1',
                                 config=xml, workload=config / 'workload.xml', simulator=config / 'MQSim',
@@ -244,6 +246,23 @@ class LoadBalancingTest(unittest.TestCase):
             lb = replay('lb')
             avg = replay('lb-avg')
             fine = replay('lb-fine')
+            for mode, reference in (('lb-avg', avg), ('lb-fine', fine)):
+                self.assertNotIn('lb_decisions', reference)
+                measured = replay(mode, decisions=True, stats=False)
+                for field in ('latency_sum_ns', 'lb', 'lb_planes'):
+                    self.assertEqual(reference[field], measured[field])
+                counts = measured['lb_decisions']
+                self.assertEqual(counts['Single_Candidate'], 0)
+                self.assertEqual(counts['Drop_Erase_Changed'], 0)
+                self.assertGreater(counts['Min_Load_Tied_Dies'], 0)
+                if mode == 'lb-fine':
+                    for key in ('Target_Plane_Only', 'Target_Tied_Die', 'Drop_Target_WL_Changed',
+                                'Drop_Program_Changed', 'Average_Changed', 'WL_Strict_Override'):
+                        self.assertGreater(counts[key], 0, key)
+                else:
+                    self.assertEqual(counts['WL_Strict_Override'], 0)
+                    self.assertEqual(counts['Drop_Target_WL_Changed'], 0)
+                    self.assertEqual(counts['Drop_Load_Changed'], 0)
             space = replay('lb-fine-space')
             self.assertEqual(space['lb']['GC_Trigger_Blocks'], 71)
             self.assertEqual(space['lb']['Space_Safe_Blocks'], 100)

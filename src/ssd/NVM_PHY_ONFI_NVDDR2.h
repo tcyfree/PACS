@@ -130,6 +130,21 @@ namespace SSD_Components
 
 	enum class LB_Mode { DISABLED, QUEUE_LENGTH, AVERAGE, FINE, FINE_SPACE, FINE_SPACE_R };
 
+	struct LB_Load {
+		sim_time_type read = 0, program = 0, erase = 0, average = 0;
+		sim_time_type Total() const { return read + program + erase; }
+	};
+
+	struct LB_Decision_Stats {
+		std::shared_ptr<const NVM::FlashMemory::B47R_Latency_Model> model;
+		uint64_t wl_higher = 0, wl_lower = 0, wl_strict_override = 0;
+		uint64_t single = 0, equal_load = 0, min_load_tied_dies = 0;
+		uint64_t target_plane_only = 0, target_tied_die = 0, target_higher_load = 0;
+		uint64_t drop_load = 0, drop_read = 0, drop_program = 0, drop_erase = 0;
+		uint64_t drop_wl = 0, drop_wl_die = 0, average_changed = 0, average_load_changed = 0;
+		void Report(Utils::XmlWriter& xmlwriter) const;
+	};
+
 	class NVM_PHY_ONFI_NVDDR2 : public NVM_PHY_ONFI
 	{
 	public:
@@ -151,6 +166,9 @@ namespace SSD_Components
 		sim_time_type Get_lb_remaining_time(const NVM::FlashMemory::Physical_Page_Address& address) const;
 		void Record_lb_remaining(uint64_t busy_candidates, bool changed);
 		Plane_Space_Pressure lb_space;
+		LB_Decision_Stats lb_decisions;
+		LB_Load Get_lb_load(const NVM::FlashMemory::Physical_Page_Address& address, const LB_Load* staged) const;
+		void Stage_lb_work(LB_Load& load, const NVM_Transaction_Flash& entry) const;
 		struct LB_Beam_Stats {
 			bool read_aware = false;
 			bool use_read_pairs = false;

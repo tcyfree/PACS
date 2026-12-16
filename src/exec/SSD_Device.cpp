@@ -274,7 +274,7 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		pacs_adaptive.average_read_latency = average_flash_read_latency;
 		pacs_adaptive.average_program_latency = average_flash_write_latency;
 		if (pacs_adaptive.use_average_latency || pacs_adaptive.record_wl_decisions || lb_mode == LB_Mode::AVERAGE
-			|| lb_space || pacs_space) {
+			|| parameters->LB_Decision_Stats || lb_space || pacs_space) {
 			if (formula_model) {
 				pacs_adaptive.average_read_latency = formula_model->Average_read();
 				pacs_adaptive.average_program_latency = formula_model->Average_program();
@@ -344,6 +344,12 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 																 parameters->PACS_Cross_Channel_Enabled, pacs_adaptive,
 											 parameters->Workload_Intensity_Stats_Enabled, parameters->DLV_Enabled || parameters->HsaP_Enabled,
 											 lb_mode);
+			if (parameters->LB_Decision_Stats) {
+				if (!formula_model || (lb_mode != LB_Mode::AVERAGE && lb_mode != LB_Mode::FINE)) {
+					throw std::invalid_argument("LB_Decision_Stats requires LB-Avg or LB-Fine with a B47R formula model");
+				}
+				static_cast<SSD_Components::NVM_PHY_ONFI_NVDDR2*>(device->PHY)->lb_decisions.model = formula_model;
+			}
 			Simulator->AddObject(device->PHY);
 			break;
 		}
