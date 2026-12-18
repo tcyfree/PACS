@@ -603,3 +603,23 @@ LEPA 以平均 NAND 读时延为单位，按已分配且尚未完成的读、写
 `LEPA_WL_Aware_Enabled` 默认为 `false`。结果 XML 用 `WL_Aware` 标记此模式，并用 `Outstanding_Program_Time_ns` 记录回放结束时的未完成编程负载。
 
 [Wu 等，IEICE Electronics Express 2025，§3](https://doi.org/10.1587/elex.22.20250435)
+
+## Slacker-WL
+
+基于 Elyasi 等 ASPLOS 2017《Exploiting Intra-Request Slack to Improve SSD Performance》§4.1 的 Rbyp/Wbyp 扩展。使用独立开关 `Slacker_WL_Enabled`（默认 false），要求 PAGE_LEVEL、CWDP、PRIORITY_OUT_OF_ORDER。地址分配保持 CWDP，不与其他选址策略同时启用。WL178 对照使用无缓存、不挂起配置。
+
+TSU 在同一调度批次按 UserIORequest 聚合可参与的主机事务。物理页读写服务时间取当前介质模型估计值和总线传输时间。用 PHY 的 Die 队列和在途时间、Channel 忙时间估计完成时间，扣除位于其后的同 Die 工作。队列中已提交的 GC、映射事务也计入负载。该模型以模拟器当前状态替代原文 §5 的概率估计，不预测尚未进入队列的 GC。不同批次到达的同一请求分别估计，未实现原文的在途写暂停。
+
+在同一 Chip、同一优先级的同类读或写队列中从尾向前查找。前项的剩余裕量严格大于新事务服务时间才允许越过，每越过一项就从该项扣除一次服务时间。遇到同请求、同流同 LPA、同物理块编程、补读依赖或非用户事务时停止。插入后按同批同请求的最大预计完成时间减去各自预计完成时间设置裕量。单个可参与事务的裕量为零。裕量来自估计，不保证实际尾延迟一定降低。
+
+XML 的 Slacker_WL 和 metrics.json 的 slacker_wl 中，Reads/Writes 只计可参与重排的事务，Positive_Slack 计初始裕量为正的事务，Read_Bypasses/Write_Bypasses 计越过的队列项数，Spent_ns 是累计扣除的裕量，不代表节省的时间。
+
+在 MQSim 目录执行以下配对回放与核验。
+
+```bash
+make -j8
+python3 experiments/run_wl178_traces.py --fixed-temperature \
+  --fixed-pairs PT0_RT0 PT-25_RT85 PT85_RT-25 --policies slacker-wl baseline \
+  --trace-at 1707_4 0.01 --trace-at 1707_6 0.05 --jobs 6 --output /tmp/slacker-wl-paired
+python3 experiments/check_slacker_wl.py /tmp/slacker-wl-paired
+```

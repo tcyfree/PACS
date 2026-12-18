@@ -51,6 +51,7 @@ bool Device_Parameter_Set::PACS_Cross_Channel_Enabled = false;
 SSD_Components::PACS_Adaptive_Options Device_Parameter_Set::PACS_Adaptive;
 bool Device_Parameter_Set::LEPA_Enabled = false;
 bool Device_Parameter_Set::LEPA_WL_Aware_Enabled = false;
+bool Device_Parameter_Set::Slacker_WL_Enabled = false;
 bool Device_Parameter_Set::QSTR_MED_Enabled = false;
 bool Device_Parameter_Set::DLV_Enabled = false;
 bool Device_Parameter_Set::DLV_GC_Only = false;
@@ -136,6 +137,7 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	xmlwriter.Write_attribute_string("LB_Space_Safe_Blocks", std::to_string(LB_Space_Safe_Blocks));
 	xmlwriter.Write_attribute_string("LEPA_Enabled", LEPA_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("LEPA_WL_Aware_Enabled", LEPA_WL_Aware_Enabled ? "true" : "false");
+	xmlwriter.Write_attribute_string("Slacker_WL_Enabled", Slacker_WL_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("QSTR_MED_Enabled", QSTR_MED_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("DLV_Enabled", DLV_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("DLV_GC_Only", DLV_GC_Only ? "true" : "false");
@@ -490,6 +492,7 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	LB_Space_Safe_Blocks = 100;
 	LEPA_Enabled = false;
 	LEPA_WL_Aware_Enabled = false;
+	Slacker_WL_Enabled = false;
 	QSTR_MED_Enabled = false;
 	DLV_Enabled = false;
 	DLV_GC_Only = false;
@@ -547,6 +550,7 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				|| strcmp(param->name(), "LB_Fine_Space_Req_RA_V3_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_Enabled") == 0
 				|| strcmp(param->name(), "LEPA_WL_Aware_Enabled") == 0
+				|| strcmp(param->name(), "Slacker_WL_Enabled") == 0
 				|| strcmp(param->name(), "QSTR_MED_Enabled") == 0
 				|| strcmp(param->name(), "DLV_Enabled") == 0
 				|| strcmp(param->name(), "DLV_GC_Only") == 0
@@ -600,6 +604,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					LEPA_Enabled = enabled;
 				} else if (name == "LEPA_WL_Aware_Enabled") {
 					LEPA_WL_Aware_Enabled = enabled;
+				} else if (name == "Slacker_WL_Enabled") {
+					Slacker_WL_Enabled = enabled;
 				} else if (name == "QSTR_MED_Enabled") {
 					QSTR_MED_Enabled = enabled;
 				} else if (name == "DLV_Enabled") {

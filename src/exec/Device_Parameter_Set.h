@@ -64,6 +64,7 @@ public:
 	static SSD_Components::PACS_Adaptive_Options PACS_Adaptive;
 	static bool LEPA_Enabled;
 	static bool LEPA_WL_Aware_Enabled;
+	static bool Slacker_WL_Enabled;
 	static bool QSTR_MED_Enabled;
 	static bool DLV_Enabled;
 	static bool DLV_GC_Only;

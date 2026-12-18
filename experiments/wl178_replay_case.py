@@ -46,7 +46,7 @@ LB_DECISION_FIELDS = ('Single_Candidate', 'All_Loads_Equal', 'Min_Load_Tied_Dies
                       'Drop_Load_Changed', 'Drop_Read_Changed', 'Drop_Program_Changed', 'Drop_Erase_Changed',
                       'Drop_Target_WL_Changed', 'Drop_Target_WL_Die_Changed', 'Average_Changed', 'Average_Load_Changed') + WL_OVERRIDE_FIELDS
 DLV_POLICIES = ('dlv', 'dlv-gconly', 'dlv-lb')
-REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', *LB_POLICIES, 'qstr-med', *DLV_POLICIES, 'hsap')
+REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', 'slacker-wl', *LB_POLICIES, 'qstr-med', *DLV_POLICIES, 'hsap')
 
 
 def coefficient_files(device, config):
@@ -310,6 +310,11 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     transactions = int(root.findtext('.//SSDDevice.IO_Stream/Total_Write_Transactions'))
     _expect(transactions, meta['write_pages'], 'host write page transactions')
     policy = {}
+    slacker = root.find('.//Slacker_WL')
+    _expect(slacker is not None, mode == 'slacker-wl', 'Slacker-WL policy report')
+    if slacker is not None:
+        policy['slacker_wl'] = {key: int(slacker.findtext(key)) for key in
+                                ('Reads', 'Writes', 'Positive_Slack', 'Read_Bypasses', 'Write_Bypasses', 'Spent_ns')}
     if pacs is not None:
         allocation = pacs.findtext('Write_Allocation_Mode')
         if allocation is not None:
@@ -585,6 +590,7 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         _expect(device.findtext('.//Initial_Block_PE_Range_Starts', '').split(),
                 ['0', '1000', '3000', '5000'], 'initial P/E range starts')
     average_flag = device.findtext(AVERAGE_LATENCY_FLAG, device.findtext('PACS_Use_Average_Program_Latency'))
+    _expect(device.findtext('Slacker_WL_Enabled', 'false'), str(mode == 'slacker-wl').lower(), 'Slacker-WL configuration')
     _expect(device.findtext('QSTR_MED_Enabled', 'false'), str(mode == 'qstr-med').lower(), 'QSTR-MED configuration')
     _expect(device.findtext('DLV_Enabled', 'false'), str(mode in DLV_POLICIES).lower(), 'DLV configuration')
     _expect(device.findtext('DLV_Load_Balancing', 'false'), str(mode == 'dlv-lb').lower(), 'DLV balancing configuration')

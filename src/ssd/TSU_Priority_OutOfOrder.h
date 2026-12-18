@@ -24,6 +24,7 @@ class FTL;
 class TSU_Priority_OutOfOrder : public TSU_Base
 {
 public:
+    void Enable_slacker_wl() { slacker_enabled = true; }
     TSU_Priority_OutOfOrder(const sim_object_id_type &id,
                             FTL *ftl,
                             NVM_PHY_ONFI_NVDDR2 *NVMController,
@@ -74,6 +75,10 @@ public:
 
 //*****
 private:
+    bool slacker_enabled = false;
+    uint64_t slack_reads = 0, slack_writes = 0, slack_positive = 0;
+    uint64_t read_bypasses = 0, write_bypasses = 0, slack_spent = 0;
+    void schedule_slacker_batch();
     Flash_Transaction_Queue ***UserReadTRQueue;
     Flash_Transaction_Queue ***UserWriteTRQueue;
     Flash_Transaction_Queue **GCReadTRQueue;

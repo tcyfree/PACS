@@ -169,6 +169,16 @@ void TSU_Priority_OutOfOrder::Report_results_in_XML(std::string name_prefix, Uti
     xmlwriter.Write_open_tag(name_prefix);
 
     TSU_Base::Report_results_in_XML(name_prefix, xmlwriter);
+    if (slacker_enabled) {
+        xmlwriter.Write_open_tag("Slacker_WL");
+        xmlwriter.Write_attribute_string("Reads", std::to_string(slack_reads));
+        xmlwriter.Write_attribute_string("Writes", std::to_string(slack_writes));
+        xmlwriter.Write_attribute_string("Positive_Slack", std::to_string(slack_positive));
+        xmlwriter.Write_attribute_string("Read_Bypasses", std::to_string(read_bypasses));
+        xmlwriter.Write_attribute_string("Write_Bypasses", std::to_string(write_bypasses));
+        xmlwriter.Write_attribute_string("Spent_ns", std::to_string(slack_spent));
+        xmlwriter.Write_close_tag();
+    }
 
     for (unsigned int channelID = 0; channelID < channel_count; channelID++)
     {
@@ -405,6 +415,8 @@ void TSU_Priority_OutOfOrder::Schedule()
             break;
         }
     }
+
+    if (slacker_enabled) schedule_slacker_batch();
 
     for (flash_channel_ID_type channelID = 0; channelID < channel_count; channelID++)
     {
