@@ -18,6 +18,7 @@
 #include "TSU_Priority_OutOfOrder.h"
 #include "Data_Cache_Manager_Flash_Simple.h"
 #include "HsaP.h"
+#include "DLV_HWS.h"
 
 namespace SSD_Components
 {
@@ -166,7 +167,7 @@ namespace SSD_Components
 		void Start_simulation();
 		void Validate_simulation_config();
 		void Execute_simulator_event(MQSimEngine::Sim_Event*);
-		void Enable_dlv(Flash_Block_Manager& blocks, NVM::FlashMemory::DLV_Media& media);
+		void Enable_dlv(Flash_Block_Manager& blocks, NVM::FlashMemory::DLV_Media& media, bool gc_only, bool balance, bool nvme);
 		void Enable_hsap(unsigned int seed, HsaP_Options options);
 
 		void Allocate_address_for_preconditioning(const stream_id_type stream_id, std::map<LPA_type, page_status_type>& lpa_list, std::vector<double>& steady_state_distribution);
@@ -212,7 +213,9 @@ namespace SSD_Components
 		HsaP::Rewrite_Result start_hsap_rewrite(stream_id_type stream, LPA_type lpa);
 		bool prepare_hsap_rewrite_program(NVM_Transaction_Flash_WR& write);
 		void complete_hsap_rewrite(const NVM_Transaction_Flash& transaction);
-		bool get_dlv_target(const NVM_Transaction_Flash& transaction, NVM::FlashMemory::Physical_Page_Address& address);
+		DLV_HWS::Wait get_dlv_target(const NVM_Transaction_Flash& transaction,
+			NVM::FlashMemory::Physical_Page_Address& address, bool gc_only, bool& overlaps_wl,
+		std::vector<double>& staged, std::size_t& redirected);
 		void dispatch_transactions(const std::list<NVM_Transaction*>& transactions);
 		unsigned int cmt_capacity;
 		AddressMappingDomain** domains;

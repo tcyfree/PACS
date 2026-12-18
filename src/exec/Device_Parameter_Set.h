@@ -66,6 +66,8 @@ public:
 	static bool LEPA_WL_Aware_Enabled;
 	static bool QSTR_MED_Enabled;
 	static bool DLV_Enabled;
+	static bool DLV_GC_Only;
+	static bool DLV_Load_Balancing;
 	static bool HsaP_Enabled;
 	static SSD_Components::HsaP_Options HsaP_Config;
 	static bool Independent_Wordline_Multiplane;

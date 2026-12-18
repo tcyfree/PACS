@@ -53,6 +53,8 @@ bool Device_Parameter_Set::LEPA_Enabled = false;
 bool Device_Parameter_Set::LEPA_WL_Aware_Enabled = false;
 bool Device_Parameter_Set::QSTR_MED_Enabled = false;
 bool Device_Parameter_Set::DLV_Enabled = false;
+bool Device_Parameter_Set::DLV_GC_Only = false;
+bool Device_Parameter_Set::DLV_Load_Balancing = false;
 bool Device_Parameter_Set::HsaP_Enabled = false;
 SSD_Components::HsaP_Options Device_Parameter_Set::HsaP_Config;
 bool Device_Parameter_Set::Independent_Wordline_Multiplane = false;
@@ -136,6 +138,8 @@ void Device_Parameter_Set::XML_serialize(Utils::XmlWriter& xmlwriter)
 	xmlwriter.Write_attribute_string("LEPA_WL_Aware_Enabled", LEPA_WL_Aware_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("QSTR_MED_Enabled", QSTR_MED_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("DLV_Enabled", DLV_Enabled ? "true" : "false");
+	xmlwriter.Write_attribute_string("DLV_GC_Only", DLV_GC_Only ? "true" : "false");
+	xmlwriter.Write_attribute_string("DLV_Load_Balancing", DLV_Load_Balancing ? "true" : "false");
 	xmlwriter.Write_attribute_string("HsaP_Enabled", HsaP_Enabled ? "true" : "false");
 	xmlwriter.Write_attribute_string("HsaP_HIL_Threshold", std::to_string(HsaP_Config.hil_threshold));
 	xmlwriter.Write_attribute_string("HsaP_Rewrite_Min_ns", std::to_string(HsaP_Config.rewrite_min));
@@ -488,6 +492,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 	LEPA_WL_Aware_Enabled = false;
 	QSTR_MED_Enabled = false;
 	DLV_Enabled = false;
+	DLV_GC_Only = false;
+	DLV_Load_Balancing = false;
 	HsaP_Enabled = false;
 	HsaP_Config = SSD_Components::HsaP_Options{};
 	Independent_Wordline_Multiplane = false;
@@ -543,6 +549,8 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 				|| strcmp(param->name(), "LEPA_WL_Aware_Enabled") == 0
 				|| strcmp(param->name(), "QSTR_MED_Enabled") == 0
 				|| strcmp(param->name(), "DLV_Enabled") == 0
+				|| strcmp(param->name(), "DLV_GC_Only") == 0
+				|| strcmp(param->name(), "DLV_Load_Balancing") == 0
 				|| strcmp(param->name(), "HsaP_Enabled") == 0
 				|| strcmp(param->name(), "Independent_Wordline_Multiplane") == 0) {
 				const std::string name = param->name();
@@ -596,6 +604,10 @@ void Device_Parameter_Set::XML_deserialize(rapidxml::xml_node<> *node)
 					QSTR_MED_Enabled = enabled;
 				} else if (name == "DLV_Enabled") {
 					DLV_Enabled = enabled;
+				} else if (name == "DLV_GC_Only") {
+					DLV_GC_Only = enabled;
+				} else if (name == "DLV_Load_Balancing") {
+					DLV_Load_Balancing = enabled;
 				} else if (name == "HsaP_Enabled") {
 					HsaP_Enabled = enabled;
 				} else {

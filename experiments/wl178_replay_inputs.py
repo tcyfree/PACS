@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from wl178_replay_case import (AVERAGE_LATENCY_FLAG, LB_BEAM_POLICIES, LB_POLICIES, LB_RA_POLICIES,
+from wl178_replay_case import (AVERAGE_LATENCY_FLAG, DLV_POLICIES, LB_BEAM_POLICIES, LB_POLICIES, LB_RA_POLICIES,
                                LB_REMAINING_POLICIES, LB_SPACE_POLICIES, PACS_EXACT_MODEL, PACS_POLICIES,
                                coefficient_files, exact_average_latencies)
 
@@ -211,8 +211,12 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                     policy_device.find(AVERAGE_LATENCY_FLAG).text = str(mode == "pacs-avg").lower()
                 if mode == "qstr-med":
                     policy_device.find("QSTR_MED_Enabled").text = "true"
-                elif mode == "dlv":
+                elif mode in DLV_POLICIES:
                     ET.SubElement(policy_device, "DLV_Enabled").text = "true"
+                    if mode == "dlv-lb":
+                        ET.SubElement(policy_device, "DLV_Load_Balancing").text = "true"
+                    if mode in ("dlv-gconly", "dlv-lb"):
+                        ET.SubElement(policy_device, "DLV_GC_Only").text = "true"
                 elif mode == "hsap":
                     ET.SubElement(policy_device, "HsaP_Enabled").text = "true"
                 elif mode in LB_POLICIES:
@@ -256,7 +260,7 @@ def snapshot_configs(out, conditions=CONDITIONS, *, fixed_temperature=False, mod
                 filename = mode + ".xml"
                 policies[mode] = {node.tag: node.text for node in policy_device if
                                   node.tag.startswith(("PACS_", "HsaP_", "LB_", "Preconditioning_")) or
-                                  node.tag in ("DLV_Enabled", "Workload_Intensity_Stats_Enabled")}
+                                  node.tag in ("DLV_Enabled", "DLV_GC_Only", "DLV_Load_Balancing", "Workload_Intensity_Stats_Enabled")}
                 if mode == "qstr-med":
                     policies[mode]["QSTR_MED_Enabled"] = "true"
                 derived = temp / filename

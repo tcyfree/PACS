@@ -1,4 +1,5 @@
 #include "IO_Flow_Base.h"
+#include "../ssd/DLV_Diagnostics.h"
 #include "../ssd/Host_Interface_Defs.h"
 #include "../sim/Engine.h"
 #include "../ssd/Stats.h"
@@ -266,6 +267,8 @@ IO_Flow_Base::IO_Flow_Base(const sim_object_id_type &name, uint16_t flow_id, LHA
 	{
 		//Find the request and update statistics
 		Host_IO_Request* request = nvme_software_request_queue[cqe->Command_Identifier];
+		if (auto* diag = SSD_Components::DLV_Diagnostics::current)
+			diag->finish(flow_id, cqe->Command_Identifier, Simulator->Time());
 		nvme_software_request_queue.erase(cqe->Command_Identifier);
 		available_command_ids.insert(cqe->Command_Identifier);
 		sim_time_type device_response_time = Simulator->Time() - request->Enqueue_time;
@@ -369,6 +372,8 @@ IO_Flow_Base::IO_Flow_Base(const sim_object_id_type &name, uint16_t flow_id, LHA
 					NVME_UPDATE_SQ_TAIL(nvme_queue_pair);
 				}
 				new_req->Enqueue_time = Simulator->Time();
+				if (auto* diag = SSD_Components::DLV_Diagnostics::current)
+					diag->submit(flow_id, new_req->IO_queue_info, new_req->Type == Host_IO_Request_Type::WRITE, Simulator->Time());
 				pcie_root_complex->Write_to_device(nvme_queue_pair.Submission_tail_register_address_on_device, nvme_queue_pair.Submission_queue_tail);//Based on NVMe protocol definition, the updated tail pointer should be informed to the device
 			} else {
 				break;
@@ -473,6 +478,8 @@ IO_Flow_Base::IO_Flow_Base(const sim_object_id_type &name, uint16_t flow_id, LHA
 						NVME_UPDATE_SQ_TAIL(nvme_queue_pair);
 					}
 					request->Enqueue_time = Simulator->Time();
+					if (auto* diag = SSD_Components::DLV_Diagnostics::current)
+						diag->submit(flow_id, request->IO_queue_info, request->Type == Host_IO_Request_Type::WRITE, Simulator->Time());
 
 					//if (request->Arrival_time == 1455618852660009984) {
 					//	std::cout << "×·×ÙÊÂÎñ-Submit_io_request" << std::endl;

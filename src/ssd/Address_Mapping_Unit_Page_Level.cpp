@@ -474,9 +474,9 @@ namespace SSD_Components
 		if (hsap) hsap->Start_rewrite();
 	}
 
-	void Address_Mapping_Unit_Page_Level::Enable_dlv(Flash_Block_Manager& blocks, NVM::FlashMemory::DLV_Media& media)
+	void Address_Mapping_Unit_Page_Level::Enable_dlv(Flash_Block_Manager& blocks, NVM::FlashMemory::DLV_Media& media, bool gc_only, bool balance, bool nvme)
 	{
-		dlv.reset(new DLV(*this, blocks, *static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller), media));
+		dlv.reset(new DLV(*this, blocks, *static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller), media, gc_only, balance, nvme));
 		ftl->TSU->Set_dlv(dlv.get());
 	}
 
@@ -704,17 +704,56 @@ namespace SSD_Components
 		Remove_barrier_for_accessing_lpa(write.Stream_id, write.LPA);
 	}
 
-	bool Address_Mapping_Unit_Page_Level::get_dlv_target(const NVM_Transaction_Flash& transaction,
-		Physical_Page_Address& address)
+	DLV_HWS::Wait Address_Mapping_Unit_Page_Level::get_dlv_target(const NVM_Transaction_Flash& transaction,
+		Physical_Page_Address& address, bool gc_only, bool& overlaps_wl,
+		std::vector<double>& staged, std::size_t& redirected)
 	{
 		const auto stream = transaction.Stream_id;
 		const auto lpa = transaction.LPA;
-		if (is_lpa_locked_for_gc(stream, lpa)) return false;
+		if (is_lpa_locked_for_gc(stream, lpa)) return DLV_HWS::Wait::LPA;
 		auto& domain = *domains[stream];
 		address = cwdp_target(lpa, domain);
+		if (!staged.empty()) {
+			// DLV-LB: plan only within the stream's domain. Account for siblings
+			// not yet visible to the PHY, without reserving rejected HWS plans.
+			auto& phy = *static_cast<NVM_PHY_ONFI_NVDDR2*>(flash_controller);
+			const auto original = address;
+			const auto count = domain.Channel_no * domain.Chip_no * domain.Die_no * domain.Plane_no;
+			using Rank = std::tuple<double, long long, bool, bool>;
+			Rank best;
+			bool found = false, selected_wl = false;
+			auto reason = DLV_HWS::Wait::Space;
+			for (unsigned int i = 0; i < count; ++i) {
+				auto candidate = cwdp_target(i, domain);
+				auto& plane = *block_manager->Get_plane_bookkeeping_entry(candidate);
+				bool wl = false;
+				const auto gate = DLV_HWS::write_gate(plane, ftl->GC_and_WL_Unit->Stop_servicing_writes(candidate), gc_only, wl);
+				if (gate != DLV_HWS::Wait::Eligible) {
+					if (gate != DLV_HWS::Wait::Space) reason = gate;
+					continue;
+				}
+				const auto die = die_index(candidate);
+				const Rank rank(phy.Get_die_load_snapshot(candidate).ready_time + staged.at(die),
+					-static_cast<long long>(plane.Get_free_block_pool_size()), die != die_index(original),
+					candidate.PlaneID != original.PlaneID);
+				if (!found || rank < best) {
+					found = true;
+					best = rank;
+					address = candidate;
+					selected_wl = wl;
+				}
+			}
+			if (!found) return reason;
+			overlaps_wl |= selected_wl;
+			redirected += die_index(address) != die_index(original) || address.PlaneID != original.PlaneID;
+			auto normal = address;
+			static_cast<Flash_Block_Manager*>(block_manager)->Preview_dlv_write_page(normal, stream, false, 0);
+			staged[die_index(address)] += phy.Get_chip(address.ChannelID, address.ChipID)->Get_dlv_program_latency(normal, false);
+			return DLV_HWS::Wait::Eligible;
+		}
 		if (transaction.Type == Transaction_Type::WRITE) {
 			const auto* plane = block_manager->Get_plane_bookkeeping_entry(address);
-			return plane->Ongoing_erase_operations.empty() && !ftl->GC_and_WL_Unit->Stop_servicing_writes(address);
+			return DLV_HWS::write_gate(*plane, ftl->GC_and_WL_Unit->Stop_servicing_writes(address), gc_only, overlaps_wl);
 		}
 		const auto ppa = domain.Mapping_entry_accessible(ideal_mapping_table, stream, lpa)
 			? domain.Get_ppa(ideal_mapping_table, stream, lpa, false) : domain.GlobalMappingTable[lpa].PPA;
@@ -723,7 +762,7 @@ namespace SSD_Components
 		} else {
 			set_current_write_page(address, *block_manager->Get_plane_bookkeeping_entry(address), stream);
 		}
-		return true;
+		return DLV_HWS::Wait::Eligible;
 	}
 
 	void Address_Mapping_Unit_Page_Level::record_write_load(
@@ -1453,7 +1492,10 @@ namespace SSD_Components
 
 		switch (domain->PlaneAllocationScheme) {
 			case Flash_Plane_Allocation_Scheme_Type::CWDP:{
-				targetAddress = transaction->HsaP_pcwd ? pcwd_target(lpn, *domain) : cwdp_target(lpn, *domain);
+				// The HWS reservation and the submitted program must use the same plane.
+				if (!(dlv && dlv->Balancing() && transaction->DLV_tracked)) {
+					targetAddress = transaction->HsaP_pcwd ? pcwd_target(lpn, *domain) : cwdp_target(lpn, *domain);
+				}
 
 				if (pacs && transaction->Source == Transaction_Source_Type::USERIO && transaction->UserIORequest) {
 					if (planned_address && !ftl->GC_and_WL_Unit->Stop_servicing_writes(*planned_address)) {
@@ -3733,6 +3775,7 @@ namespace SSD_Components
 			PRINT_ERROR("Illegal operation: Unlocking an LPA that has not been locked!");
 		}
 		domains[stream_id]->Locked_LPAs.erase(itr);
+		if (dlv) dlv->Observe_release(DLV_Diagnostics::Mapping);
 
 		//If there are read requests waiting behind the barrier, then MQSim assumes they can be serviced with the actual page data that is accessed during GC execution
 		auto read_tr = domains[stream_id]->Read_transactions_behind_LPA_barrier.find(lpa);
@@ -3872,6 +3915,7 @@ namespace SSD_Components
 
 	void Address_Mapping_Unit_Page_Level::Start_servicing_writes_for_overfull_plane(const NVM::FlashMemory::Physical_Page_Address plane_address)
 	{
+		if (dlv) dlv->Observe_release(DLV_Diagnostics::Erase);
 		std::set<NVM_Transaction_Flash_WR*>& waiting_write_list = Write_transactions_for_overfull_planes[plane_address.ChannelID][plane_address.ChipID][plane_address.DieID][plane_address.PlaneID];
 		
 		auto program = waiting_write_list.begin();

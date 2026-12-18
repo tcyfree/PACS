@@ -45,7 +45,8 @@ LB_DECISION_FIELDS = ('Single_Candidate', 'All_Loads_Equal', 'Min_Load_Tied_Dies
                       'Target_Plane_Only', 'Target_Tied_Die', 'Target_Higher_Load',
                       'Drop_Load_Changed', 'Drop_Read_Changed', 'Drop_Program_Changed', 'Drop_Erase_Changed',
                       'Drop_Target_WL_Changed', 'Drop_Target_WL_Die_Changed', 'Average_Changed', 'Average_Load_Changed') + WL_OVERRIDE_FIELDS
-REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', *LB_POLICIES, 'qstr-med', 'dlv', 'hsap')
+DLV_POLICIES = ('dlv', 'dlv-gconly', 'dlv-lb')
+REPLAY_POLICIES = (*PACS_POLICIES, 'baseline', *LB_POLICIES, 'qstr-med', *DLV_POLICIES, 'hsap')
 
 
 def coefficient_files(device, config):
@@ -200,7 +201,7 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
     if flow is None or ftl is None or (pacs is not None) != (mode in PACS_POLICIES or mode == 'pacs-full'):
         raise ValueError('incomplete MQSim result XML')
     _expect(qstr is not None, mode == 'qstr-med', 'QSTR-MED policy report')
-    _expect(dlv is not None, mode == 'dlv', 'DLV policy report')
+    _expect(dlv is not None, mode in DLV_POLICIES, 'DLV policy report')
     _expect(hsap is not None, mode == 'hsap', 'HsaP policy report')
     _expect(lb is not None, mode in LB_POLICIES, 'LB policy report')
     reads, writes = meta['reads'], meta['writes']
@@ -338,6 +339,8 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
             raise ValueError('Invalid QSTR-MED superblock counts')
         policy['qstr_med'] = dict(counters, Program_Latency_Source=source)
     if dlv is not None:
+        _expect(dlv.findtext('Load_Balancing', 'false'), str(mode == 'dlv-lb').lower(), 'DLV balancing report')
+        _expect(dlv.findtext('GC_Only', 'false'), str(mode in ('dlv-gconly', 'dlv-lb')).lower(), 'DLV GC-only report')
         for name, expected in [('Read_Requests', reads), ('Write_Requests', writes), ('Strong_Block_Seed', seed),
                                ('Pending_Requests_At_End', 0), ('Outstanding_Pages_At_End', 0)]:
             _expect(int(dlv.findtext(name)), expected, f'DLV {name}')
@@ -345,8 +348,29 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
                 'Idle_Normal_Write_Requests', 'Planned_Fast_Pages', 'Fast_Program_Pages', 'Sensing_Read_Pages',
                 'Aged_Read_Pages', 'SL_Table_Updates', 'SL_Table_Relaxations', 'Skipped_Sensing_Attempts')
         counters = {tag: int(dlv.findtext(tag)) for tag in tags}
+        if mode == 'dlv-lb':
+            for tag in ('Redirected_Write_Pages', 'Partial_Write_Batches'):
+                counters[tag] = int(dlv.findtext(tag))
+                if not 0 <= counters[tag] <= transactions:
+                    raise ValueError(f'Invalid DLV {tag}')
         if not 0 <= counters['Fast_Program_Pages'] <= counters['Planned_Fast_Pages'] <= transactions:
             raise ValueError('Invalid DLV fast page counts')
+        if dlv.findtext('HWS_Model') == 'PLANE_IDLET':
+            for tag in ('Read_Queue_Wait_Total_ns', 'Write_Queue_Wait_Total_ns',
+                        'All_Busy_Write_Dispatches', 'Fast_Pages_In_Writes_Over_Four_Pages'):
+                counters[tag] = int(dlv.findtext(tag))
+            if (counters['All_Busy_Write_Dispatches'] > writes or
+                    counters['Fast_Pages_In_Writes_Over_Four_Pages'] > counters['Planned_Fast_Pages']):
+                raise ValueError('Invalid HWS dispatch counters')
+        if dlv.find('GC_Only') is not None:
+            tags = ['Write_Wait_' + cause + '_ns' for cause in ('Eligible', 'LPA', 'GC', 'WL', 'Space')]
+            for tag in [*tags, 'Writes_Dispatched_During_WL']:
+                counters[tag] = int(dlv.findtext(tag))
+            _expect(sum(counters[tag] for tag in tags), counters['Write_Queue_Wait_Total_ns'], 'DLV write wait accounting')
+            if mode in ('dlv-gconly', 'dlv-lb'):
+                _expect(counters['Write_Wait_WL_ns'], 0, 'DLV GC-only WL gate')
+            else:
+                _expect(counters['Writes_Dispatched_During_WL'], 0, 'DLV conservative WL gate')
         policy['dlv'] = counters
     if hsap is not None:
         for name, expected in [('Read_Requests', reads), ('Outstanding_Requests_At_End', 0)]:
@@ -518,7 +542,7 @@ def _verify_xml(xml, device, meta, mode, config=None, temperature_profile=None):
 
 
 def run_case(*, trace, name, mode, condition, factor, config, workload, simulator,
-             trace_tool, meta, output, scratch, memory_samples=False):
+             trace_tool, meta, output, scratch, memory_samples=False, timeout_seconds=None):
     """Return the verified metrics. output is dedicated to this run; scratch is shared."""
     if mode not in REPLAY_POLICIES:
         raise ValueError(f'unknown policy {mode}')
@@ -562,7 +586,9 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
                 ['0', '1000', '3000', '5000'], 'initial P/E range starts')
     average_flag = device.findtext(AVERAGE_LATENCY_FLAG, device.findtext('PACS_Use_Average_Program_Latency'))
     _expect(device.findtext('QSTR_MED_Enabled', 'false'), str(mode == 'qstr-med').lower(), 'QSTR-MED configuration')
-    _expect(device.findtext('DLV_Enabled', 'false'), str(mode == 'dlv').lower(), 'DLV configuration')
+    _expect(device.findtext('DLV_Enabled', 'false'), str(mode in DLV_POLICIES).lower(), 'DLV configuration')
+    _expect(device.findtext('DLV_Load_Balancing', 'false'), str(mode == 'dlv-lb').lower(), 'DLV balancing configuration')
+    _expect(device.findtext('DLV_GC_Only', 'false'), str(mode in ('dlv-gconly', 'dlv-lb')).lower(), 'DLV GC-only configuration')
     _expect(device.findtext('HsaP_Enabled', 'false'), str(mode == 'hsap').lower(), 'HsaP configuration')
     _expect(device.findtext('LB_Enabled', 'false'), str(mode in LB_POLICIES).lower(), 'LB configuration')
     _expect(device.findtext('LB_Avg_Enabled', 'false'), str(mode == 'lb-avg').lower(), 'LB-Avg configuration')
@@ -615,7 +641,9 @@ def run_case(*, trace, name, mode, condition, factor, config, workload, simulato
         replay.write(work / 'workload.xml', encoding='utf-8')
         log_path = output / 'run.log'
         with log_path.open('w') as log:
+            timeout = None if timeout_seconds is None else max(0, timeout_seconds - (time.monotonic() - started))
             result = subprocess.run([str(simulator), '-i', str(config), '-w', 'workload.xml'],
+                                    timeout=timeout,
                                     cwd=work, stdin=subprocess.DEVNULL,
                                     stdout=log, stderr=subprocess.STDOUT, pass_fds=tuple(descriptors.values()))
         lines = log_path.read_text(errors='replace')

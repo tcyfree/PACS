@@ -145,6 +145,10 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 			}
 		}
 		std::shared_ptr<NVM::FlashMemory::DLV_Media> dlv_media;
+		if (parameters->DLV_Load_Balancing && !parameters->DLV_GC_Only)
+			throw std::invalid_argument("DLV_Load_Balancing requires DLV_GC_Only");
+		if (parameters->DLV_GC_Only && !parameters->DLV_Enabled)
+			throw std::invalid_argument("DLV_GC_Only requires DLV_Enabled");
 		if (parameters->DLV_Enabled) {
 			if (parameters->Independent_Wordline_Multiplane
 				|| parameters->Flash_Parameters.CMD_Suspension_Support != NVM::FlashMemory::Command_Suspension_Mode::NONE) {
@@ -651,7 +655,8 @@ SSD_Device::SSD_Device(Device_Parameter_Set *parameters, std::vector<IO_Flow_Par
 		if (dlv_media) {
 			auto& blocks = *static_cast<SSD_Components::Flash_Block_Manager*>(fbm);
 			blocks.Enable_dlv(*dlv_media);
-			static_cast<SSD_Components::Address_Mapping_Unit_Page_Level*>(amu)->Enable_dlv(blocks, *dlv_media);
+			static_cast<SSD_Components::Address_Mapping_Unit_Page_Level*>(amu)->Enable_dlv(blocks, *dlv_media, parameters->DLV_GC_Only, parameters->DLV_Load_Balancing,
+				parameters->HostInterface_Type == HostInterface_Types::NVME);
 		}
 		if (parameters->HsaP_Enabled) {
 			static_cast<SSD_Components::Address_Mapping_Unit_Page_Level*>(amu)->Enable_hsap(initial_pe_seed, parameters->HsaP_Config);

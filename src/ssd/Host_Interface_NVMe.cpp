@@ -1,6 +1,7 @@
 #include <stdexcept>
 #include "../sim/Engine.h"
 #include "Host_Interface_NVMe.h"
+#include "DLV_Diagnostics.h"
 #include "NVM_Transaction_Flash_RD.h"
 #include "NVM_Transaction_Flash_WR.h"
 #include "Stats.h"
@@ -108,6 +109,7 @@ inline void Input_Stream_Manager_NVMe::Handle_arrived_write_data(User_Request *r
 
 inline void Input_Stream_Manager_NVMe::Handle_serviced_request(User_Request *request)
 {
+	if (auto* diag = DLV_Diagnostics::current) diag->mark(*request, DLV_Diagnostics::DeviceDone, Simulator->Time());
 	stream_id_type stream_id = request->Stream_id;
 	((Input_Stream_NVMe *)input_streams[request->Stream_id])->Waiting_user_requests.remove(request);
 	((Input_Stream_NVMe *)input_streams[stream_id])->On_the_fly_requests--;
@@ -344,6 +346,7 @@ void Request_Fetch_Unit_NVMe::Process_pcie_read_message(uint64_t address, void *
 
 void Request_Fetch_Unit_NVMe::Fetch_next_request(stream_id_type stream_id)
 {
+	if (auto* diag = DLV_Diagnostics::current) diag->fetch(stream_id, Simulator->Time());
 	DMA_Req_Item *dma_req_item = new DMA_Req_Item;
 	dma_req_item->Type = DMA_Req_Type::REQUEST_INFO;
 	dma_req_item->object = (void *)(intptr_t)stream_id;

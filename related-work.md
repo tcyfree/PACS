@@ -286,7 +286,11 @@ channel chip die plane block tBERS tPROG_WL0 tPROG_WL1 ... tPROG_WL177
 
 ## DLV
 
-DLV 实现 Cui 等 §III 的写调度 HWS 和读调度 RRS。HWS 先按 CWDP 确定每页的 Plane，再根据已排队和执行中的 NAND 事务、传输时间和候选页的 `tPROG` 估算请求完成时间。对最多四页的写请求，只有换回普通页会推迟整笔请求完成时才用强块快页。目标 Die 全空闲时使用普通写入。读写竞争同一 Die 时读优先。读写截止时间分别为 500 ms 和 5 s，到期的可调度请求按先入先出顺序派发。写请求遇到目标 Plane 正在 GC 时等待。相同逻辑页上的读写依赖按到达顺序处理。
+DLV 实现 Cui 等 §III 的写调度 HWS 和读调度 RRS。HWS 按 CWDP 确定目标 Plane。每个 Plane 的 IdleT 根据已派发的用户事务预留时间更新，最后一个事务完成时清空。快页可用性由当前强块写入位置和空闲强块池决定。共享 Die 的实际串行执行由 TSU 和 NAND 模型约束，IdleT 是调度估计值。
+
+目标 Plane 全忙的请求仍参与最早完成时间比较。没有同 Plane 读冲突且目标全空闲的写优先使用普通页。其他写请求不限页数，先试用可用快页，再逐页尝试换回普通页，保留不会推迟整个请求完成的替换。同完成时间的写请求优先选择页数少的，再按队列顺序选择，以匹配图 7 中 W4 先于 W1 的例子。相同 Plane 读优先。读写截止时间从 NVMe 请求进入控制器起算，分别为 500 ms 和 5 s，到期的可调度请求按先入先出顺序派发。保留同 LPA 依赖和现有安全限制，目标 Plane 存在未完成的擦除操作（包括静态 WL）或暂停写入时跳过该写请求。
+
+运行 `g++ -std=c++11 experiments/test_dlv_hws.cpp -o /tmp/test_dlv_hws && /tmp/test_dlv_hws` 可检查图 7 的初始评分、调度顺序、快慢页分配和最终 PMT。这是调度规则的单元测试。回放 XML 中 `HWS_Model=PLANE_IDLET` 标识新版，`Write_Queue_Wait_Total_ns` 和 `Read_Queue_Wait_Total_ns` 只统计 DLV 入队至派发的累计时间。大于四页的快页计数按计划统计，全忙写派发计数含截止时间派发。
 
 RRS 用擦除后首个编程完成的时间戳估计保留年龄，预填充数据从仿真时刻 0 起计龄。控制器按普通块、以普通速度写入的强块和快写强块维护感测级数表。需要额外感测级数时，读完成后更新对应的起始年龄。每 100 次成功读取将已降低的门槛向初值恢复一天。
 
@@ -302,6 +306,40 @@ python3 -B experiments/run_wl178_traces.py --fixed-temperature \
 ```
 
 单独运行可在设备 XML 中启用 `DLV_Enabled`，关闭 PACS、LEPA 和 QSTR-MED，移除 `Device_Parameter_Set` 下的 PACS 分配选项。`PACS_EXACT_PE` 的系数路径位于 `Flash_Parameter_Set`。结果 XML 的 `DLV` 节点记录重排请求数、按截止时间派发的请求数、快写页数、感测表更新数及跳过的感测尝试。回放脚本检查读写请求全部完成，并将计数保存到 `metrics.json`。
+
+### DLV-GCOnly 消融实验
+
+默认 `dlv` 保留上述限制。选择 `dlv-gconly` 会同时启用 `DLV_Enabled` 和 `DLV_GC_Only`。只有目标 Plane 上的全部待擦除块都标记为静态 WL，才允许在擦除完成之前派发写请求。普通 GC、空间限写、LPA 锁及读写依赖仍会阻塞整笔请求。静态 WL 照常运行，实际执行仍由 TSU 和 NAND 模型仲裁。
+
+```bash
+python3 -B experiments/run_wl178_traces.py --fixed-temperature --fixed-pairs PT0_RT0 \
+  --trace-at Ali_24h_198 0.01 --policies dlv-gconly dlv --jobs 2 --output outputs/dlv-gconly-paired
+```
+
+`Writes_Dispatched_During_WL` 按写请求计数，涉及多个 WL Plane 也只计一次。两种策略均按上次调度扫描时首个未通过的检查，将写请求在 DLV 队列内的时间分至 `Write_Wait_{LPA,Space,GC,WL,Eligible}_ns`。先检查请求间 LPA 依赖，再按页顺序检查映射锁、空间限写和擦除类型。Eligible 包含已满足条件但等待调度的时间。五项之和必须等于 `Write_Queue_Wait_Total_ns`。WL 项只表示该策略直接阻止派发的时间，不包括 WL 引起的 LPA 锁、资源争用及间接积压。
+
+#### NVMe DLV-GCOnly 诊断
+
+NVMe 下的 `dlv-gconly` 自动记录 `DLV/Diagnostics`，不注册额外仿真事件。按流和命令 ID 将每笔写的主机响应时间拆为提交至开始取命令（含门铃传输）、取命令至 DLV 入队、DLV 等待、派发至设备完成、设备完成至主机收取通知。SQ 深度按所有读写统计，时间加权均值等于深度积分除以观测时长。
+
+LPA 等待按在途依赖、较早排队请求、映射锁的优先级互斥归因。部分阻塞指某次 LPA 阻塞时至少一页无上述依赖，按写请求去重，不能据此断定该页必然通过空间和 GC 检查。资源释放延迟按队列非空时的 LPA 在途计数清零、移除映射锁、擦除后恢复服务通知分别记录到下一次调度扫描的间隔，不计入请求延迟分段。
+
+运行 `python3 -B experiments/dlv_diagnostics.py CASE --reference OLD_CASE --output diagnostics.csv` 可校验计时守恒、队列清空和基线一致性。CASE 为含 metrics.json 和 result.xml.gz 的单用例目录，无历史基线时省略 --reference。
+
+### DLV-LB 动态选址与分批派发
+
+`dlv-lb` 是在 DLV-GCOnly 上增加的实验扩展。原论文对照仍使用 `dlv`。新模式同时开启 `DLV_Enabled`、`DLV_GC_Only`、`DLV_Load_Balancing`，沿用 DLV 强块比例、快慢编程、读模型、HWS 截止时间和 GC 限写。
+
+每个写入页在所属流的合法 Plane 中选择预计最早可用的 Die。预计时间包含 PHY 已排队和在途工作，以及同批先前页的普通编程时间估计。并列时依次优先空闲块多的 Plane、原 CWDP Die 和原 Plane 编号。HWS 对选中的地址进行快慢页选择，FTL 使用相同的 Plane。
+
+若请求中只有部分页存在 LPA 依赖或映射锁，先派发其余页。已派发的页由在途表保护，未派发的页继续阻挡后续冲突访问。主机仍等原请求全部页完成。读请求保持整笔派发。
+
+结果中 `Redirected_Write_Pages` 统计偏离 CWDP 的页数，`Partial_Write_Batches` 统计非末批派发次数。请求级队列等待截至最后一批派发。分批派发时，HWS 在各批次内选快慢页。复现实验可在 MQSim 目录执行
+
+```bash
+python3 -B experiments/run_wl178_traces.py --fixed-temperature --fixed-pairs PT0_RT0 \
+  --trace-at Ali_24h_198 0.01 --policies dlv-lb lb-avg --jobs 2 --output outputs/dlv-lb-paired
+```
 
 ## HsaP
 
