@@ -15,3 +15,5 @@ Micron_B47R_TLC_40C_All_Wordlines.xlsx
 /outputs/**/inputs/**/*.csv.gz
 /outputs/**/trace_inputs/**/*.csv
 /outputs/**/trace_inputs/**/*.csv.gz
+
+__pycache__/
